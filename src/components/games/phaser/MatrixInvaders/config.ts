@@ -22,8 +22,6 @@ export interface EnemyState {
 
 export interface BossState {
   sprite: Phaser.GameObjects.Sprite;
-  healthBar: Phaser.GameObjects.Graphics;
-  healthBg: Phaser.GameObjects.Graphics;
   health: number;
   maxHealth: number;
   value: number;
@@ -90,51 +88,6 @@ export const POWERUP_DEFS: Record<PowerUpType, { color: number; label: string; d
   bomb:            { color: 0xff4400, label: 'BOMB',   duration: 0 },
 };
 
-// R85.I6 — On-pickup 4-line HUD legend that teaches the player what each
-// power-up does. Tom's playtest note: *"6 power-ups each collect + activate —
-// need work and we need a key"*. Pattern copied from Vortex Pong's R84.P5:
-// the row for the picked-up power-up paints at ACTIVE_ALPHA in that entry's
-// colour, the other three dim to INACTIVE_ALPHA so the player sees all
-// options but the eye tracks the highlighted row. Legend rebuilds on every
-// pickup (not stack) and auto-hides after DISPLAY_MS so it does not clutter
-// the HUD. Tom mentioned six power-ups; Invaders currently ships four — the
-// legend covers every implemented one. If R85.I6-follow-up or R86 adds the
-// other two, extend ENTRIES here and POWERUP_DEFS above in lockstep.
-export interface PowerUpLegendEntry {
-  type: PowerUpType;
-  name: string;
-  effect: string;
-  duration: string;
-}
-
-export const POWERUP_LEGEND: {
-  readonly ENTRIES: readonly PowerUpLegendEntry[];
-  readonly DISPLAY_MS: number;
-  readonly FADE_IN_MS: number;
-  readonly FADE_OUT_MS: number;
-  readonly LINE_HEIGHT: number;
-  readonly BASE_Y_RATIO: number;
-  readonly ACTIVE_ALPHA: number;
-  readonly INACTIVE_ALPHA: number;
-} = {
-  ENTRIES: [
-    { type: 'rapidFire',       name: 'RAPID',  effect: 'FIRE RATE 2.5X', duration: '8s'    },
-    { type: 'shield',          name: 'SHIELD', effect: 'BLOCKS 1 HIT',   duration: '1 HIT' },
-    { type: 'scoreMultiplier', name: '2X',     effect: 'SCORE DOUBLE',   duration: '8s'    },
-    { type: 'bomb',            name: 'BOMB',   effect: 'CLEAR SCREEN',   duration: 'NOW'   },
-  ],
-  DISPLAY_MS: 4000,
-  FADE_IN_MS: 200,
-  FADE_OUT_MS: 400,
-  LINE_HEIGHT: 12,
-  // ~315px on the 450px canvas — below the central active/ready banners
-  // (y=0.30, 0.40, 0.45) and above the player sprite zone (y=410). Leaves
-  // clear air for the 4-line block (~48px tall, spans y≈315-363).
-  BASE_Y_RATIO: 0.70,
-  ACTIVE_ALPHA: 1,
-  INACTIVE_ALPHA: 0.55,
-};
-
 export const GAME_CONFIG = {
   WIDTH: 800,
   HEIGHT: 450,
@@ -172,9 +125,11 @@ export const GAME_CONFIG = {
   ENEMY_WIDTH: 32,
   ENEMY_HEIGHT: 24,
   GRID_START_X: 60,
-  GRID_START_Y: 35,
+  // the top band (y0-28) holds the plates
+  GRID_START_Y: 46,
   GRID_COL_SPACING: 80,
-  GRID_ROW_SPACING: 38,
+  // 4 gaps of 35 from y46 end the grid at y186: 14 drops to the ship
+  GRID_ROW_SPACING: 35,
   ENEMY_BASE_SPEED: 60,
   ENEMY_DESCENT: 15,
   ENEMY_FIRE_CHANCE: 0.001,
@@ -199,10 +154,8 @@ export const GAME_CONFIG = {
   // unfair — a skilled player should still be able to dodge at wave 25.
   BOSS_FIRE_CHANCE_PER_ENCOUNTER: 0.3,
   // R85.I8: when boss HP drops below this ratio the fire rate multiplies
-  // by ENRAGE_FIRE_MULTIPLIER. Matches the RED healthbar colour threshold
-  // in drawBossHealthBar() so the visual warning the player already sees
-  // (bar flips red) now carries a real mechanical consequence — classic
-  // enrage phase, telegraphed via colour before it activates.
+  // by ENRAGE_FIRE_MULTIPLIER. The boss bar's fill pulses below it (hud.ts),
+  // so the enrage phase is telegraphed on the bar the player is watching.
   BOSS_ENRAGE_THRESHOLD: 0.25,
   BOSS_ENRAGE_FIRE_MULTIPLIER: 2.0,
   // R85.I8: camera shake on boss hit — small but consistent. Pre-fix the
@@ -226,7 +179,11 @@ export const GAME_CONFIG = {
   // particles (side bursts scale separately via spawnExplosion count args).
   BOSS_DEFEAT_MAIN_PARTICLES_BASE: 40,
   BOSS_DEFEAT_PARTICLES_PER_ENCOUNTER: 8,
-  BOSS_Y: 60,
+  BOSS_Y: 70,
+  // boss shots leave from its barrels' line at y90, 295 px above the ship
+  BOSS_SHOT_Y: 90,
+  // the BOSS INCOMING warning, then the boss lands
+  BOSS_WARNING_MS: 1500,
 
   BULLET_TIME_DURATION: 5000,
   BULLET_TIME_SCALE: 0.3,
@@ -275,8 +232,8 @@ export const ATMOSPHERE = {
   SCANLINE_SPACING: 3,
   SCANLINE_ALPHA: 0.06,
   // Scanline overlay depth: above gameplay (3-6) so the CRT effect sits
-  // on top like a real phosphor screen, below HUD text (100) so banners
-  // stay crisp. 8 leaves room for the kill-flash particle layer at 7.
+  // on top like a real phosphor screen, below the HUD (100) so plates
+  // and toasts stay crisp. 8 leaves room for the kill-flash particle layer at 7.
   SCANLINE_DEPTH: 8,
   // Green kill flash spawned at enemy position on kill. Piggybacks on the
   // particles[] decay loop — vx=vy=0 so it stays put, life=0.3 gives ~250ms

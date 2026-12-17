@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { startGame } from '../fixtures/arcade.fixture';
 import { ensurePhaserFocus, waitForCountdownComplete, waitForGameReady } from '../fixtures/test-utils';
 import { GAMES, type GameUnderTest } from '../support/games';
-import { openPortal, showScene } from '../support/reach-play';
+import { openPortal, reachPlay, showScene } from '../support/reach-play';
 import { MUTED, PANEL_FILL, TOKENS } from '../../src/lib/phaser/ui/tokens';
 import { partFaults, wordFaults, type Part, type Words } from './rules';
 import { KNOWN_GLITCHES, type State } from './known';
@@ -183,3 +183,40 @@ for (const game of GAMES) {
     expect(known.filter((f) => !seen.has(f)), 'known glitches that no longer happen; delete their lines').toEqual([]);
   });
 }
+
+// the map's particular checks for Invaders: its top band and its one toast slot
+const HUD_PLATES = ['SCORE', 'WAVE', 'HI', 'COMBO'];
+
+const invadersNow = (page: Page) => page.evaluate(() => {
+  const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
+  const scene = game.scene.getScene('GameScene') as { enemies: Array<{ sprite: { y: number; displayHeight: number } }> };
+  const parts = ((window as unknown as { __UI_ELEMENTS__?: Part[] }).__UI_ELEMENTS__ ?? []).filter((e) => e.scene === 'GameScene');
+  const tops = scene.enemies.map((e) => e.sprite.y - e.sprite.displayHeight / 2);
+  return { parts, topRow: tops.length ? Math.min(...tops) : null };
+});
+
+test('Matrix Invaders: the top row and the boss bar keep to their bands, one toast at a time', async ({ page }) => {
+  test.setTimeout(90_000);
+  const invaders = GAMES.find((g) => g.id === 'matrix-invaders')!;
+  const toasts = (parts: Part[]) => parts.filter((p) => p.part === 'plate' && !HUD_PLATES.includes(p.name));
+
+  await openPortal(page, invaders);
+  await reachPlay(page, invaders);
+  const wave1 = await invadersNow(page);
+  expect(wave1.topRow, 'top invader row').toBeGreaterThanOrEqual(28);
+
+  await openPortal(page, invaders, '&wave=5');
+  await reachPlay(page, invaders);
+  let most = 0;
+  await expect.poll(async () => {
+    const now = await invadersNow(page);
+    most = Math.max(most, toasts(now.parts).length);
+    return now.parts.some((p) => p.part === 'bar.boss');
+  }, { timeout: 10_000, intervals: [100] }).toBe(true);
+  for (let i = 0; i < 3; i++) await invaders.play(page);
+  const boss = await invadersNow(page);
+  const bar = boss.parts.find((p) => p.part === 'bar.boss')!;
+  expect(bar.bounds.y + bar.bounds.h, 'boss bar bottom').toBeLessThanOrEqual(28);
+  expect(partFaults(boss.parts, { w: 800, h: 450 }), 'boss bar against the plates').toEqual([]);
+  expect(Math.max(most, toasts(boss.parts).length), 'toasts at once').toBeLessThanOrEqual(1);
+});
