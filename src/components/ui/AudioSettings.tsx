@@ -136,40 +136,33 @@ export const AudioSettings: React.FC<AudioSettingsProps> = ({
             initial={{ scale: 0.8, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.8, opacity: 0 }}
-            className="bg-black border-2 border-green-500 rounded-lg p-6 max-w-md w-full font-mono"
+            className="kit-dialog skin-panel-dialog p-3 max-w-md w-full font-mono"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
             aria-labelledby="audio-settings-title"
           >
-            {/* Header */}
-            <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center gap-2">
-                <Settings className="w-5 h-5 text-green-400" />
-                <h2 id="audio-settings-title" className="text-lg font-bold text-green-400">AUDIO SETTINGS</h2>
-              </div>
-              <button
-                onClick={onClose}
-                className="p-2 hover:bg-green-900 rounded transition-colors"
-                aria-label="Close audio settings"
-              >
-                <X className="w-5 h-5 text-green-400" />
-              </button>
+            <div className="kit-dialog__title">
+              <Settings aria-hidden="true" />
+              <h2 id="audio-settings-title">AUDIO SETTINGS</h2>
             </div>
+            <button
+              onClick={onClose}
+              className="kit-dialog__close"
+              aria-label="Close audio settings"
+            >
+              <X aria-hidden="true" />
+            </button>
 
             {/* Master Mute Toggle - Prominent at Top */}
             {toggleMute && (
               <div className="mb-6">
                 <button
                   onClick={toggleMute}
-                  className={`w-full py-3 px-4 rounded-lg transition-all border-2 flex items-center justify-center gap-3 font-mono font-bold text-lg ${
-                    isMuted
-                      ? 'bg-red-600 hover:bg-red-500 border-red-400 text-white animate-pulse-red'
-                      : 'bg-green-600 hover:bg-green-500 border-green-400 text-white'
-                  }`}
+                  className={`skin-button-secondary w-full ${isMuted ? 'text-[color:var(--matrix-error)]' : ''}`}
                   title="Toggle Master Mute (V)"
                 >
-                  {isMuted ? <VolumeX className="w-6 h-6" /> : <Volume2 className="w-6 h-6" />}
+                  {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
                   <span>{isMuted ? 'SOUND MUTED' : 'SOUND ON'}</span>
                 </button>
                 <div className="text-center text-xs text-gray-400 mt-2">
@@ -201,7 +194,7 @@ export const AudioSettings: React.FC<AudioSettingsProps> = ({
 
             {/* Music Settings */}
             <div className="mb-6">
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <label htmlFor="music-volume" className="text-green-400 flex items-center gap-2">
                   <Music className="w-4 h-4" />
                   BACKGROUND MUSIC
@@ -209,18 +202,14 @@ export const AudioSettings: React.FC<AudioSettingsProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     onClick={testMusic}
-                    className="p-1 hover:bg-green-900 rounded transition-colors"
+                    className="skin-button-secondary"
                     aria-label="Test music"
                   >
-                    <Play className="w-3 h-3 text-green-400" />
+                    <Play className="w-3 h-3" />
                   </button>
                   <button
                     onClick={() => handleToggle('music')}
-                    className={`px-3 py-1 rounded text-xs transition-colors ${
-                      config.music
-                        ? 'bg-green-600 text-white'
-                        : 'bg-gray-600 text-gray-300'
-                    }`}
+                    className={`skin-button-secondary ${config.music ? '' : 'opacity-60'}`}
                     aria-label={config.music ? 'Disable music' : 'Enable music'}
                     aria-pressed={config.music as boolean}
                   >
@@ -253,11 +242,7 @@ export const AudioSettings: React.FC<AudioSettingsProps> = ({
                 </label>
                 <button
                   onClick={() => handleToggle('sfx')}
-                  className={`px-3 py-1 rounded text-xs transition-colors ${
-                    config.sfx
-                      ? 'bg-green-600 text-white'
-                      : 'bg-gray-600 text-gray-300'
-                  }`}
+                  className={`skin-button-secondary ${config.sfx ? '' : 'opacity-60'}`}
                   aria-label={config.sfx ? 'Disable sound effects' : 'Enable sound effects'}
                   aria-pressed={config.sfx as boolean}
                 >
@@ -289,11 +274,7 @@ export const AudioSettings: React.FC<AudioSettingsProps> = ({
                     key={sound}
                     onClick={() => testSound(sound)}
                     disabled={!config.sfx || testingSound === sound}
-                    className={`p-2 text-xs rounded transition-all ${
-                      testingSound === sound
-                        ? 'bg-green-600 text-white scale-95'
-                        : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
-                    } disabled:opacity-50`}
+                    className="skin-button-secondary w-full"
                   >
                     {testingSound === sound ? 'PLAYING...' : sound.toUpperCase()}
                   </button>
@@ -305,11 +286,7 @@ export const AudioSettings: React.FC<AudioSettingsProps> = ({
             <div className="mb-6">
               <button
                 onClick={handleSaveSettings}
-                className={`w-full py-3 px-4 rounded-lg transition-all border-2 flex items-center justify-center gap-2 font-mono font-bold ${
-                  showSaved
-                    ? 'bg-green-600 border-green-400 text-white'
-                    : 'bg-gray-800 hover:bg-gray-700 border-green-500 text-green-400 hover:text-green-300'
-                }`}
+                className="skin-button-primary w-full"
               >
                 <AnimatePresence mode="wait">
                   {showSaved ? (

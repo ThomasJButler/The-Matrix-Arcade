@@ -77,29 +77,26 @@ export const GameHighScores: React.FC<GameHighScoresProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="game-highscores-title"
-          className="relative w-full max-w-lg bg-gray-900 border border-green-500 rounded-xl shadow-[0_0_30px_rgba(0,255,0,0.2)] overflow-hidden"
+          className="kit-dialog skin-panel-dialog w-full max-w-lg"
           initial={{ scale: 0.9, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           exit={{ scale: 0.9, opacity: 0 }}
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Header */}
-          <div className="flex items-center justify-between p-4 border-b border-green-500/30">
-            <div className="flex items-center gap-3">
-              <div className="text-green-400">{icon}</div>
-              <h2 id="game-highscores-title" className="text-green-400 font-mono text-lg">{game.title}</h2>
-            </div>
-            <button
-              onClick={onClose}
-              className="p-1.5 hover:bg-green-900/50 rounded-lg transition-colors"
-              aria-label="Close high scores"
-            >
-              <X className="w-5 h-5 text-green-500/60 hover:text-green-400" />
-            </button>
+          <div className="kit-dialog__title">
+            {icon}
+            <h2 id="game-highscores-title">{game.title}</h2>
           </div>
+          <button
+            onClick={onClose}
+            className="kit-dialog__close"
+            aria-label="Close high scores"
+          >
+            <X aria-hidden="true" />
+          </button>
 
           {/* Content */}
-          <div className="p-5 space-y-5 max-h-[70vh] overflow-y-auto">
+          <div className="p-3 space-y-5 max-h-[70vh] overflow-y-auto">
             {/* High Score */}
             <div className="text-center py-4">
               <Trophy className="w-10 h-10 text-yellow-400 mx-auto mb-2" />
@@ -203,7 +200,7 @@ export const GameHighScores: React.FC<GameHighScoresProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="p-4 border-t border-green-500/20 text-center">
+          <div className="p-3 border-t border-green-500/20 text-center">
             <p className="text-green-500/40 font-mono text-xs">Press ESC or click outside to close</p>
           </div>
         </motion.div>

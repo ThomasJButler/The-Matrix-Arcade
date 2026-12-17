@@ -90,8 +90,7 @@ export const AchievementDisplay: React.FC<AchievementDisplayProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="achievements-title"
-          className="relative w-full max-w-6xl max-h-[90vh] bg-black/95 border-2 border-green-500
-                     rounded-lg shadow-[0_0_50px_rgba(0,255,0,0.3)] overflow-hidden flex flex-col"
+          className="kit-dialog skin-panel-dialog w-full max-w-6xl max-h-[90vh] flex flex-col"
           initial={{ scale: 0.9, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           exit={{ scale: 0.9, opacity: 0 }}
@@ -102,23 +101,20 @@ export const AchievementDisplay: React.FC<AchievementDisplayProps> = ({
             <div className="matrix-rain" />
           </div>
 
+          <div className="kit-dialog__title">
+            <Trophy aria-hidden="true" />
+            <h1 id="achievements-title">ACHIEVEMENTS</h1>
+          </div>
+          <button
+            onClick={onClose}
+            className="kit-dialog__close"
+            aria-label="Close achievements"
+          >
+            <X aria-hidden="true" />
+          </button>
+
           {/* Header */}
-          <div className="relative z-10 bg-black/80 border-b-2 border-green-500/50 p-6 shrink-0">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-4">
-                <Trophy className="w-8 h-8 text-green-500" />
-                <h1 id="achievements-title" className="text-3xl font-mono text-green-500 tracking-wider">
-                  ACHIEVEMENTS
-                </h1>
-              </div>
-              <button
-                onClick={onClose}
-                className="p-2 hover:bg-green-500/20 rounded transition-colors"
-                aria-label="Close achievements"
-              >
-                <X className="w-6 h-6 text-green-500" />
-              </button>
-            </div>
+          <div className="relative z-10 border-b-2 border-green-500/50 p-4 shrink-0">
 
             {/* Stats */}
             <div className="flex items-center gap-8 text-green-300 font-mono">
@@ -144,7 +140,7 @@ export const AchievementDisplay: React.FC<AchievementDisplayProps> = ({
           </div>
 
           {/* Filters */}
-          <div className="relative z-10 bg-black/60 border-b border-green-500/30 p-4">
+          <div className="relative z-10 border-b border-green-500/30 p-4">
             <div className="flex flex-wrap items-center gap-4">
               {/* Search */}
               <div className="relative flex-1 min-w-[200px]">
@@ -162,14 +158,10 @@ export const AchievementDisplay: React.FC<AchievementDisplayProps> = ({
               </div>
 
               {/* Game filter */}
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => setSelectedGame(null)}
-                  className={`px-3 py-2 rounded font-mono text-sm transition-colors ${
-                    !selectedGame 
-                      ? 'bg-green-500/20 text-green-300 border border-green-500' 
-                      : 'bg-black/50 text-green-500/50 border border-green-500/30 hover:border-green-500/50'
-                  }`}
+                  className={`skin-button-secondary ${!selectedGame ? 'text-[color:var(--matrix-light)]' : 'opacity-70'}`}
                 >
                   ALL GAMES
                 </button>
@@ -177,11 +169,7 @@ export const AchievementDisplay: React.FC<AchievementDisplayProps> = ({
                   <button
                     key={game}
                     onClick={() => setSelectedGame(game)}
-                    className={`px-3 py-2 rounded font-mono text-sm transition-colors flex items-center gap-2 ${
-                      selectedGame === game
-                        ? 'bg-green-500/20 text-green-300 border border-green-500'
-                        : 'bg-black/50 text-green-500/50 border border-green-500/30 hover:border-green-500/50'
-                    }`}
+                    className={`skin-button-secondary ${selectedGame === game ? 'text-[color:var(--matrix-light)]' : 'opacity-70'}`}
                   >
                     {game}
                   </button>

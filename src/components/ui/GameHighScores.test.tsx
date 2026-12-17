@@ -142,3 +142,12 @@ describe('GameHighScores', () => {
     });
   });
 });
+
+describe('GameHighScores wears the kit', () => {
+  it('is the kit\'s dialog panel, title in its strip and close on its close box', () => {
+    render(<GameHighScores {...defaultProps} />);
+    expect(screen.getByRole('dialog')).toHaveClass('skin-panel-dialog');
+    expect(screen.getByRole('heading', { name: 'Snake Classic' }).closest('.kit-dialog__title')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Close high scores' })).toHaveClass('kit-dialog__close');
+  });
+});
