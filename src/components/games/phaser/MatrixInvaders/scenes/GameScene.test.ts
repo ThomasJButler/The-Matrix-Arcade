@@ -3,6 +3,11 @@ import Phaser from 'phaser';
 import { MatrixInvadersGameScene } from './GameScene';
 import { GAME_CONFIG, ACHIEVEMENTS, ATMOSPHERE, ROW_TINTS } from '../config';
 
+// hud.test.ts pins the HUD's parts; here it is only what the scene tells it
+vi.mock('../hud', () => ({
+  createHud: () => ({ update: vi.fn(), say: vi.fn(), showBoss: vi.fn(), setBoss: vi.fn(), hideBoss: vi.fn() }),
+}));
+
 const C = GAME_CONFIG;
 
 function collectPrototypeMethods(cls: new (...args: unknown[]) => unknown): string[] {
@@ -79,6 +84,14 @@ function createMockSprite(x = 0, y = 0) {
     setScale: vi.fn().mockReturnThis(),
     setTint: vi.fn().mockReturnThis(),
     clearTint: vi.fn().mockReturnThis(),
+    setOrigin: vi.fn().mockReturnThis(),
+    setDisplaySize: vi.fn(function (this: Record<string, unknown>, w: number, h: number) {
+      this.scaleX = w / (this.width as number);
+      this.scaleY = h / (this.height as number);
+      return this;
+    }),
+    play: vi.fn().mockReturnThis(),
+    once: vi.fn().mockReturnThis(),
     destroy: vi.fn(function (this: Record<string, unknown>) { this.active = false; }),
   };
   return sprite;
@@ -176,6 +189,7 @@ function createTestScene(): any {
         setDepth: vi.fn().mockReturnThis(),
         setAlpha: vi.fn().mockReturnThis(),
         setAngle: vi.fn().mockReturnThis(),
+        setOrigin: vi.fn().mockReturnThis(),
         destroy: vi.fn(),
       };
       return img;
@@ -190,6 +204,11 @@ function createTestScene(): any {
   scene.events = { on: vi.fn(), off: vi.fn(), emit: vi.fn() };
   scene.sys = { game: scene.game };
   scene.registry = { get: vi.fn().mockReturnValue(undefined), set: vi.fn() };
+  // the held free-pack art is absent unless a test says otherwise
+  Object.assign(scene, {
+    textures: { exists: vi.fn().mockReturnValue(false) },
+    anims: { exists: vi.fn().mockReturnValue(false), create: vi.fn(), generateFrameNumbers: vi.fn().mockReturnValue([]) },
+  });
   scene.isPaused = false;
 
   scene.resetState();
@@ -232,6 +251,27 @@ describe('MatrixInvadersGameScene', () => {
     (Phaser as Record<string, unknown>).Math = {
       Clamp: (value: number, min: number, max: number) => Math.min(Math.max(value, min), max),
     };
+  });
+
+  describe('Skyline backdrop', () => {
+    const skyline = (present: boolean) => {
+      scene.textures = { exists: vi.fn((key: string) => present && key === 'invaders_skyline') };
+      call(scene, 'createSkyline');
+      return scene.add.image.mock.calls.filter((c: unknown[]) => c[2] === 'invaders_skyline');
+    };
+
+    it('stands the skyline along the bottom, dim and under the rain, when the checkout has it', () => {
+      expect(skyline(true)).toEqual([[400, 450, 'invaders_skyline']]);
+      const img = scene.add.image.mock.results.at(-1).value;
+      expect(img.setOrigin).toHaveBeenCalledWith(0.5, 1);
+      expect(img.setAlpha).toHaveBeenCalledWith(0.6);
+      // the rain's glyphs sit at depth 0
+      expect(img.setDepth.mock.calls[0][0]).toBeLessThan(0);
+    });
+
+    it('draws nothing in its place when the checkout has none', () => {
+      expect(skyline(false)).toEqual([]);
+    });
   });
 
   describe('Initial State', () => {
@@ -692,6 +732,28 @@ describe('MatrixInvadersGameScene', () => {
   });
 
   describe('Kill Enemy', () => {
+    it('bursts every enemy a bomb clears into sparks when the checkout has them', () => {
+      scene.textures.exists.mockImplementation((key: string) => key === 'invaders_sparks');
+      scene.enemies = [100, 200].map((x) => ({ sprite: createMockSprite(x, 80), type: 'code', health: 1, maxHealth: 1, value: 10, speedMultiplier: 1.0, width: 40, height: 30 }));
+      scene.add.rectangle.mockClear();
+      call(scene, 'activateBomb');
+      const sparks = scene.add.sprite.mock.calls.filter((c: unknown[]) => c[2] === 'invaders_sparks');
+      expect(sparks).toEqual([[200, 80, 'invaders_sparks'], [100, 80, 'invaders_sparks']]);
+      expect(scene.add.rectangle).not.toHaveBeenCalled();
+    });
+
+    it('bursts into the free pack\'s sparks, not squares, when the checkout has them', () => {
+      scene.textures.exists.mockImplementation((key: string) => key === 'invaders_sparks');
+      scene.enemies = [{ sprite: createMockSprite(200, 100), type: 'code', health: 1, maxHealth: 1, value: 10, speedMultiplier: 1.0, width: 40, height: 30 }];
+      scene.add.rectangle.mockClear();
+      call(scene, 'killEnemy', 0);
+      const sparks = scene.add.sprite.mock.calls.filter((c: unknown[]) => c[2] === 'invaders_sparks');
+      expect(sparks).toEqual([[200, 100, 'invaders_sparks']]);
+      expect(scene.add.sprite.mock.results.at(-1).value.play).toHaveBeenCalledWith('invaders_sparks');
+      // the one square left is the green kill flash
+      expect(scene.add.rectangle).toHaveBeenCalledTimes(1);
+    });
+
     it('adds score with combo multiplier', () => {
       const sprite = createMockSprite(200, 100);
       scene.enemies = [{ sprite, type: 'code', health: 1, maxHealth: 1, value: 10, speedMultiplier: 1.0, width: 40, height: 30 }];
@@ -840,6 +902,23 @@ describe('MatrixInvadersGameScene', () => {
       scene.playerHealth = C.PLAYER_HIT_DAMAGE;
       call(scene, 'hitPlayer');
       expect(scene.gameOver).toHaveBeenCalled();
+    });
+
+    it('goes up in the free pack\'s smoke, and ends the game when the puff has gone, when the checkout has it', () => {
+      scene.textures.exists.mockImplementation((key: string) => key === 'invaders_smoke');
+      scene.playerHealth = C.PLAYER_HIT_DAMAGE;
+      call(scene, 'hitPlayer');
+      const at = scene.add.sprite.mock.calls.findIndex((c: unknown[]) => c[2] === 'invaders_smoke');
+      // the pack's puff is a few px tall at the foot of its 48 px frame
+      expect(scene.add.sprite.mock.calls[at].slice(0, 2)).toEqual([scene.player.x, scene.player.y + C.PLAYER_HEIGHT / 2]);
+      expect(scene.add.sprite.mock.results[at].value.setScale).toHaveBeenCalledWith(4);
+      expect(scene.gameOver).not.toHaveBeenCalled();
+      // play holds still while it smokes, so a ship nobody sees cannot fire
+      expect(s(scene, 'isGameOver')).toBe(true);
+      expect(scene.hud.update.mock.lastCall?.[0].health).toBe(0);
+      const smoke = scene.add.sprite.mock.results[at].value;
+      for (const [event, done] of smoke.once.mock.calls) if (event === 'animationcomplete') done();
+      expect(scene.gameOver).toHaveBeenCalledTimes(1);
     });
 
     it('does not go below 0 health', () => {
@@ -1415,6 +1494,24 @@ describe('MatrixInvadersGameScene', () => {
       call(scene, 'spawnPowerUp', 200, 100);
       expect(s(scene, 'fieldPowerUps')).toHaveLength(1);
       expect(s(scene, 'fieldPowerUps')[0].vy).toBe(C.POWERUP_FALL_SPEED);
+    });
+
+    it.each([
+      ['bomb', 0.8, 'icon.grenade'],
+      ['rapidFire', 0, 'icon.smg'],
+    ])('drops a %s as the kit\'s icon, 20 px square, pulsing to 1.2 times that', (type, roll, frame) => {
+      const random = vi.spyOn(Math, 'random').mockReturnValue(roll as number);
+      try {
+        call(scene, 'spawnPowerUp', 200, 100);
+      } finally {
+        random.mockRestore();
+      }
+      const [{ sprite, type: dropped }] = s(scene, 'fieldPowerUps');
+      expect(dropped).toBe(type);
+      expect(scene.add.sprite).toHaveBeenLastCalledWith(200, 100, 'ui', frame);
+      expect(sprite.setDisplaySize).toHaveBeenCalledWith(20, 20);
+      const pulse = scene.tweens.add.mock.calls.at(-1)[0];
+      expect([pulse.scaleX, pulse.scaleY]).toEqual([sprite.scaleX * 1.2, sprite.scaleY * 1.2]);
     });
 
     it('power-ups fall downward', () => {
@@ -2177,6 +2274,12 @@ describe('MatrixInvadersGameScene', () => {
   describe('R85.I9 Integration coverage refresh', () => {
     // the kit bars draw themselves; hud.test.ts pins how they look
     describe('updateHUD hands the HUD its numbers', () => {
+      it('fills the HUD as it is made, so the countdown shows the starting wave', () => {
+        scene.wave = 5;
+        call(scene, 'createHUD');
+        expect(scene.hud.update.mock.lastCall?.[0].wave).toBe(5);
+      });
+
       it('passes score, wave, HI, combo, health and bullet-time charge each frame', () => {
         scene.score = 1234;
         scene.wave = 3;

@@ -18,6 +18,10 @@ import {
 } from '../config';
 import { createHud, type InvadersHud } from '../hud';
 import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
+import { UI_TEXTURE } from '@/lib/phaser/ui/parts';
+
+// not icon(): a falling pickup is no HUD part for the glitch run to hold
+const KIT_PICKUPS: Partial<Record<PowerUpType, string>> = { bomb: 'icon.grenade', rapidFire: 'icon.smg' };
 
 // the site's tokens, which this game draws in since its reskin
 const ERROR = toNumber(TOKENS.error);
@@ -103,6 +107,7 @@ export class MatrixInvadersGameScene extends BaseScene {
   create(): void {
     this._spriteMode = this.game.registry.get('spriteMode') === true;
     this.createMatrixBackground();
+    this.createSkyline();
     // R85.I7: rain density tripled (10 → 30). Atmospheric backdrop density
     // is the cheapest lever for "more jazz" — fills the dead-black zones
     // between enemy rows with drifting glyphs. See ATMOSPHERE.RAIN_DENSITY.
@@ -120,6 +125,12 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.playSound(SOUND_KEYS.MENU);
     this.playBackgroundMusic('/assets/audio/music/ostcrunch2-epic.mp3');
     this.startCountdown(5, () => {});
+  }
+
+  // under the rain (depth 0), and only when the free pack is on disk
+  private createSkyline(): void {
+    if (!this.textures.exists('invaders_skyline')) return;
+    this.add.image(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT, 'invaders_skyline').setOrigin(0.5, 1).setAlpha(0.6).setDepth(-1);
   }
 
   // R85.I7: horizontal CRT scanlines painted as a single Graphics object.
@@ -229,6 +240,8 @@ export class MatrixInvadersGameScene extends BaseScene {
 
   private createHUD(): void {
     this.hud = createHud(this);
+    // update() waits out the countdown, so fill it now
+    this.updateHUD(0);
   }
 
   private setupInput(): void {
@@ -680,7 +693,7 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.playSound(SOUND_KEYS.SCORE);
     this.cameras.main.shake(50, 0.003);
 
-    this.spawnExplosion(x, y, def.color);
+    this.spawnBurst(x, y, def.color);
     // R85.I7: Matrix-green halo on every kill — brands kills with the series
     // palette rather than the per-enemy tint (which can be red/yellow/cyan).
     // Decays via the existing particles[] loop so no new lifecycle code.
@@ -824,7 +837,18 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.spawnExplosion(this.player.x, this.player.y, ERROR, 10);
 
     if (this.playerHealth <= 0) {
-      this.handleGameOver();
+      // the game-over screen waits for the puff, or nobody would see it
+      const smoke = this.playHeld('invaders_smoke', this.player.x, this.player.y + GAME_CONFIG.PLAYER_HEIGHT / 2);
+      if (!smoke) {
+        this.handleGameOver();
+        return;
+      }
+      // play holds still while it smokes, so a ship nobody sees cannot fire
+      this.isGameOver = true;
+      this.player.setVisible(false);
+      this.updateHUD(this.time.now);
+      // the pack's puff is a few px at the foot of its frame, left of centre
+      smoke.setScale(4).setOrigin(0.33, 1).once('animationcomplete', () => this.endGame());
       return;
     }
 
@@ -986,7 +1010,10 @@ export class MatrixInvadersGameScene extends BaseScene {
   private handleGameOver(): void {
     if (this.isGameOver) return;
     this.isGameOver = true;
+    this.endGame();
+  }
 
+  private endGame(): void {
     if (this.combo >= 10) this.tryUnlockAchievement(ACHIEVEMENTS.COMBO_10);
     if (this.bulletTimeUses >= 5) this.tryUnlockAchievement(ACHIEVEMENTS.BULLET_TIME);
     if (this.score >= 10000) this.tryUnlockAchievement(ACHIEVEMENTS.HIGH_SCORE);
@@ -1010,7 +1037,10 @@ export class MatrixInvadersGameScene extends BaseScene {
     const types: PowerUpType[] = ['rapidFire', 'shield', 'scoreMultiplier', 'bomb'];
     const type = types[Math.floor(Math.random() * types.length)];
 
-    const sprite = this.add.sprite(x, y, `powerup_${type}`);
+    const kit = KIT_PICKUPS[type];
+    const sprite = kit
+      ? this.add.sprite(x, y, UI_TEXTURE, kit).setDisplaySize(GAME_CONFIG.POWERUP_SIZE, GAME_CONFIG.POWERUP_SIZE)
+      : this.add.sprite(x, y, `powerup_${type}`);
     sprite.setDepth(4);
 
     // R85.I4: infinite yoyo tween. Before R85.I4 it was leaked — the sprite
@@ -1019,8 +1049,8 @@ export class MatrixInvadersGameScene extends BaseScene {
     // now killed at every destroy site (pickup + off-screen cleanup).
     this.tweens.add({
       targets: sprite,
-      scaleX: 1.2,
-      scaleY: 1.2,
+      scaleX: sprite.scaleX * 1.2,
+      scaleY: sprite.scaleY * 1.2,
       alpha: 0.7,
       duration: 400,
       yoyo: true,
@@ -1071,7 +1101,7 @@ export class MatrixInvadersGameScene extends BaseScene {
   private activateBomb(): void {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const enemy = this.enemies[i];
-      this.spawnExplosion(enemy.sprite.x, enemy.sprite.y, ENEMY_DEFS[enemy.type].color, 5);
+      this.spawnBurst(enemy.sprite.x, enemy.sprite.y, ENEMY_DEFS[enemy.type].color, 5);
       this.score += enemy.value;
       this.enemiesKilled++;
       enemy.sprite.destroy();
@@ -1092,6 +1122,24 @@ export class MatrixInvadersGameScene extends BaseScene {
   }
 
   // -- Effects --
+
+  // plays a held free-pack strip once; false when this checkout has none
+  private playHeld(key: string, x: number, y: number): Phaser.GameObjects.Sprite | undefined {
+    if (!this.textures.exists(key)) return undefined;
+    if (!this.anims.exists(key)) {
+      this.anims.create({ key, frames: this.anims.generateFrameNumbers(key, { start: 0, end: 3 }), frameRate: 12 });
+    }
+    const sprite = this.add.sprite(x, y, key).setDepth(6);
+    sprite.play(key);
+    sprite.once('animationcomplete', () => sprite.destroy());
+    return sprite;
+  }
+
+  // the sparks when the free pack is here, today's squares when not
+  private spawnBurst(x: number, y: number, color: number, count?: number): void {
+    if (this.playHeld('invaders_sparks', x, y)) return;
+    this.spawnExplosion(x, y, color, count);
+  }
 
   private spawnExplosion(x: number, y: number, color: number, count: number = GAME_CONFIG.PARTICLE_COUNT): void {
     for (let i = 0; i < count; i++) {

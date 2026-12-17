@@ -2,23 +2,27 @@ import { BootScene } from '@/lib/phaser/scenes/BootScene';
 import { SCENE_KEYS, MATRIX_COLORS } from '@/lib/phaser/types';
 import { GAME_CONFIG, POWERUP_DEFS, type EnemyType, type PowerUpType } from '../config';
 import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
+import { loadHeld } from '@/lib/phaser/held-art';
 
 const ERROR = toNumber(TOKENS.error);
 const WARNING = toNumber(TOKENS.warning);
 const LIGHT = toNumber(TOKENS.light);
 const ACCENT = toNumber(TOKENS.accent);
 
+// the enemies are drawn below and the old backdrop is gone, so neither loads
 const SPRITE_ASSETS = [
   { key: 'sprite_player', path: 'assets/matrix-invaders/player.png' },
-  { key: 'sprite_enemy_code', path: 'assets/matrix-invaders/enemy_code.png' },
-  { key: 'sprite_enemy_agent', path: 'assets/matrix-invaders/enemy_agent.png' },
-  { key: 'sprite_enemy_sentinel', path: 'assets/matrix-invaders/enemy_sentinel.png' },
-  { key: 'sprite_enemy_virus', path: 'assets/matrix-invaders/enemy_virus.png' },
   { key: 'sprite_bullet_player', path: 'assets/matrix-invaders/bullet_player.png' },
   { key: 'sprite_bullet_enemy', path: 'assets/matrix-invaders/bullet_enemy.png' },
   { key: 'laser_green', path: 'assets/matrix-invaders/laser_green.png' },
   { key: 'laser_red', path: 'assets/matrix-invaders/laser_red.png' },
-  { key: 'backdrop', path: 'assets/matrix-invaders/backdrop.png' },
+];
+
+// free-pack art this checkout may not have; the game draws its own without
+const HELD_FILES = [
+  { key: 'invaders_skyline', path: 'matrix-invaders/skyline.png' },
+  { key: 'invaders_sparks', path: 'matrix-invaders/sparks.png', frame: 48 },
+  { key: 'invaders_smoke', path: 'matrix-invaders/smoke.png', frame: 48 },
 ];
 
 export class MatrixInvadersBootScene extends BootScene {
@@ -30,6 +34,7 @@ export class MatrixInvadersBootScene extends BootScene {
     for (const { key, path } of SPRITE_ASSETS) {
       this.load.image(key, path);
     }
+    loadHeld(this, HELD_FILES);
   }
 
   create(): void {
@@ -41,8 +46,7 @@ export class MatrixInvadersBootScene extends BootScene {
     }
     // R85.I1: enemies always use procedural UFO/battleship silhouettes.
     // The PNG fallbacks render as face-like blobs at scale (Tom's
-    // "look like pigs" playtest note) — the procedural path is the
-    // canonical source so the sprite sheet is intentionally ignored here.
+    // "look like pigs" playtest note), so the PNGs are not loaded at all.
     this.createEnemyTextures();
     this.createBossTexture();
     if (!this.textures.exists('sprite_bullet_player')) {
