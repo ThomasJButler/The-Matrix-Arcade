@@ -1,0 +1,63 @@
+import type Phaser from 'phaser';
+import { MATRIX_FONTS } from '../types';
+import { ATLAS_SCALE, UI_TEXTURE, insetsOf, isCanvas, plainRect, slice } from './parts';
+import { track, untrack } from './registry';
+import { TOKENS } from './tokens';
+
+export interface ToastOptions {
+  text: string;
+  icon?: string;
+  colour?: string;
+  ms?: number;
+  y?: number;
+}
+
+interface Line {
+  showing: boolean;
+  waiting: ToastOptions[];
+}
+
+// one toast at a time per scene, so nothing stacks
+const lines = new WeakMap<Phaser.Scene, Line>();
+
+const show = (scene: Phaser.Scene, line: Line): void => {
+  const o = line.waiting.shift();
+  line.showing = Boolean(o);
+  if (!o) return;
+  const width = Number(scene.game.config.width);
+  const y = o.y ?? Number(scene.game.config.height) * 0.38;
+  const text = scene.add.text(0, y, o.text, {
+    fontFamily: MATRIX_FONTS.PRIMARY,
+    fontSize: '10px',
+    color: o.colour ?? TOKENS.primary,
+  }).setOrigin(0.5).setDepth(151);
+  const lead = o.icon ? 16 + 6 : 0;
+  const i = insetsOf(scene, 'plate');
+  const h = (scene.textures.getFrame(UI_TEXTURE, 'plate')?.height ?? 44) * ATLAS_SCALE;
+  const w = lead + text.width + i.left + i.right + 16;
+  const [x, top] = [width / 2 - w / 2, y - h / 2];
+  const back = (isCanvas(scene) ? plainRect(scene, x, top, w, h) : slice(scene, 'plate', x, top, w, h).setOrigin(0)).setDepth(150);
+  const start = x + i.left + 8;
+  const badge = o.icon ? scene.add.image(start + 8, y, UI_TEXTURE, `icon.${o.icon}`).setDisplaySize(16, 16).setDepth(151) : undefined;
+  text.setX(start + lead + text.width / 2);
+  const entry = track(scene, { name: o.text, part: 'plate', bounds: { x, y: top, w, h }, textWidth: lead + text.width, innerWidth: w - i.left - i.right });
+  scene.time.delayedCall(o.ms ?? 2000, () => {
+    back.destroy();
+    text.destroy();
+    badge?.destroy();
+    untrack(entry);
+    show(scene, line);
+  });
+};
+
+export const toast = (scene: Phaser.Scene, o: ToastOptions): void => {
+  let line = lines.get(scene);
+  if (!line) {
+    line = { showing: false, waiting: [] };
+    lines.set(scene, line);
+    // BaseScene.shutdown() never runs, and a restart reuses this scene
+    scene.events.once('shutdown', () => lines.delete(scene));
+  }
+  line.waiting.push(o);
+  if (!line.showing) show(scene, line);
+};
