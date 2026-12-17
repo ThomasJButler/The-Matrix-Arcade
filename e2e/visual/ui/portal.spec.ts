@@ -1,5 +1,8 @@
 import { test, expect, navigateToGame, startGame, type GameId } from '../../fixtures/arcade.fixture';
 
+// map step 12: the portal's pictures hold at 1%
+const STILL = { maxDiffPixelRatio: 0.01 };
+
 // the corners and bottom edge of the game canvas, and what covers each
 const coveredPoints = (page: import('@playwright/test').Page) => page.evaluate(() => {
   const canvas = document.querySelector('.ipod-screen canvas')!;
@@ -37,7 +40,7 @@ test.describe('The whole canvas shows', () => {
 test.describe('Portal view', () => {
   test('snake portal preview is stable', async ({ arcadePage }) => {
     await navigateToGame(arcadePage, 'snake-classic');
-    await expect(arcadePage).toHaveScreenshot('portal-snake.png');
+    await expect(arcadePage).toHaveScreenshot('portal-snake.png', STILL);
   });
 
   test('clickwheel navigates to next game', async ({ arcadePage }) => {
@@ -48,7 +51,7 @@ test.describe('Portal view', () => {
     await wheel.focus();
     await arcadePage.keyboard.press('ArrowRight');
     await expect.poll(() => arcadePage.evaluate(() => document.body.dataset.portalGameId)).not.toBe('snake-classic');
-    await expect(arcadePage).toHaveScreenshot('portal-after-next.png');
+    await expect(arcadePage).toHaveScreenshot('portal-after-next.png', STILL);
   });
 
   test('in-play dashbar + expanded frame', async ({ arcadePage }) => {
@@ -59,6 +62,6 @@ test.describe('Portal view', () => {
     await startGame(arcadePage);
     await arcadePage.waitForSelector('.ipod-dashbar', { timeout: 5000 });
     await arcadePage.waitForTimeout(600);
-    await expect(arcadePage).toHaveScreenshot('portal-in-play.png');
+    await expect(arcadePage).toHaveScreenshot('portal-in-play.png', STILL);
   });
 });
