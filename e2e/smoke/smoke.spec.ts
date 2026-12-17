@@ -11,6 +11,7 @@ interface Shown {
 
 interface ArcadeGame {
   renderer: { type: number; snapshot: (callback: (image: HTMLImageElement) => void) => void };
+  textures: { exists: (key: string) => boolean };
   config: { backgroundColor: { r: number; g: number; b: number } };
   scene: { getScenes: (active: boolean) => Array<{ sys: { settings: { key: string } }; children: { list: Shown[] } }> };
 }
@@ -38,6 +39,7 @@ const lookAtTheGame = (page: Page) => page.evaluate(async () => {
   const game = (window as unknown as { __PHASER_GAME__: ArcadeGame }).__PHASER_GAME__;
   const faults: string[] = [];
   if (game.renderer.type !== 2) faults.push(`renderer: ${game.renderer.type === 1 ? 'CANVAS' : game.renderer.type}`);
+  if (!game.textures.exists('ui')) faults.push('no ui texture');
 
   const missing = (list: Shown[]): Shown[] =>
     list.flatMap((shown) => [...(shown.texture?.key === '__MISSING' ? [shown] : []), ...missing(shown.list ?? [])]);

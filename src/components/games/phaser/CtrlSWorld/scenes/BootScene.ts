@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { BootScene } from '../../../../../lib/phaser/scenes/BootScene';
+import { readyUi } from '../../../../../lib/phaser/ui/boot';
 import { CTRLS_SCENE_KEYS } from '../config';
 
 const PORTRAIT_BASE = 'assets/ctrl-s/portraits';
@@ -77,6 +78,6 @@ export class CtrlSBootScene extends BootScene {
   create(): void {
     const autoStart = this.getAutoStart();
     const targetScene = autoStart ? CTRLS_SCENE_KEYS.CHAPTER_HUB : CTRLS_SCENE_KEYS.MENU;
-    this.scene.start(targetScene);
+    readyUi(this, () => this.scene.start(targetScene));
   }
 }
