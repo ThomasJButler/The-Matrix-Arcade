@@ -347,6 +347,14 @@ main:has(.ipod-body--playing) {
   max-height: calc(100vh - 10rem);
   display: flex;
   flex-direction: column;
+  /* everything in the body but the screen: padding, borders, gap, dashbar */
+  --portal-chrome: calc(1.5rem + 2px + 2px + 0.5rem + 52px);
+}
+
+@media (min-width: 1024px) {
+  .ipod-body--playing {
+    --portal-chrome: calc(1.5rem + 2px + 2px + 0.5rem + 58px);
+  }
 }
 
 .ipod-body--playing .ipod-screen {
@@ -362,11 +370,9 @@ main:has(.ipod-body--playing) {
 
 .ipod-screen--playing {
   aspect-ratio: 16 / 9;
-  /* R82.13 post-playtest final (2026-04-19): matched to the 10rem body reserve
-     — screen reserve bumped to 360px (was 320) so screen + chrome fits inside
-     the tighter body cap. 58vh (was 62) for tall-viewport discipline. This
-     combination gives the symmetric top/bottom gaps Tom flagged. */
-  height: min(58vh, calc(100vh - 360px));
+  /* the body's own cap less its chrome, so the bezel never clips the game.
+     58vh (was 62) for tall-viewport discipline. */
+  height: min(58vh, calc(100vh - 10rem - var(--portal-chrome)));
   width: auto;
   max-width: 100%;
   min-height: 0;
@@ -375,7 +381,7 @@ main:has(.ipod-body--playing) {
 
 @media (min-width: 1024px) {
   .ipod-screen--playing {
-    height: min(78vh, calc(100vh - 220px));
+    height: min(78vh, calc(100vh - 10rem - var(--portal-chrome)));
   }
 }
 

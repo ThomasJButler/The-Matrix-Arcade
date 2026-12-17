@@ -1,4 +1,38 @@
-import { test, expect, navigateToGame, startGame } from '../../fixtures/arcade.fixture';
+import { test, expect, navigateToGame, startGame, type GameId } from '../../fixtures/arcade.fixture';
+
+// the corners and bottom edge of the game canvas, and what covers each
+const coveredPoints = (page: import('@playwright/test').Page) => page.evaluate(() => {
+  const canvas = document.querySelector('.ipod-screen canvas')!;
+  const r = canvas.getBoundingClientRect();
+  const points: Array<[string, number, number]> = [
+    ['top left', r.left + 2, r.top + 2],
+    ['top right', r.right - 2, r.top + 2],
+    ['bottom left', r.left + 2, r.bottom - 2],
+    ['bottom middle', (r.left + r.right) / 2, r.bottom - 2],
+    ['bottom right', r.right - 2, r.bottom - 2],
+  ];
+  return points
+    .filter(([, x, y]) => document.elementFromPoint(x, y) !== canvas)
+    .map(([name, x, y]) => `${name} (${Math.round(x)}, ${Math.round(y)}) shows ${document.elementFromPoint(x, y)?.className || 'nothing'}`);
+});
+
+const widths: Array<[number, number]> = [[1280, 800], [768, 1024], [375, 667]];
+const shapes: GameId[] = ['snake-classic', 'neo-jump'];
+
+test.describe('The whole canvas shows', () => {
+  for (const [width, height] of widths) {
+    for (const id of shapes) {
+      test(`${id} at ${width}x${height}: nothing covers or clips the canvas`, async ({ arcadePage }) => {
+        await arcadePage.setViewportSize({ width, height });
+        await navigateToGame(arcadePage, id);
+        await startGame(arcadePage);
+        await arcadePage.waitForSelector('.ipod-dashbar');
+        await arcadePage.waitForTimeout(1_500);
+        expect(await coveredPoints(arcadePage)).toEqual([]);
+      });
+    }
+  }
+});
 
 test.describe('Portal view', () => {
   test('snake portal preview is stable', async ({ arcadePage }) => {

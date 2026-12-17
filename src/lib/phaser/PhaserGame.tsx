@@ -339,7 +339,7 @@ export function PhaserGame({
         role="application"
         aria-label={`${gameId} game`}
         className={`phaser-game-container w-full h-full ${className}`}
-        style={{ minHeight: '400px', position: 'relative' }}
+        style={{ position: 'relative' }}
         tabIndex={0}
         onClick={handleContainerClick}
         onMouseEnter={handleMouseEnter}
