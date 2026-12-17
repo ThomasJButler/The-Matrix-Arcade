@@ -1,0 +1,145 @@
+{
+  "tokens": "src/styles/theme.css",
+  "kit": { "folder": "UI-Kits", "startsWith": "NIGHT PROTOCOL" },
+  "pad": 2,
+  "cssUnit": 0.5,
+  "parts": [
+    {
+      "name": "button.primary", "unit": 0.5, "stretch": "three", "insets": { "left": 32, "right": 32 }, "css": true,
+      "states": {
+        "normal": { "file": "01_Buttons/svg/btn_cta_normal_l.svg" },
+        "hover": { "file": "01_Buttons/svg/btn_cta_hover_l.svg" },
+        "pressed": { "file": "01_Buttons/svg/btn_cta_pressed_l.svg" }
+      }
+    },
+    {
+      "name": "button.secondary", "unit": 0.5, "stretch": "three", "insets": { "left": 80, "right": 34 }, "css": true,
+      "states": {
+        "normal": { "file": "01_Buttons/svg/btn_neon_normal_m.svg" },
+        "hover": { "file": "01_Buttons/svg/btn_neon_hover_m.svg" },
+        "pressed": { "file": "01_Buttons/svg/btn_neon_pressed_m.svg" },
+        "disabled": { "file": "01_Buttons/svg/btn_neon_disabled_m.svg" }
+      }
+    },
+    {
+      "name": "panel.dialog", "unit": 0.5, "stretch": "nine", "insets": { "top": 70, "right": 70, "bottom": 40, "left": 130 }, "css": true,
+      "file": "02_Panels/svg/panel_dialog_default_l.svg"
+    },
+    {
+      "name": "panel.alert", "unit": 0.5, "stretch": "nine", "insets": { "top": 70, "right": 70, "bottom": 40, "left": 130 }, "css": true,
+      "file": "02_Panels/svg/panel_dialog_alert_l.svg"
+    },
+    {
+      "name": "panel.modal", "unit": 0.5, "stretch": "nine", "insets": { "top": 44, "right": 44, "bottom": 44, "left": 44 }, "css": true,
+      "file": "02_Panels/svg/panel_modal_dark_l.svg"
+    },
+    {
+      "name": "panel.screen", "unit": 0.5, "stretch": "nine", "insets": { "top": 60, "right": 60, "bottom": 60, "left": 60 }, "css": true,
+      "file": "02_Panels/svg/panel_terminal_crt_l.svg"
+    },
+    {
+      "name": "panel.small", "unit": 0.5, "stretch": "nine", "insets": { "top": 32, "right": 52, "bottom": 32, "left": 52 },
+      "file": "02_Panels/svg/panel_terminal_mini_m.svg"
+    },
+    {
+      "name": "panel.grid", "unit": 0.5, "stretch": "nine", "insets": { "top": 40, "right": 40, "bottom": 48, "left": 124 }, "css": true,
+      "file": "02_Panels/svg/panel_matrix_grid_l.svg"
+    },
+    {
+      "name": "plate", "unit": 0.4, "stretch": "three", "insets": { "left": 76, "right": 56 }, "css": true,
+      "file": "02_Panels/svg/panel_header_sub_m.svg"
+    },
+    {
+      "name": "strip", "unit": 0.4, "stretch": "three", "insets": { "left": 76, "right": 56 }, "css": true,
+      "file": "02_Panels/svg/panel_header_bar_l.svg"
+    },
+    {
+      "name": "bar.health", "unit": 0.4, "stretch": "fixed",
+      "states": {
+        "frame": { "file": "03_Bars/svg/bar_health_frame_l.svg" },
+        "full": { "file": "03_Bars/svg/bar_health_full_l.svg" },
+        "low": { "file": "03_Bars/svg/bar_health_low_l.svg" }
+      }
+    },
+    {
+      "name": "bar.energy", "unit": 0.4, "stretch": "fixed",
+      "states": {
+        "frame": { "file": "03_Bars/svg/bar_energy_frame_l.svg" },
+        "full": { "file": "03_Bars/svg/bar_energy_full_l.svg" }
+      }
+    },
+    {
+      "name": "bar.boss", "unit": 0.4, "stretch": "fixed", "tone": "error",
+      "states": {
+        "frame": {
+          "file": "03_Bars/svg/bar_hack_progress_l.svg",
+          "edits": [
+            ["<rect x=\"16\" y=\"17\" width=\"228\" height=\"14\" fill=\"url(#bar-hack_progress-cyan-bar)\"/>", ""],
+            ["<rect x=\"16\" y=\"17\" width=\"228\" height=\"14\" fill=\"url(#bar-hack_progress-scan-pat)\" opacity=\"0.6\"/>", ""],
+            ["<polygon points=\"108,12 115,24 108,36 101,24\" fill=\"#A6F04A\" stroke=\"#ECEFF6\"", "<polygon points=\"108,12 115,24 108,36 101,24\" fill=\"#171B20\" stroke=\"#586170\""],
+            ["<polygon points=\"200,12 207,24 200,36 193,24\" fill=\"#A6F04A\" stroke=\"#ECEFF6\"", "<polygon points=\"200,12 207,24 200,36 193,24\" fill=\"#171B20\" stroke=\"#586170\""]
+          ]
+        },
+        "fill": { "file": "03_Bars/svg/bar_hack_complete_l.svg" }
+      }
+    },
+    {
+      "name": "pips", "unit": 0.4, "stretch": "fixed", "segments": [64.4, 114.8, 165.2, 215.6, 280],
+      "states": {
+        "lit": { "file": "03_Bars/svg/bar_heat_max_m.svg", "tone": "primary" },
+        "unlit": { "file": "03_Bars/svg/bar_heat_max_m.svg", "tone": "secondary" }
+      }
+    },
+    {
+      "name": "slot", "unit": 0.4, "stretch": "fixed",
+      "states": {
+        "normal": { "file": "04_Inventory/svg/slot_item_normal_m.svg" },
+        "hover": { "file": "04_Inventory/svg/slot_item_hover_m.svg" },
+        "selected": { "file": "04_Inventory/svg/slot_item_selected_m.svg" },
+        "locked": { "file": "04_Inventory/svg/slot_item_locked_m.svg" }
+      }
+    },
+    { "name": "icon.grenade", "unit": 0.4, "stretch": "fixed", "file": "06_Icons/svg/icon_grenade_normal_m.svg" },
+    { "name": "icon.smg", "unit": 0.4, "stretch": "fixed", "file": "06_Icons/svg/icon_smg_normal_m.svg" },
+    { "name": "icon.medkit", "unit": 0.4, "stretch": "fixed", "file": "06_Icons/svg/icon_medkit_normal_m.svg" },
+    { "name": "icon.credits", "unit": 0.4, "stretch": "fixed", "file": "06_Icons/svg/icon_credits_normal_m.svg" },
+    { "name": "icon.energy_drink", "unit": 0.4, "stretch": "fixed", "file": "06_Icons/svg/icon_energy_drink_normal_m.svg" },
+    { "name": "icon.hologram", "unit": 0.4, "stretch": "fixed", "file": "06_Icons/svg/icon_hologram_normal_m.svg" },
+    { "name": "icon.chip", "unit": 0.4, "stretch": "fixed", "file": "06_Icons/svg/icon_chip_normal_m.svg" },
+    { "name": "icon.katana", "unit": 0.4, "stretch": "fixed", "file": "06_Icons/svg/icon_katana_normal_m.svg" },
+    { "name": "icon.keycard", "unit": 0.4, "stretch": "fixed", "file": "06_Icons/svg/icon_keycard_normal_m.svg" },
+    { "name": "icon.data_chip", "unit": 0.4, "stretch": "fixed", "file": "06_Icons/svg/icon_data_chip_normal_m.svg" },
+    { "name": "icon.datapad", "unit": 0.4, "stretch": "fixed", "file": "06_Icons/svg/icon_datapad_normal_m.svg" },
+    { "name": "icon.neural_chip", "unit": 0.4, "stretch": "fixed", "file": "06_Icons/svg/icon_neural_chip_normal_m.svg" },
+    { "name": "icon.id_card", "unit": 0.4, "stretch": "fixed", "file": "06_Icons/svg/icon_id_card_normal_m.svg" },
+    { "name": "icon.map", "unit": 0.4, "stretch": "fixed", "file": "06_Icons/svg/icon_map_normal_m.svg" },
+    {
+      "name": "input", "unit": 0.5, "stretch": "three", "insets": { "left": 36, "right": 20 },
+      "states": {
+        "normal": { "file": "05_Controls/svg/ctrl_input_normal_l.svg" },
+        "focus": { "file": "05_Controls/svg/ctrl_input_focus_l.svg" }
+      }
+    }
+  ],
+  "backdrops": {
+    "from": "11_Backgrounds/1280x720",
+    "files": ["bg_hacker_terminal_room.png", "bg_underground_server_room.png"],
+    "width": 480,
+    "height": 270
+  },
+  "games": {
+    "matrix-invaders": {
+      "skyline": {
+        "width": 800,
+        "layers": [
+          { "file": "Backgrounds/free-scrolling-city-backgrounds-pixel-art/1 Backgrounds/1/Night/2.png", "colour": "#003300" },
+          { "file": "Backgrounds/free-scrolling-city-backgrounds-pixel-art/1 Backgrounds/1/Night/3.png", "colour": "#002400" }
+        ]
+      },
+      "strips": {
+        "sparks": "Effects/Free Effects for Platformer/3 Sparks/1.png",
+        "smoke": "Effects/Free Effects for Platformer/1 Smoke/1.png"
+      }
+    }
+  }
+}
