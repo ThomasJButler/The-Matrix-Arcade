@@ -10,7 +10,7 @@ export default defineConfig({
     setupFiles: './src/test/setup.ts',
     css: true,
     // Exclude Playwright e2e tests - they should run via playwright, not vitest
-    exclude: ['**/node_modules/**', '**/e2e/**', '**/*.spec.ts'],
+    exclude: ['**/node_modules/**', '**/e2e/**', '**/*.spec.ts', '**/.claude/**'],
     // Use forks pool to isolate tests and prevent memory accumulation
     pool: 'forks',
     poolOptions: {
