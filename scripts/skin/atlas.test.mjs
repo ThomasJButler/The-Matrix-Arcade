@@ -145,4 +145,9 @@ describe('writing the border-image stylesheet', () => {
 .skin-button-secondary[disabled] { border-image-source: url(/assets/skin/css/button-secondary-disabled.png); }
 `)
   })
+
+  it('cuts the slices at the scale the slice files were drawn at', () => {
+    const dialog = { name: 'panel.dialog', stretch: 'nine', insets: { top: 70, right: 70, bottom: 40, left: 130 }, viewBox: { w: 560, h: 360 } }
+    expect(cssRules([dialog], 0.5, '/assets/skin/css', 1.5)).toContain('panel-dialog.png) 105 105 60 195 fill / 35px 35px 20px 65px stretch;')
+  })
 })

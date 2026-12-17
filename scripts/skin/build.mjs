@@ -136,7 +136,7 @@ const installPage = () => {
       ctx.drawImage(drawn.get(key), 0, 0, w, h)
       return png(c)
     },
-    skyline: ({ layers, width }) => {
+    skyline: ({ layers, width, rooftops }) => {
       const first = drawn.get(layers[0].key)
       const height = Math.round((first.height * width) / first.width)
       const flat = canvas(first.width, first.height)
@@ -165,9 +165,8 @@ const installPage = () => {
       }
       let top = 0
       while (top < height - 1 && !filled(top)) top++
-      let bottom = height - 1
-      while (bottom > top && !filled(bottom)) bottom--
-      const strip = canvas(width, bottom - top + 1)
+      // only the rooftops: the rest of the city is solid below them
+      const strip = canvas(width, Math.min(rooftops, height - top))
       strip.getContext('2d').drawImage(scaled, 0, -top)
       return png(strip)
     },
@@ -269,7 +268,7 @@ const build = async (sheetDir) => {
       if (part.segments) extra.segments = part.segments.map((x) => Math.round(x * scale))
       frames.push({ name: s.frame, key: s.frame, w: sized.w, h: sized.h, borders, segments: extra.segments, extra })
       if (part.css) {
-        const css = sizeSvg(svg, 2, s.file)
+        const css = sizeSvg(svg, manifest.cssScale, s.file)
         cssItems.push({ key: `css:${cssFile(part.name, part.states ? s.state : undefined)}`, svg: css.svg, w: css.w, h: css.h })
       }
     }
@@ -299,7 +298,7 @@ const build = async (sheetDir) => {
     const gamePngs = []
     for (const [id, g] of games) {
       const layers = g.skyline.layers.map((l, i) => ({ key: `${id}:layer${i}`, colour: l.colour }))
-      gamePngs.push({ path: `games/${id}/skyline.png`, png: toPng(await page.evaluate((args) => window.skin.skyline(args), { layers, width: g.skyline.width })) })
+      gamePngs.push({ path: `games/${id}/skyline.png`, png: toPng(await page.evaluate((args) => window.skin.skyline(args), { layers, width: g.skyline.width, rooftops: g.skyline.height })) })
       const names = Object.keys(g.strips)
       const strips = await page.evaluate((keys) => window.skin.encode(keys), names.map((n) => `${id}:${n}`))
       names.forEach((n, i) => gamePngs.push({ path: `games/${id}/${n}.png`, png: toPng(strips[i]) }))
@@ -317,7 +316,7 @@ const build = async (sheetDir) => {
       states: p.states && Object.keys(p.states),
       viewBox: sizeSvg(readSvg(kitDir, p, states(p)[0], tokens), 1, p.name).viewBox,
     }))
-    writeFileSync(stylesheet, cssRules(cssParts, manifest.cssUnit, '/assets/skin/css'))
+    writeFileSync(stylesheet, cssRules(cssParts, manifest.cssUnit, '/assets/skin/css', manifest.cssScale))
     manifest.backdrops.files.forEach((f, i) => writeFileSync(join(out, 'backdrops', f), toPng(backdropPngs[i])))
     for (const { path, png } of gamePngs) {
       mkdirSync(dirname(join(out, path)), { recursive: true })

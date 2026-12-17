@@ -3,6 +3,7 @@
   "kit": { "folder": "UI-Kits", "startsWith": "NIGHT PROTOCOL" },
   "pad": 2,
   "cssUnit": 0.5,
+  "cssScale": 1.5,
   "parts": [
     {
       "name": "button.primary", "unit": 0.5, "stretch": "three", "insets": { "left": 32, "right": 32 }, "css": true,
@@ -131,6 +132,7 @@
     "matrix-invaders": {
       "skyline": {
         "width": 800,
+        "height": 140,
         "layers": [
           { "file": "Backgrounds/free-scrolling-city-backgrounds-pixel-art/1 Backgrounds/1/Night/2.png", "colour": "#003300" },
           { "file": "Backgrounds/free-scrolling-city-backgrounds-pixel-art/1 Backgrounds/1/Night/3.png", "colour": "#002400" }

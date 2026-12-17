@@ -54,12 +54,13 @@ export const mapColour = (hex, tokens, forced) => {
   const secondary = toRgb(tokens.secondary)
   const light = toRgb(tokens.light)
   if (s < 0.25 || v < 0.22) {
-    return toHex(v <= 0.5 ? mix(dark, secondary, v / 0.5) : mix(secondary, light, (v - 0.5) / 0.5))
+    // a grey keeps its value and goes green, paler as it nears light
+    const low = toHsv(secondary).v
+    const green = v <= low ? 1 : 1 - ((1 - toHsv(light).s) * (v - low)) / (1 - low)
+    return toHex([v * (1 - green), v, v * (1 - green)].map((c, i) => Math.max(c * 255, dark[i])))
   }
   const family = familyOf(h)
   const tone = toRgb(tokens[forced ?? family.token])
-  // the map's table takes the prototype's blend for the darkest stops
-  if (v < 0.45) return toHex(mix(dark, tone, v / 0.45))
   const base = toHsv(toRgb(family.base))
   const paler = mix(tone, light, 1 - s / base.s)
   return toHex(paler.map((c) => c * Math.min(1, v / base.v)))

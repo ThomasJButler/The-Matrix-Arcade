@@ -4,7 +4,7 @@
   height: 34px;
   border-style: solid;
   border-width: 0 16px 0 16px;
-  border-image: url(/assets/skin/css/button-primary-normal.png) 0 64 0 64 fill / 0 16px 0 16px stretch;
+  border-image: url(/assets/skin/css/button-primary-normal.png) 0 48 0 48 fill / 0 16px 0 16px stretch;
 }
 .skin-button-primary:hover { border-image-source: url(/assets/skin/css/button-primary-hover.png); }
 .skin-button-primary:active { border-image-source: url(/assets/skin/css/button-primary-pressed.png); }
@@ -14,7 +14,7 @@
   height: 28px;
   border-style: solid;
   border-width: 0 17px 0 40px;
-  border-image: url(/assets/skin/css/button-secondary-normal.png) 0 68 0 160 fill / 0 17px 0 40px stretch;
+  border-image: url(/assets/skin/css/button-secondary-normal.png) 0 51 0 120 fill / 0 17px 0 40px stretch;
 }
 .skin-button-secondary:hover { border-image-source: url(/assets/skin/css/button-secondary-hover.png); }
 .skin-button-secondary:active { border-image-source: url(/assets/skin/css/button-secondary-pressed.png); }
@@ -22,39 +22,39 @@
 .skin-panel-dialog {
   border-style: solid;
   border-width: 35px 35px 20px 65px;
-  border-image: url(/assets/skin/css/panel-dialog.png) 140 140 80 260 fill / 35px 35px 20px 65px stretch;
+  border-image: url(/assets/skin/css/panel-dialog.png) 105 105 60 195 fill / 35px 35px 20px 65px stretch;
 }
 .skin-panel-alert {
   border-style: solid;
   border-width: 35px 35px 20px 65px;
-  border-image: url(/assets/skin/css/panel-alert.png) 140 140 80 260 fill / 35px 35px 20px 65px stretch;
+  border-image: url(/assets/skin/css/panel-alert.png) 105 105 60 195 fill / 35px 35px 20px 65px stretch;
 }
 .skin-panel-modal {
   border-style: solid;
   border-width: 22px 22px 22px 22px;
-  border-image: url(/assets/skin/css/panel-modal.png) 88 88 88 88 fill / 22px 22px 22px 22px stretch;
+  border-image: url(/assets/skin/css/panel-modal.png) 66 66 66 66 fill / 22px 22px 22px 22px stretch;
 }
 .skin-panel-screen {
   border-style: solid;
   border-width: 30px 30px 30px 30px;
-  border-image: url(/assets/skin/css/panel-screen.png) 120 120 120 120 fill / 30px 30px 30px 30px stretch;
+  border-image: url(/assets/skin/css/panel-screen.png) 90 90 90 90 fill / 30px 30px 30px 30px stretch;
 }
 .skin-panel-grid {
   border-style: solid;
   border-width: 20px 20px 24px 62px;
-  border-image: url(/assets/skin/css/panel-grid.png) 80 80 96 248 fill / 20px 20px 24px 62px stretch;
+  border-image: url(/assets/skin/css/panel-grid.png) 60 60 72 186 fill / 20px 20px 24px 62px stretch;
 }
 .skin-plate {
   box-sizing: border-box;
   height: 28px;
   border-style: solid;
   border-width: 0 28px 0 38px;
-  border-image: url(/assets/skin/css/plate.png) 0 112 0 152 fill / 0 28px 0 38px stretch;
+  border-image: url(/assets/skin/css/plate.png) 0 84 0 114 fill / 0 28px 0 38px stretch;
 }
 .skin-strip {
   box-sizing: border-box;
   height: 36px;
   border-style: solid;
   border-width: 0 28px 0 38px;
-  border-image: url(/assets/skin/css/strip.png) 0 112 0 152 fill / 0 28px 0 38px stretch;
+  border-image: url(/assets/skin/css/strip.png) 0 84 0 114 fill / 0 28px 0 38px stretch;
 }

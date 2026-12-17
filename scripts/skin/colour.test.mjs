@@ -28,23 +28,39 @@ describe('reading the arcade tokens', () => {
 describe('mapping one kit colour', () => {
   const tokens = readTokens(themeCss)
 
-  // the grey rows of the colour table in docs/redesign/map.md
+  // the ends of the grey rows in the colour table in docs/redesign/map.md
   it.each([
     ['#FFFFFF', '#CCFFCC'],
-    ['#ECEFF6', '#BEF1BE'],
-    ['#DCE3EE', '#B1E4B1'],
-    ['#A9B3C4', '#6EA16E'],
-    ['#586170', '#002F00'],
-    ['#596270', '#002F00'],
-    ['#3B424E', '#002600'],
-    ['#2D323B', '#002100'],
-    ['#272D36', '#001F00'],
-    ['#1A1A1A', '#001800'],
-    ['#0E1013', '#001600'],
-    ['#0A0A0A', '#001400'],
     ['#000000', '#001100'],
-  ])('puts the grey %s on the green ramp as %s', (kit, arcade) => {
+  ])('puts the grey %s at the end of the green ramp as %s', (kit, arcade) => {
     expect(mapColour(kit, tokens)).toBe(arcade)
+  })
+
+  // relative luminance as WCAG 2 defines it
+  const luminance = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+
+  // Tom, 17 Dec: greys keep their own lightness and just go green
+  it.each(['#ECEFF6', '#DCE3EE', '#A9B3C4', '#586170', '#596270', '#3B424E', '#2D323B', '#272D36'])(
+    'keeps the lightness of the grey %s and turns it green',
+    (kit) => {
+      const got = mapColour(kit, tokens)
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(got.slice(i, i + 2), 16))
+      expect(r).toBe(b)
+      expect(g).toBeGreaterThan(r)
+      expect(luminance(got) / luminance(kit)).toBeGreaterThan(0.9)
+      expect(luminance(got) / luminance(kit)).toBeLessThan(1.1)
+    },
+  )
+
+  it.each(['#1A1A1A', '#0E1013', '#0A0A0A'])('keeps the near-black %s on the dark end of the ramp', (kit) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(mapColour(kit, tokens).slice(i, i + 2), 16))
+    expect([r, b]).toEqual([0, 0])
+    expect(g).toBeGreaterThanOrEqual(0x11)
+    expect(g).toBeLessThanOrEqual(0x33)
   })
 
   // the lime rows: paler moves towards light, darker keeps the kit's ratio
@@ -62,9 +78,15 @@ describe('mapping one kit colour', () => {
     ['#35D6E8', '#00FFAA'],
     ['#FFB020', '#FFAA00'],
     ['#DC2626', '#FF3366'],
-    ['#5C0000', '#CC2C52'],
   ])('moves the kit colour %s onto its token as %s', (kit, arcade) => {
     expect(mapColour(kit, tokens)).toBe(arcade)
+  })
+
+  // Tom, 17 Dec: the darkest red stop should be darker, about #6B152B
+  it('makes the darkest red stop #5C0000 darker than the stop above it, #8B0000', () => {
+    const sum = (hex) => [1, 3, 5].reduce((total, i) => total + parseInt(hex.slice(i, i + 2), 16), 0)
+    expect(mapColour('#5C0000', tokens)).toBe('#6B152B')
+    expect(sum(mapColour('#5C0000', tokens))).toBeLessThan(sum(mapColour('#8B0000', tokens)))
   })
 
   it.each([
@@ -72,9 +94,12 @@ describe('mapping one kit colour', () => {
     ['#A6F04A', 'error', '#FF3366'],
     ['#FFB020', 'primary', '#00FF00'],
     ['#DC2626', 'secondary', '#003300'],
-    ['#586170', 'error', '#002F00'],
-  ])('forces %s onto --matrix-%s as %s, leaving greys on the ramp', (kit, forced, arcade) => {
+  ])('forces %s onto --matrix-%s as %s', (kit, forced, arcade) => {
     expect(mapColour(kit, tokens, forced)).toBe(arcade)
+  })
+
+  it('leaves a grey on the ramp when a tone is forced', () => {
+    expect(mapColour('#586170', tokens, 'error')).toBe(mapColour('#586170', tokens))
   })
 
   const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
