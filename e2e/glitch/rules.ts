@@ -42,7 +42,7 @@ const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 // a score changes run to run, so a fault names it by its shape
 const named = (text: string): string => oneLine(text).replace(/\d+/g, '#');
 
-// a kit part outside the canvas, two parts crossing, text wider than its part
+// a part off the canvas, two parts crossing, text wider than its part
 export const partFaults = (parts: Part[], canvas: { w: number; h: number }): string[] => {
   const faults: string[] = [];
   const whole: Box = { x: 0, y: 0, w: canvas.w, h: canvas.h };

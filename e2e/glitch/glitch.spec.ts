@@ -25,9 +25,9 @@ interface ArcadeGame {
 
 const hex = (h: string): number[] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 
-// the site's tokens, the kit's fill and silver, black, and the success green
+// the site's tokens, the kit's fill and silver, black and success green
 const PALETTE = [...Object.values(TOKENS), PANEL_FILL, MUTED, '#00FF66', '#000000'].map(hex);
-// a pixel further than this from every token or blend of two is off the palette
+// further than this from every token and blend of two is off the palette
 const NEAR = 24;
 const OFF_PALETTE_PERCENT = 0.5;
 const BLANK_PERCENT = 1;
