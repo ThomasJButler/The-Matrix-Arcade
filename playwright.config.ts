@@ -54,7 +54,7 @@ export default defineConfig({
         viewport: { width: 1280, height: 800 },
         deviceScaleFactor: 1,
         launchOptions: {
-          args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu'],
+          args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu', '--mute-audio'],
         },
       },
     },
@@ -68,7 +68,7 @@ export default defineConfig({
         isMobile: true,
         hasTouch: true,
         launchOptions: {
-          args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu'],
+          args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu', '--mute-audio'],
         },
       },
     },
@@ -82,7 +82,7 @@ export default defineConfig({
         isMobile: true,
         hasTouch: true,
         launchOptions: {
-          args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu'],
+          args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu', '--mute-audio'],
         },
       },
     },
