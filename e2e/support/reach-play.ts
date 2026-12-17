@@ -1,0 +1,21 @@
+import type { Page } from '@playwright/test';
+import { navigateToGame, startGame } from '../fixtures/arcade.fixture';
+import { ensurePhaserFocus, waitForCountdownComplete, waitForGameReady } from '../fixtures/test-utils';
+import type { GameUnderTest } from './games';
+
+export async function openPortal(page: Page, game: GameUnderTest): Promise<void> {
+  await page.goto('/?test=1&seed=42');
+  await page.waitForSelector('body[data-landing-ready="true"]', { timeout: 15_000 });
+  await navigateToGame(page, game.id);
+}
+
+// the same steps and menu settle as runPlaythrough, without its pictures
+export async function reachPlay(page: Page, game: GameUnderTest): Promise<void> {
+  await startGame(page);
+  await ensurePhaserFocus(page);
+  await page.waitForTimeout(3_000);
+  await game.beginPlay(page);
+  await ensurePhaserFocus(page);
+  await waitForGameReady(page, game.playScene);
+  await waitForCountdownComplete(page);
+}
