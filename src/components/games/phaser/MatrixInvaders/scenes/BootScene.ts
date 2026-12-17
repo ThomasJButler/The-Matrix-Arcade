@@ -9,7 +9,7 @@ const WARNING = toNumber(TOKENS.warning);
 const LIGHT = toNumber(TOKENS.light);
 const ACCENT = toNumber(TOKENS.accent);
 
-// the enemies are drawn below and the old backdrop is gone, so neither loads
+// enemies are drawn below and the old backdrop is gone: neither loads
 const SPRITE_ASSETS = [
   { key: 'sprite_player', path: 'assets/matrix-invaders/player.png' },
   { key: 'sprite_bullet_player', path: 'assets/matrix-invaders/bullet_player.png' },

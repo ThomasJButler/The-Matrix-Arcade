@@ -15,7 +15,7 @@ afterEach(() => {
   vi.resetModules();
 });
 
-describe('MatrixInvadersBootScene', () => {
+describe('Invaders boot: what it asks the loader for', () => {
   it('asks for none of the files it never draws: the enemy PNGs and the old backdrop', () => {
     const urls = asked();
     expect(urls).toContain('assets/matrix-invaders/player.png');

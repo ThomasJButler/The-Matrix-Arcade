@@ -18,7 +18,7 @@ const files = [
   { key: 'invaders_sparks', path: 'matrix-invaders/sparks.png', frame: 48 },
 ];
 
-describe('loadHeld', () => {
+describe('loading held free-pack art', () => {
   it('asks for nothing that is not on disk, so a clone without the held art sees no 404', () => {
     const { scene, asked } = recorder();
     loadHeld(scene, files, []);

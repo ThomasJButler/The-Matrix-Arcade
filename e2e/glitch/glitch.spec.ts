@@ -184,7 +184,7 @@ for (const game of GAMES) {
   });
 }
 
-// the map's particular checks for Invaders: its top band and its one toast slot
+// the map's own checks for Invaders: its top band and one toast slot
 const HUD_PLATES = ['SCORE', 'WAVE', 'HI', 'COMBO'];
 
 const invadersNow = (page: Page) => page.evaluate(() => {
@@ -204,7 +204,7 @@ test('Matrix Invaders: the top row and the boss bar keep to their bands, one toa
   await reachPlay(page, invaders);
   const wave1 = await invadersNow(page);
   expect(wave1.topRow, 'top invader row').toBeGreaterThanOrEqual(28);
-  // its turn moves its own colours to the tokens, so play is held to the palette too
+  // its colours moved to the tokens, so play is held to the palette too
   expect(await faultsNow(page, 'play', true), 'wave 1 against the palette').toEqual([]);
 
   await openPortal(page, invaders, '&wave=5');

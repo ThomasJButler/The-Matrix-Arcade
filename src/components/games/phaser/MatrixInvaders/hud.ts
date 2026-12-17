@@ -6,7 +6,7 @@ import { toast, type ToastOptions } from '@/lib/phaser/ui/toast';
 import { TOKENS } from '@/lib/phaser/ui/tokens';
 import { GAME_CONFIG, POWERUP_DEFS, type PowerUpType } from './config';
 
-// each plate holds its label and a five-digit number inside the kit's slashes
+// each plate fits its label and a five-digit number inside the slashes
 const TOP = { score: { x: 6, w: 164 }, wave: { x: 176, w: 123 }, hi: { x: 660, w: 134 } };
 
 // above play (3 to 7) and the scanlines (8); toasts draw at 150
@@ -32,7 +32,7 @@ export interface HudState {
 
 export type Saying = 'waveComplete' | 'bossIncoming' | 'bulletTime' | 'bulletTimeReady' | PowerUpType;
 
-// mid-play news sits in the top band's gap, between WAVE and HI, off the action
+// news in play sits in the top band's gap between WAVE and HI
 const IN_PLAY = { x: (TOP.wave.x + TOP.wave.w + TOP.hi.x) / 2, y: 14 };
 
 const hex = (colour: number): string => `#${colour.toString(16).padStart(6, '0').toUpperCase()}`;
@@ -40,7 +40,7 @@ const hex = (colour: number): string => `#${colour.toString(16).padStart(6, '0')
 const pickup = (type: PowerUpType, text: string, icon?: string): ToastOptions =>
   ({ text, icon, colour: hex(POWERUP_DEFS[type].color), ...IN_PLAY });
 
-// built on call: config.ts imports the scenes, so GAME_CONFIG is not ready at load
+// built on call: config.ts imports the scenes, so it isn't ready at load
 const sayings = (): Record<Saying, ToastOptions> => ({
   waveComplete: { text: 'WAVE COMPLETE - HEALTH RESTORED', icon: 'medkit', ms: GAME_CONFIG.WAVE_DELAY },
   bossIncoming: { text: 'BOSS INCOMING', colour: TOKENS.error, ms: GAME_CONFIG.BOSS_WARNING_MS },

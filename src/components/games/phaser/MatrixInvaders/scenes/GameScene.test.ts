@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { MatrixInvadersGameScene } from './GameScene';
 import { GAME_CONFIG, ACHIEVEMENTS, ATMOSPHERE, ROW_TINTS } from '../config';
 
-// hud.test.ts pins the HUD's parts; here it is only what the scene tells it
+// hud.test.ts pins the HUD's parts; here only what the scene tells it
 vi.mock('../hud', () => ({
   createHud: () => ({ update: vi.fn(), say: vi.fn(), showBoss: vi.fn(), setBoss: vi.fn(), hideBoss: vi.fn() }),
 }));
