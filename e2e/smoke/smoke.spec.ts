@@ -1,6 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
+import { startGame } from '../fixtures/arcade.fixture';
+import { ensurePhaserFocus } from '../fixtures/test-utils';
 import { GAMES } from '../support/games';
-import { openPortal, reachPlay } from '../support/reach-play';
+import { openPortal, reachPlay, showScene } from '../support/reach-play';
 import { KNOWN_FAILURES } from './known-failures';
 
 interface Shown {
@@ -84,3 +86,28 @@ for (const game of GAMES) {
     expect(known.filter((f) => !faults.has(f)), 'known failures that no longer happen; delete their lines').toEqual([]);
   });
 }
+
+// slices draw nothing on Canvas, so the shared screens draw rects
+const drawnIn = (page: Page, key: string) => page.evaluate((k) => {
+  const game = (window as unknown as { __PHASER_GAME__: ArcadeGame }).__PHASER_GAME__;
+  const scene = game.scene.getScenes(true).find((s) => s.sys.settings.key === k)!;
+  const types = (list: Shown[]): string[] => list.flatMap((shown) => [shown.type, ...types(shown.list ?? [])]);
+  const all = types(scene.children.list);
+  return { renderer: game.renderer.type, slices: all.filter((t) => t === 'NineSlice').length, rects: all.filter((t) => t === 'Rectangle').length };
+}, key);
+
+test('Matrix Invaders draws its shared screens as plain rects on Canvas', async ({ page }) => {
+  test.setTimeout(60_000);
+  const invaders = GAMES.find((g) => g.id === 'matrix-invaders')!;
+  const faults = watchFaults(page);
+  await openPortal(page, invaders, '&renderer=canvas');
+  await startGame(page);
+  await ensurePhaserFocus(page);
+  await page.waitForTimeout(3_000);
+  expect(await drawnIn(page, 'MenuScene')).toEqual({ renderer: 1, slices: 0, rects: 1 });
+  await showScene(page, 'GameOverScene', { score: 1200, highScore: 5000 });
+  expect(await drawnIn(page, 'GameOverScene')).toEqual({ renderer: 1, slices: 0, rects: 3 });
+  await showScene(page, 'HighScoreEntryScene', { score: 12000, level: 3, durationMs: 65_000 });
+  expect(await drawnIn(page, 'HighScoreEntryScene')).toEqual({ renderer: 1, slices: 0, rects: 1 });
+  expect([...faults]).toEqual([]);
+});

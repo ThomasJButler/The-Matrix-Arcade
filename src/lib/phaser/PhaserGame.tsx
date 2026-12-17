@@ -220,6 +220,10 @@ export function PhaserGame({
         ...config.scale,
       },
       backgroundColor: config.backgroundColor ?? '#000000',
+      // smoke's one Canvas run; DEV is false in a build, so this drops out
+      ...(import.meta.env.DEV && window.__TEST__ && new URLSearchParams(window.location.search).get('renderer') === 'canvas'
+        ? { type: Phaser.CANVAS }
+        : {}),
     };
 
     const game = new Phaser.Game(gameConfig);
