@@ -9,6 +9,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { AnimatePresence } from 'framer-motion';
 import './styles/theme.css';
 import './styles/animations.css';
+import './styles/skin.css';
 import {
   Monitor,
   Gamepad2,

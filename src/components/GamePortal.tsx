@@ -588,7 +588,7 @@ export function GamePortal({
         </div>
         <div className="digital-container game-portal-wrapper">
           <div className="ipod-body w-full mx-auto">
-            <div className="ipod-screen">
+            <div className="ipod-screen skin-panel-screen">
               <div className="relative overflow-hidden aspect-[16/9] ipod-empty-screen">
                 <div className="ipod-empty-glyph" aria-hidden="true">◉</div>
                 <div className="ipod-empty-title">NO SIGNAL</div>
@@ -634,7 +634,7 @@ export function GamePortal({
             of `width: fit-content` declared in `.ipod-body--playing`. */}
         <div className={`ipod-body mx-auto ${isPlaying ? 'ipod-body--playing' : 'w-full'}`}>
           {/* Screen Bezel */}
-          <div className="ipod-screen">
+          <div className="ipod-screen skin-panel-screen">
             {/* Game Display */}
             <div className={`relative overflow-hidden ${isPlaying ? 'ipod-screen--playing' : 'aspect-[16/9]'}`}>
               {isPlaying && GameComponent ? (
@@ -678,8 +678,10 @@ export function GamePortal({
                       aria-hidden="true"
                     >
                       <div className="ipod-pause-scrim" />
-                      <div className="ipod-pause-text">PAUSED</div>
-                      <div className="ipod-pause-hint">PRESS P OR ❚❚ TO RESUME</div>
+                      <div className="ipod-pause-card skin-panel-modal">
+                        <div className="ipod-pause-text">PAUSED</div>
+                        <div className="ipod-pause-hint">PRESS P OR ❚❚ TO RESUME</div>
+                      </div>
                     </div>
                   )}
                 </>
@@ -747,7 +749,7 @@ export function GamePortal({
                 <motion.div
                   key="dashbar"
                   ref={dashbarRefCallback}
-                  className="ipod-dashbar"
+                  className="ipod-dashbar skin-strip"
                   role="toolbar"
                   aria-label="In-game controls"
                   aria-describedby="ipod-dashbar-instructions"
@@ -767,7 +769,7 @@ export function GamePortal({
                     <button
                       ref={(el) => { zoneRefs.current[0] = el; }}
                       type="button"
-                      className={`dashbar-btn${pressedIndex === 0 ? ' is-pressed' : ''}`}
+                      className={`dashbar-btn skin-button-secondary${pressedIndex === 0 ? ' is-pressed' : ''}`}
                       onClick={() => { captureSurfaceFocusIntent('wheel'); playClick(); onExit(); }}
                       tabIndex={-1}
                       aria-label="Exit game"
@@ -777,7 +779,7 @@ export function GamePortal({
                     </button>
                     <button
                       type="button"
-                      className="dashbar-btn"
+                      className="dashbar-btn skin-button-secondary"
                       onClick={handleInstructionsPress}
                       tabIndex={-1}
                       aria-label="Show game instructions (pauses game)"
@@ -789,7 +791,7 @@ export function GamePortal({
                   <div className="dashbar-section dashbar-section--centre">
                     <button
                       ref={(el) => { zoneRefs.current[4] = el; }}
-                      className={`dashbar-btn dashbar-centre${isPaused ? ' is-paused' : ''}${pressedIndex === 4 ? ' is-pressed' : ''}`}
+                      className={`dashbar-btn skin-button-secondary dashbar-centre${isPaused ? ' is-paused' : ''}${pressedIndex === 4 ? ' is-pressed' : ''}`}
                       onClick={handlePauseToggle}
                       tabIndex={-1}
                       aria-label={isPaused ? 'Resume game' : 'Pause game'}
@@ -807,7 +809,7 @@ export function GamePortal({
                     <button
                       ref={(el) => { zoneRefs.current[2] = el; }}
                       type="button"
-                      className="dashbar-btn"
+                      className="dashbar-btn skin-button-secondary"
                       tabIndex={-1}
                       aria-label="View high scores"
                       onClick={handleScoresPress}

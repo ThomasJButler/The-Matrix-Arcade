@@ -817,3 +817,47 @@ describe('GamePortal R86.G2 — focus routing after play press', () => {
     expect(onExit).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('GamePortal wears the kit', () => {
+  const games = [
+    {
+      id: 'snake-classic',
+      title: 'Snake Classic',
+      description: 'test',
+      preview: 'preview.png',
+      category: 'Arcade' as const,
+      inspiration: '',
+      inspirationNote: '',
+      controls: '',
+      component: () => null,
+      icon: null,
+    },
+  ];
+
+  it('frames the game screen in the kit\'s screen panel', () => {
+    const { container } = render(<GamePortal {...makeProps({ games, isPlaying: true })} />);
+    expect(container.querySelector('.ipod-screen')).toHaveClass('skin-panel-screen');
+  });
+
+  it('lays the dashbar on the kit\'s strip, every button a secondary button', () => {
+    render(<GamePortal {...makeProps({ games, isPlaying: true })} />);
+    const dashbar = screen.getByRole('toolbar', { name: 'In-game controls' });
+    expect(dashbar).toHaveClass('skin-strip');
+    const buttons = Array.from(dashbar.querySelectorAll('.dashbar-btn'));
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Exit game', 'Show game instructions (pauses game)', 'Pause game', 'View high scores',
+    ]);
+    expect(buttons.filter((b) => !b.classList.contains('skin-button-secondary'))).toEqual([]);
+  });
+
+  it('holds PAUSED and its hint on the kit\'s modal panel, over the dim', () => {
+    render(<GamePortal {...makeProps({ games, isPlaying: true })} />);
+    act(() => {
+      window.dispatchEvent(new CustomEvent(PAUSE_STATE_CHANGED_EVENT, { detail: { isPaused: true } }));
+    });
+    const card = screen.getByText('PAUSED').parentElement!;
+    expect(card).toHaveClass('skin-panel-modal');
+    expect(card).toHaveTextContent('PRESS P OR ❚❚ TO RESUME');
+    expect(screen.getByTestId('ipod-pause-overlay').querySelector('.ipod-pause-scrim')).not.toBeNull();
+  });
+});
