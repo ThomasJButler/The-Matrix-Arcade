@@ -2,6 +2,10 @@ import Phaser from 'phaser';
 import { BaseScene } from './BaseScene';
 import { SCENE_KEYS, MATRIX_COLORS, MATRIX_FONTS, REGISTRY_KEYS, type GameOverStat } from '../types';
 import type { ScoreEntry, ScoreboardGameId } from '../../../hooks/useSaveSystem';
+import { panel } from '../ui/panel';
+import { UI_TEXTURE } from '../ui/parts';
+import { track, type UiElement } from '../ui/registry';
+import { MUTED, TOKENS } from '../ui/tokens';
 
 export interface HighScoreEntryData {
   score: number;
@@ -17,6 +21,7 @@ export class HighScoreEntryScene extends BaseScene {
   private slots: number[] = [0, 0, 0]; // A=0, B=1, ...
   private activeSlot = 0;
   private slotTexts: Phaser.GameObjects.Text[] = [];
+  private slotFaces: { image: Phaser.GameObjects.Image; entry?: UiElement }[] = [];
   private arrowUp: Phaser.GameObjects.Text[] = [];
   private arrowDown: Phaser.GameObjects.Text[] = [];
   private scoreData!: HighScoreEntryData;
@@ -53,15 +58,24 @@ export class HighScoreEntryScene extends BaseScene {
     const cx = w / 2;
 
     this.playSound('scoreboardNewHigh');
-    this.createMatrixText(cx, h * 0.10, 'NEW HIGH SCORE!', 18, MATRIX_COLORS.YELLOW_HEX);
+    const top = h * 0.03;
+    panel(this, { name: 'panel.dialog', x: w * 0.05, y: top, w: w * 0.9, h: h * 0.94, unit: 0.5 });
+    // in the title strip as on game over; at 0.10h it sat across the strip
+    this.createMatrixText(cx, top + 19, 'NEW HIGH SCORE!', 14, TOKENS.warning);
     this.createMatrixText(cx, h * 0.20, this.scoreData.score.toLocaleString(), 24);
-    this.createMatrixText(cx, h * 0.30, 'ENTER YOUR INITIALS', 10, MATRIX_COLORS.MUTED_GREEN_HEX);
+    this.createMatrixText(cx, h * 0.30, 'ENTER YOUR INITIALS', 10, MUTED);
 
-    const slotWidth = 40;
-    const startX = cx - slotWidth;
+    // shutdown() never runs, so a second visit would find the first's slots
+    this.slotFaces = [];
+    const slotSpacing = 52;
+    const startX = cx - slotSpacing;
 
     for (let i = 0; i < 3; i++) {
-      const x = startX + i * slotWidth;
+      const x = startX + i * slotSpacing;
+
+      const image = this.add.image(x, h * 0.48, UI_TEXTURE, 'slot.normal').setDisplaySize(40, 40);
+      const entry = track(this, { name: `slot ${i + 1}`, part: 'slot.normal', bounds: { x: x - 20, y: h * 0.48 - 20, w: 40, h: 40 }, textWidth: 0, innerWidth: 40 });
+      this.slotFaces.push({ image, entry });
 
       const up = this.add.text(x, h * 0.38, '\u25B2', {
         fontFamily: MATRIX_FONTS.PRIMARY,
@@ -70,9 +84,10 @@ export class HighScoreEntryScene extends BaseScene {
       }).setOrigin(0.5);
       this.arrowUp.push(up);
 
+      // 28px filled the 40 px slot to its edges
       const letter = this.add.text(x, h * 0.48, this.getLetter(i), {
         fontFamily: MATRIX_FONTS.PRIMARY,
-        fontSize: '28px',
+        fontSize: '22px',
         color: MATRIX_COLORS.PRIMARY_HEX,
       }).setOrigin(0.5);
       this.slotTexts.push(letter);
@@ -87,7 +102,7 @@ export class HighScoreEntryScene extends BaseScene {
 
     this.updateSlotHighlight();
 
-    this.createMatrixText(cx, h * 0.72, 'ARROWS: SELECT    ENTER: CONFIRM', 7, MATRIX_COLORS.MUTED_GREEN_HEX);
+    this.createMatrixText(cx, h * 0.72, 'ARROWS: SELECT    ENTER: CONFIRM', 7, MUTED);
 
     this.setupInput();
     this.setupCommonInputs();
@@ -115,7 +130,10 @@ export class HighScoreEntryScene extends BaseScene {
   private updateSlotHighlight(): void {
     for (let i = 0; i < 3; i++) {
       const isActive = i === this.activeSlot;
-      this.slotTexts[i].setColor(isActive ? MATRIX_COLORS.YELLOW_HEX : MATRIX_COLORS.PRIMARY_HEX);
+      const face = isActive ? 'slot.selected' : 'slot.normal';
+      this.slotFaces[i].image.setFrame(face).setDisplaySize(40, 40);
+      if (this.slotFaces[i].entry) this.slotFaces[i].entry!.part = face;
+      this.slotTexts[i].setColor(isActive ? TOKENS.warning : MATRIX_COLORS.PRIMARY_HEX);
       this.arrowUp[i].setAlpha(isActive ? 1 : 0.3);
       this.arrowDown[i].setAlpha(isActive ? 1 : 0.3);
 
@@ -202,6 +220,7 @@ export class HighScoreEntryScene extends BaseScene {
     this.rainGroup?.destroy(true);
     this.rainGroup = undefined;
     this.slotTexts = [];
+    this.slotFaces = [];
     this.arrowUp = [];
     this.arrowDown = [];
     if (this.input.keyboard) {
