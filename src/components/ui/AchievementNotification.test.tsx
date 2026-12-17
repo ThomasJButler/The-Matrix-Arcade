@@ -212,14 +212,15 @@ describe('AchievementNotification', () => {
       expect(wrapper).toBeTruthy();
     });
 
-    it('has Matrix-styled border', () => {
+    it('heads the toast with the kit plate at its own height', () => {
       const achievement = createAchievement();
-      const { container } = render(
+      render(
         <AchievementNotification achievement={achievement} onDismiss={vi.fn()} />
       );
 
-      const card = container.querySelector('.border-green-500');
-      expect(card).toBeTruthy();
+      const plate = screen.getByText('ACHIEVEMENT UNLOCKED').closest('.skin-plate');
+      expect(plate).toBeTruthy();
+      expect(plate).not.toHaveTextContent(achievement.description);
     });
   });
 
