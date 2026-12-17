@@ -3,9 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * Playwright configuration for Matrix Arcade visual testing.
  *
- * Run visual tests: npm run test:visual
- * Update snapshots: npm run test:visual:update
- * Run in Docker: npm run test:e2e:docker
+ * Run visual tests: bun run test:visual
+ * Update snapshots: bun run test:visual:update
  */
 export default defineConfig({
   testDir: './e2e',
@@ -90,7 +89,7 @@ export default defineConfig({
 
   // Run dev server before tests (skip when using Docker with PLAYWRIGHT_BASE_URL)
   webServer: process.env.PLAYWRIGHT_BASE_URL ? undefined : {
-    command: 'npm run dev -- --host 0.0.0.0',
+    command: 'bun run dev --host 0.0.0.0',
     url: 'http://localhost:5173',
     reuseExistingServer: !process.env.CI,
     timeout: 120 * 1000,

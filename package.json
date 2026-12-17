@@ -17,7 +17,7 @@
     "test:visual": "playwright test e2e/visual/",
     "test:visual:update": "playwright test --update-snapshots",
     "test:visual:report": "playwright show-report",
-    "test:e2e:docker": "docker-compose -f docker-compose.playwright.yml up --build e2e-tests"
+    "skin": "node scripts/skin/build.mjs"
   },
   "dependencies": {
     "@emotion/is-prop-valid": "^1.4.0",

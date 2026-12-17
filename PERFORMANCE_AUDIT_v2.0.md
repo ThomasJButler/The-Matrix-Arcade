@@ -83,7 +83,7 @@ These don't affect Cloudinary but matter for perf:
 Run a Lighthouse audit on the deployed Vercel site (incognito to get cold-cache numbers):
 
 ```
-npx lighthouse https://thematrixarcade.com --view --preset=desktop
+bunx lighthouse https://thematrixarcade.com --view --preset=desktop
 ```
 
 Look at LCP and Total Blocking Time. The `chrome-devtools-mcp:debug-optimize-lcp` skill can walk through the trace if needed.

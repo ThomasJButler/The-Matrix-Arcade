@@ -92,7 +92,7 @@ All changes are zero-cost when `?test=1` isn't present.
 | `e2e/fixtures/test-utils.ts` | Rewritten. New `waitForGameReady`, `waitForPhaserScene`, `waitForGameOver` (now matches `GameOverScene` key), `getCtrlSWorldState`. Old `enableTestMode` kept as no-op stub. |
 | `e2e/fixtures/playthrough.ts` | **New.** Shared `runPlaythrough()` template every game spec calls — keeps 12 specs DRY. |
 | `e2e/fixtures/game-helpers.ts` | Unchanged; helpers still available for ad-hoc use. |
-| `e2e/playthrough/*.spec.ts` (13 files) | **New.** One per game + edge-cases. Each is ~30 lines. |
+| `e2e/gameplay/*.spec.ts` (13 files) | **New.** One per game + edge-cases. Each is ~30 lines. |
 | `e2e/visual/landing.spec.ts` | Rewritten with `toHaveScreenshot` assertions and tighter selectors. |
 | `e2e/visual/ui/{achievements,modals,portal,settings}.spec.ts` | Rewritten — replaced speculative locator probing with focused, asserted checkpoints. |
 | `e2e/gameplay/*.spec.ts` (13 files) | **Deleted.** Replaced by `e2e/playthrough/`. |
@@ -121,29 +121,29 @@ All changes are zero-cost when `?test=1` isn't present.
 
 ```bash
 # Unit tests (still 2,109 passing)
-npm test
+bun run test
 
 # E2E + visual (full suite, ~4 min)
-npm run test:e2e
+bun run test:e2e
 
 # Just gameplay playthroughs
-npm run test:playthrough
+bun run test:playthrough
 
 # Just visual specs
-npm run test:visual
+bun run test:visual
 
 # Regenerate baselines after intentional UI changes
-npm run test:visual:update
+bun run test:visual:update
 
 # Inspect HTML report
-npm run test:visual:report
+bun run test:visual:report
 ```
 
 Baselines were generated locally on macOS (Darwin) with the dev-server (Vite) running on `localhost:5173`. **For canonical CI baselines you should regenerate inside the existing Docker image** so font/GPU rendering matches CI:
 
 ```bash
 docker compose -f docker-compose.playwright.yml run --rm e2e-tests \
-  npx playwright test --update-snapshots
+  bunx playwright test --update-snapshots
 ```
 
 Snapshots are stored as `*-chromium-darwin.png` (host-OS suffixed). The Docker run will produce `*-chromium-linux.png` files alongside the Darwin ones; commit both if you want both work environments green.
