@@ -62,6 +62,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webp,gif,woff,woff2,ttf,eot,json}'],
+        // per-game skin files load when their game opens
+        globIgnores: ['**/assets/skin/games/**'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MiB - increased for Phaser bundle
         runtimeCaching: [
           {
