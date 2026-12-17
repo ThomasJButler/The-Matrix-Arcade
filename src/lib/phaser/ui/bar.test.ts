@@ -26,4 +26,29 @@ describe('bar', () => {
     health.setValue(0.3);
     expect([fill.frame, fill.crop?.w]).toEqual(['bar.health.full', width('bar.health.full') * 0.3]);
   });
+
+  it('draws frame and fill at the depth it is given', () => {
+    const { scene, made } = fakeScene();
+    bar(scene, { kind: 'energy', x: 652, y: 432, h: 14, value: 1, depth: 100 });
+    expect(made.map((o) => o.depth)).toEqual([100, 100]);
+  });
+
+  it('fades the fill alone on setFillAlpha, so a ready meter can pulse inside a steady frame', () => {
+    const { scene, shown } = fakeScene();
+    bar(scene, { kind: 'energy', x: 652, y: 432, h: 14, value: 1 }).setFillAlpha(0.6);
+    const [frame, fill] = shown('Image');
+    expect([frame.alpha, fill.alpha]).toEqual([1, 0.6]);
+  });
+
+  it('takes itself off the canvas and out of the test registry on destroy', () => {
+    const w = window as Window & { __TEST__?: boolean; __UI_ELEMENTS__?: unknown[] };
+    w.__TEST__ = true;
+    w.__UI_ELEMENTS__ = [];
+    const { scene, shown } = fakeScene();
+    const boss = bar(scene, { kind: 'boss', x: 320, y: 4, h: 19, value: 1 });
+    expect(w.__UI_ELEMENTS__).toHaveLength(1);
+    boss.destroy();
+    expect([shown('Image'), w.__UI_ELEMENTS__]).toEqual([[], []]);
+    delete w.__TEST__;
+  });
 });

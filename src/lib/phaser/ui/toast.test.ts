@@ -16,6 +16,14 @@ describe('toast', () => {
     expect(text.x + text.displayWidth / 2).toBeLessThan(back.x + back.displayWidth);
   });
 
+  it('centres on the x and y it is given', () => {
+    const { scene, shown } = fakeScene({ width: 800, height: 450 });
+    toast(scene, { text: 'BULLET TIME', x: 480, y: 14 });
+    const [back] = shown('NineSlice');
+    expect(back.x + back.displayWidth / 2).toBeCloseTo(480);
+    expect(back.y + back.displayHeight / 2).toBeCloseTo(14);
+  });
+
   it('shows one toast at a time; the next waits until the first has had its ms', () => {
     const { scene, shown, advance } = fakeScene();
     toast(scene, { text: 'WAVE COMPLETE', ms: 1500 });

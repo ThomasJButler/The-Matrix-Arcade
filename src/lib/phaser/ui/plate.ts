@@ -12,6 +12,7 @@ export interface PlateOptions {
   label?: string;
   value?: string | number;
   align?: 'left' | 'center' | 'right';
+  depth?: number;
 }
 
 const line = (label?: string, value?: string | number): string => [label, value].filter((part) => part !== undefined).join(' ');
@@ -35,6 +36,8 @@ export const plate = (scene: Phaser.Scene, o: PlateOptions): Plate => {
     fontSize: '10px',
     color: TOKENS.primary,
   }).setOrigin(at[1], 0.5);
+  back.setDepth(o.depth ?? 0);
+  text.setDepth(o.depth ?? 0);
   const entry = track(scene, { name: label ?? 'plate', part: 'plate', bounds: { x: o.x, y: o.y, w: o.w, h }, textWidth: text.width, innerWidth: right - left });
   const write = () => {
     text.setText(line(label, value));

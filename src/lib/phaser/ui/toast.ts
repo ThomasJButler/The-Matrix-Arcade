@@ -9,6 +9,7 @@ export interface ToastOptions {
   icon?: string;
   colour?: string;
   ms?: number;
+  x?: number;
   y?: number;
 }
 
@@ -24,7 +25,7 @@ const show = (scene: Phaser.Scene, line: Line): void => {
   const o = line.waiting.shift();
   line.showing = Boolean(o);
   if (!o) return;
-  const width = Number(scene.game.config.width);
+  const centre = o.x ?? Number(scene.game.config.width) / 2;
   const y = o.y ?? Number(scene.game.config.height) * 0.38;
   const text = scene.add.text(0, y, o.text, {
     fontFamily: MATRIX_FONTS.PRIMARY,
@@ -35,7 +36,7 @@ const show = (scene: Phaser.Scene, line: Line): void => {
   const i = insetsOf(scene, 'plate');
   const h = (scene.textures.getFrame(UI_TEXTURE, 'plate')?.height ?? 44) * ATLAS_SCALE;
   const w = lead + text.width + i.left + i.right + 16;
-  const [x, top] = [width / 2 - w / 2, y - h / 2];
+  const [x, top] = [centre - w / 2, y - h / 2];
   const back = (isCanvas(scene) ? plainRect(scene, x, top, w, h) : slice(scene, 'plate', x, top, w, h).setOrigin(0)).setDepth(150);
   const start = x + i.left + 8;
   const badge = o.icon ? scene.add.image(start + 8, y, UI_TEXTURE, `icon.${o.icon}`).setDisplaySize(16, 16).setDepth(151) : undefined;

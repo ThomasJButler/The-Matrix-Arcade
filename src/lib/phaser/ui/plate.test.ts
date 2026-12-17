@@ -43,6 +43,12 @@ describe('plate', () => {
     expect([rect.x, rect.y, rect.width, rect.height, rect.originX, rect.fill, rect.stroke]).toEqual([6, 3, 160, 22, 0, 0x001400, { width: 2, colour: 0x00ff00 }]);
   });
 
+  it('draws everything at the depth it is given, so a HUD sits above play', () => {
+    const { scene, made } = fakeScene();
+    plate(scene, { x: 6, y: 3, w: 160, label: 'SCORE', value: 0, depth: 100 });
+    expect(made.map((o) => o.depth)).toEqual([100, 100]);
+  });
+
   it('hides and shows everything it drew on setVisible', () => {
     const { scene, made } = fakeScene();
     plate(scene, { x: 6, y: 3, w: 160, label: 'COMBO', value: 0 }).setVisible(false);

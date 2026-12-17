@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { UI_TEXTURE } from './parts';
-import { track } from './registry';
+import { track, untrack } from './registry';
 
 export interface BarOptions {
   kind: 'health' | 'energy' | 'boss';
@@ -8,10 +8,13 @@ export interface BarOptions {
   y: number;
   h: number;
   value: number;
+  depth?: number;
 }
 
 export interface Bar {
   setValue: (v: number) => Bar;
+  setFillAlpha: (a: number) => Bar;
+  destroy: () => void;
 }
 
 const fillOf = (kind: BarOptions['kind'], v: number): string => {
@@ -21,9 +24,9 @@ const fillOf = (kind: BarOptions['kind'], v: number): string => {
 };
 
 export const bar = (scene: Phaser.Scene, o: BarOptions): Bar => {
-  const frame = scene.add.image(o.x, o.y, UI_TEXTURE, `bar.${o.kind}.frame`).setOrigin(0);
+  const frame = scene.add.image(o.x, o.y, UI_TEXTURE, `bar.${o.kind}.frame`).setOrigin(0).setDepth(o.depth ?? 0);
   frame.setScale(o.h / frame.height);
-  const fill = scene.add.image(o.x, o.y, UI_TEXTURE, fillOf(o.kind, o.value)).setOrigin(0);
+  const fill = scene.add.image(o.x, o.y, UI_TEXTURE, fillOf(o.kind, o.value)).setOrigin(0).setDepth(o.depth ?? 0);
   const handle: Bar = {
     setValue: (v) => {
       fill.setFrame(fillOf(o.kind, v)).setScale(frame.scaleX);
@@ -31,8 +34,17 @@ export const bar = (scene: Phaser.Scene, o: BarOptions): Bar => {
       fill.setCrop(0, 0, fill.width * v, fill.height);
       return handle;
     },
+    setFillAlpha: (a) => {
+      fill.setAlpha(a);
+      return handle;
+    },
+    destroy: () => {
+      frame.destroy();
+      fill.destroy();
+      untrack(entry);
+    },
   };
   const w = frame.displayWidth;
-  track(scene, { name: o.kind, part: `bar.${o.kind}`, bounds: { x: o.x, y: o.y, w, h: o.h }, textWidth: 0, innerWidth: w });
+  const entry = track(scene, { name: o.kind, part: `bar.${o.kind}`, bounds: { x: o.x, y: o.y, w, h: o.h }, textWidth: 0, innerWidth: w });
   return handle.setValue(o.value);
 };
