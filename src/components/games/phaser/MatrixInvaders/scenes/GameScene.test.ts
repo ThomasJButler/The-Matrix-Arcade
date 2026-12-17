@@ -683,11 +683,11 @@ describe('MatrixInvadersGameScene', () => {
       expect(scene.playSound).toHaveBeenCalledWith('hit');
     });
 
-    it('flashes enemy white on hit', () => {
+    it('flashes enemy in the light token (#CCFFCC) on hit', () => {
       const sprite = createMockSprite(200, 100);
       scene.enemies = [{ sprite, type: 'agent', health: 2, maxHealth: 2, value: 30, speedMultiplier: 1.5, width: 40, height: 30 }];
       call(scene, 'hitEnemy', 0, 1);
-      expect(sprite.setTint).toHaveBeenCalledWith(0xffffff);
+      expect(sprite.setTint).toHaveBeenCalledWith(0xccffcc);
     });
   });
 

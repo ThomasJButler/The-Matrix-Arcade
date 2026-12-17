@@ -5,6 +5,7 @@ import { MatrixInvadersGameScene } from './scenes/GameScene';
 import { MatrixInvadersGameOverScene } from './scenes/GameOverScene';
 import { HighScoreEntryScene } from '../../../../lib/phaser/scenes/HighScoreEntryScene';
 import { MATRIX_COLORS, PHASER_RENDER_DEFAULTS } from '../../../../lib/phaser/types';
+import { TOKENS, toNumber } from '../../../../lib/phaser/ui/tokens';
 
 export type EnemyType = 'code' | 'agent' | 'sentinel' | 'virus';
 export type PowerUpType = 'rapidFire' | 'shield' | 'scoreMultiplier' | 'bomb';
@@ -65,27 +66,27 @@ export const ENEMY_DEFS: Record<EnemyType, {
   code:     { health: 1, value: 10,  speedMultiplier: 1.0, color: MATRIX_COLORS.PRIMARY },
   agent:    { health: 2, value: 30,  speedMultiplier: 1.5, color: MATRIX_COLORS.MEDIUM_GREEN },
   sentinel: { health: 3, value: 50,  speedMultiplier: 1.2, color: MATRIX_COLORS.FOREST_GREEN },
-  virus:    { health: 1, value: 20,  speedMultiplier: 2.0, color: MATRIX_COLORS.RED, splits: true },
+  virus:    { health: 1, value: 20,  speedMultiplier: 2.0, color: toNumber(TOKENS.error), splits: true },
 };
 
 /**
- * Per-row tint colours for invader sprites.
- * Row 0 = top row, Row 4 = bottom row.
- * Uses Matrix palette: bright green → cyan → yellow shades.
+ * Per-row tint colours for invader sprites, from the site's tokens.
+ * Row 0 = top row, Row 4 = bottom row: accent, down through primary, to
+ * warning. Rows 1 and 3 sit on the line between their neighbours.
  */
 export const ROW_TINTS: readonly number[] = [
-  0x00ffff, // row 0 — cyan
-  0x00ff88, // row 1 — green-cyan
-  0x00ff00, // row 2 — matrix green
-  0xaaff00, // row 3 — yellow-green
-  0xffff00, // row 4 — yellow
+  0x00ffaa, // row 0: accent
+  0x00ff55, // row 1: halfway from primary to accent
+  0x00ff00, // row 2: primary
+  0x99cc00, // row 3: 60% of the way from primary to warning
+  0xffaa00, // row 4: warning
 ] as const;
 
 export const POWERUP_DEFS: Record<PowerUpType, { color: number; label: string; duration: number }> = {
-  rapidFire:       { color: 0xffff00, label: 'RAPID',  duration: 8000 },
-  shield:          { color: 0xff00ff, label: 'SHIELD', duration: 0 },
-  scoreMultiplier: { color: 0x00ffff, label: '2X',     duration: 8000 },
-  bomb:            { color: 0xff4400, label: 'BOMB',   duration: 0 },
+  rapidFire:       { color: 0xffaa00, label: 'RAPID',  duration: 8000 },
+  shield:          { color: 0xccffcc, label: 'SHIELD', duration: 0 },
+  scoreMultiplier: { color: 0x00ffaa, label: '2X',     duration: 8000 },
+  bomb:            { color: 0xff3366, label: 'BOMB',   duration: 0 },
 };
 
 export const GAME_CONFIG = {

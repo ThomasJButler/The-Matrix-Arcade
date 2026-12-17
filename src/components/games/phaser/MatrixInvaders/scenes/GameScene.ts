@@ -17,6 +17,11 @@ import {
   type PowerUpType,
 } from '../config';
 import { createHud, type InvadersHud } from '../hud';
+import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
+
+// the site's tokens, which this game draws in since its reskin
+const ERROR = toNumber(TOKENS.error);
+const LIGHT = toNumber(TOKENS.light);
 
 export class MatrixInvadersGameScene extends BaseScene {
   private player!: Phaser.GameObjects.Sprite;
@@ -204,9 +209,9 @@ export class MatrixInvadersGameScene extends BaseScene {
   private drawShieldAura(): void {
     const r = Math.max(GAME_CONFIG.PLAYER_WIDTH, GAME_CONFIG.PLAYER_HEIGHT) * 0.7;
     this.shieldAura.clear();
-    this.shieldAura.fillStyle(MATRIX_COLORS.MAGENTA, 0.12);
+    this.shieldAura.fillStyle(LIGHT, 0.12);
     this.shieldAura.fillCircle(0, 0, r);
-    this.shieldAura.lineStyle(2, MATRIX_COLORS.MAGENTA, 0.9);
+    this.shieldAura.lineStyle(2, LIGHT, 0.9);
     this.shieldAura.strokeCircle(0, 0, r);
   }
 
@@ -437,7 +442,7 @@ export class MatrixInvadersGameScene extends BaseScene {
   // particle decay loop. Depth 4 keeps it below the bullet (depth 5) so
   // the bright core stays readable on top of the glow tail.
   private spawnEnemyBulletTrail(x: number, y: number): void {
-    const rect = this.add.rectangle(x, y, 3, 3, MATRIX_COLORS.RED, 0.7);
+    const rect = this.add.rectangle(x, y, 3, 3, ERROR, 0.7);
     rect.setDepth(4);
     this.particles.push({ rect, vx: 0, vy: 0, life: 0.5 });
   }
@@ -652,7 +657,7 @@ export class MatrixInvadersGameScene extends BaseScene {
       this.killEnemy(enemyIndex);
     } else {
       this.playSound(SOUND_KEYS.HIT);
-      enemy.sprite.setTint(MATRIX_COLORS.WHITE);
+      enemy.sprite.setTint(LIGHT);
       this.time.delayedCall(100, () => {
         if (enemy.sprite.active) enemy.sprite.clearTint();
       });
@@ -715,7 +720,7 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.boss.health -= damage;
     this.playSound(SOUND_KEYS.HIT);
 
-    this.boss.sprite.setTint(MATRIX_COLORS.WHITE);
+    this.boss.sprite.setTint(LIGHT);
     this.time.delayedCall(100, () => {
       if (this.boss?.sprite.active) this.boss.sprite.clearTint();
     });
@@ -753,10 +758,10 @@ export class MatrixInvadersGameScene extends BaseScene {
     const sideCount = Math.round(mainCount * 0.5);
     const bottomCount = Math.round(mainCount * 0.375);
 
-    this.spawnExplosion(x, y, MATRIX_COLORS.MAGENTA, mainCount);
-    this.spawnExplosion(x - 30, y, MATRIX_COLORS.RED, sideCount);
-    this.spawnExplosion(x + 30, y, MATRIX_COLORS.RED, sideCount);
-    this.spawnExplosion(x, y + 20, MATRIX_COLORS.WHITE, bottomCount);
+    this.spawnExplosion(x, y, ERROR, mainCount);
+    this.spawnExplosion(x - 30, y, toNumber(TOKENS.warning), sideCount);
+    this.spawnExplosion(x + 30, y, toNumber(TOKENS.warning), sideCount);
+    this.spawnExplosion(x, y + 20, LIGHT, bottomCount);
 
     // R85.I8: camera juice — shake + green flash. Parity intent with
     // wave-complete's camera feedback but stronger because defeating the
@@ -816,7 +821,7 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.playSound(SOUND_KEYS.HIT);
     this.cameras.main.shake(200, 0.005);
 
-    this.spawnExplosion(this.player.x, this.player.y, MATRIX_COLORS.RED, 10);
+    this.spawnExplosion(this.player.x, this.player.y, ERROR, 10);
 
     if (this.playerHealth <= 0) {
       this.handleGameOver();
@@ -988,7 +993,7 @@ export class MatrixInvadersGameScene extends BaseScene {
 
     this.playSound(SOUND_KEYS.GAME_OVER);
     this.cameras.main.shake(180, 0.012);
-    this.cameras.main.flash(120, 255, 0, 0, false, undefined, undefined, 0.25);
+    this.cameras.main.flash(120, 0xff, 0x33, 0x66, false, undefined, undefined, 0.25);
 
     const reason = this.playerHealth <= 0 ? 'Ship destroyed' : 'Enemies reached your position';
     this.gameOver(this.score, reason, this.highScore, [

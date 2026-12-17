@@ -204,6 +204,8 @@ test('Matrix Invaders: the top row and the boss bar keep to their bands, one toa
   await reachPlay(page, invaders);
   const wave1 = await invadersNow(page);
   expect(wave1.topRow, 'top invader row').toBeGreaterThanOrEqual(28);
+  // its turn moves its own colours to the tokens, so play is held to the palette too
+  expect(await faultsNow(page, 'play', true), 'wave 1 against the palette').toEqual([]);
 
   await openPortal(page, invaders, '&wave=5');
   await reachPlay(page, invaders);
