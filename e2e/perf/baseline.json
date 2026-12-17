@@ -1,0 +1,248 @@
+{
+  "recorded": "2026-12-17",
+  "platform": "darwin",
+  "arch": "arm64",
+  "chromium": "145.0.7632.6",
+  "games": {
+    "ctrl-s-world": {
+      "frameMs": 16.6,
+      "bytes": 9286010,
+      "frameMsRuns": [
+        16.6,
+        16.6,
+        16.6
+      ],
+      "bytesRuns": [
+        9286010,
+        9286010,
+        9286010
+      ],
+      "endScenes": [
+        "CtrlSNarrativeScene",
+        "CtrlSNarrativeScene",
+        "CtrlSNarrativeScene"
+      ],
+      "lostRuns": []
+    },
+    "snake-classic": {
+      "frameMs": 8.3,
+      "bytes": 5868063,
+      "frameMsRuns": [
+        8.3,
+        8.2,
+        8.3
+      ],
+      "bytesRuns": [
+        5868063,
+        5868063,
+        5868063
+      ],
+      "endScenes": [
+        "GameOverScene",
+        "GameOverScene",
+        "HighScoreEntryScene"
+      ],
+      "lostRuns": []
+    },
+    "vortex-pong": {
+      "frameMs": 16.2,
+      "bytes": 5191211,
+      "frameMsRuns": [
+        16.4,
+        16.2,
+        16.1
+      ],
+      "bytesRuns": [
+        5191211,
+        5191211,
+        5191211
+      ],
+      "endScenes": [
+        "GameScene",
+        "GameScene",
+        "GameScene"
+      ],
+      "lostRuns": []
+    },
+    "matrix-cloud": {
+      "frameMs": 8.3,
+      "bytes": 6128131,
+      "frameMsRuns": [
+        8.3,
+        8.3,
+        8.4
+      ],
+      "bytesRuns": [
+        6128131,
+        6128131,
+        6128131
+      ],
+      "endScenes": [
+        "GameOverScene",
+        "GameOverScene",
+        "GameOverScene"
+      ],
+      "lostRuns": []
+    },
+    "matrix-invaders": {
+      "frameMs": 8.3,
+      "bytes": 6166815,
+      "frameMsRuns": [
+        8.2,
+        8.3,
+        8.3
+      ],
+      "bytesRuns": [
+        6166815,
+        6166815,
+        6166815
+      ],
+      "endScenes": [
+        "GameScene",
+        "GameScene",
+        "GameScene"
+      ],
+      "lostRuns": []
+    },
+    "metris": {
+      "frameMs": 8.3,
+      "bytes": 5305754,
+      "frameMsRuns": [
+        8.4,
+        8.3,
+        8.2
+      ],
+      "bytesRuns": [
+        5305754,
+        5305754,
+        5305754
+      ],
+      "endScenes": [
+        "GameScene",
+        "GameScene",
+        "GameScene"
+      ],
+      "lostRuns": []
+    },
+    "matrix-frogger": {
+      "frameMs": 8.3,
+      "bytes": 4015660,
+      "frameMsRuns": [
+        8.3,
+        8.3,
+        8.3
+      ],
+      "bytesRuns": [
+        4015660,
+        4015660,
+        4015660
+      ],
+      "endScenes": [
+        "GameScene",
+        "GameScene",
+        "GameScene"
+      ],
+      "lostRuns": []
+    },
+    "neo-jump": {
+      "frameMs": 8.3,
+      "bytes": 6180375,
+      "frameMsRuns": [
+        8.3,
+        8.4,
+        8.3
+      ],
+      "bytesRuns": [
+        6180375,
+        6180375,
+        6180375
+      ],
+      "endScenes": [
+        "GameScene",
+        "GameScene",
+        "GameScene"
+      ],
+      "lostRuns": []
+    },
+    "agent-chase": {
+      "frameMs": 8.3,
+      "bytes": 5282206,
+      "frameMsRuns": [
+        8.3,
+        8.3,
+        8.2
+      ],
+      "bytesRuns": [
+        5282206,
+        5282206,
+        5282206
+      ],
+      "endScenes": [
+        "GameScene",
+        "GameScene",
+        "GameScene"
+      ],
+      "lostRuns": []
+    },
+    "rhythm-hacker": {
+      "frameMs": 8.4,
+      "bytes": 6153966,
+      "frameMsRuns": [
+        8.4,
+        8.4,
+        8.4
+      ],
+      "bytesRuns": [
+        6153966,
+        6153966,
+        6153966
+      ],
+      "endScenes": [
+        "GameScene",
+        "GameScene",
+        "GameScene"
+      ],
+      "lostRuns": []
+    },
+    "cloud-jumper": {
+      "frameMs": 8.3,
+      "bytes": 6130979,
+      "frameMsRuns": [
+        8.2,
+        8.3,
+        8.3
+      ],
+      "bytesRuns": [
+        6130979,
+        6130979,
+        6130979
+      ],
+      "endScenes": [
+        "GameScene",
+        "GameScene",
+        "GameScene"
+      ],
+      "lostRuns": []
+    },
+    "code-breaker": {
+      "frameMs": 8.3,
+      "bytes": 6148604,
+      "frameMsRuns": [
+        8.3,
+        8.3,
+        8.3
+      ],
+      "bytesRuns": [
+        6148604,
+        6148604,
+        6148604
+      ],
+      "endScenes": [
+        "GameScene",
+        "GameScene",
+        "GameScene"
+      ],
+      "lostRuns": []
+    }
+  }
+}

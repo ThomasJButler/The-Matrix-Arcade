@@ -7,6 +7,8 @@ export async function openPortal(page: Page, game: GameUnderTest): Promise<void>
   await page.goto('/?test=1&seed=42');
   await page.waitForSelector('body[data-landing-ready="true"]', { timeout: 15_000 });
   await navigateToGame(page, game.id);
+  // perf runs lost their game to CTRL-S while the landing faded out
+  await page.waitForFunction(() => document.body.dataset.landingReady === undefined);
 }
 
 // the same steps and menu settle as runPlaythrough, without its pictures
