@@ -1,0 +1,185 @@
+import { test, expect, type Page } from '@playwright/test';
+import { startGame } from '../fixtures/arcade.fixture';
+import { ensurePhaserFocus, waitForCountdownComplete, waitForGameReady } from '../fixtures/test-utils';
+import { GAMES, type GameUnderTest } from '../support/games';
+import { openPortal, showScene } from '../support/reach-play';
+import { MUTED, PANEL_FILL, TOKENS } from '../../src/lib/phaser/ui/tokens';
+import { partFaults, wordFaults, type Part, type Words } from './rules';
+import { KNOWN_GLITCHES, type State } from './known';
+
+interface Shown {
+  type: string;
+  text?: string;
+  visible?: boolean;
+  alpha?: number;
+  texture?: { key: string };
+  list?: Shown[];
+  getBounds?: () => { x: number; y: number; width: number; height: number };
+}
+
+interface ArcadeGame {
+  renderer: { snapshot: (callback: (image: HTMLImageElement) => void) => void };
+  config: { width: number | string; height: number | string; backgroundColor: { r: number; g: number; b: number } };
+  scene: { getScenes: (active: boolean) => Array<{ sys: { settings: { key: string } }; children: { list: Shown[] } }> };
+}
+
+const hex = (h: string): number[] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+
+// the site's tokens, the kit's fill and silver, black, and the success green
+const PALETTE = [...Object.values(TOKENS), PANEL_FILL, MUTED, '#00FF66', '#000000'].map(hex);
+// a pixel further than this from every token or blend of two is off the palette
+const NEAR = 24;
+const OFF_PALETTE_PERCENT = 0.5;
+const BLANK_PERCENT = 1;
+// rain and glow behind the words are this faint or fainter
+const FAINT = 0.6;
+
+const local = (url: string): string => decodeURI(url.replace(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/, ''));
+
+const watchFaults = (page: Page): Set<string> => {
+  const faults = new Set<string>();
+  page.on('console', (msg) => {
+    if (msg.type() !== 'error') return;
+    // the browser's own line for a request the listeners below name by path
+    if (/^Failed to load resource/.test(msg.text())) return;
+    faults.add(`console error: ${msg.text()}`);
+  });
+  page.on('pageerror', (err) => faults.add(`page error: ${err.message}`));
+  page.on('requestfailed', (req) => faults.add(`request failed: ${local(req.url())}`));
+  page.on('response', (res) => {
+    if (res.status() >= 400) faults.add(`request failed: ${local(res.url())}`);
+  });
+  return faults;
+};
+
+// everything the rules read, from the running game and the test registry
+const lookAtTheGame = (page: Page, palette: number[][] | null) => page.evaluate(async ({ palette, near, faint }) => {
+  const game = (window as unknown as { __PHASER_GAME__: ArcadeGame }).__PHASER_GAME__;
+  const canvas = { w: Number(game.config.width), h: Number(game.config.height) };
+  const scenes = game.scene.getScenes(true);
+  const keys = scenes.map((s) => s.sys.settings.key);
+
+  const missing: string[] = [];
+  const words: Array<{ scene: string; text: string; bounds: { x: number; y: number; w: number; h: number } }> = [];
+  const walk = (scene: string, list: Shown[]): void => {
+    for (const shown of list) {
+      if (shown.texture?.key === '__MISSING') missing.push(`missing texture: ${shown.type} in ${scene}`);
+      if (shown.visible === false || (shown.alpha ?? 1) < 0.05) continue;
+      if (shown.type === 'Text' && (shown.alpha ?? 1) >= faint && shown.text?.trim() && shown.getBounds) {
+        const b = shown.getBounds();
+        const onCanvas = b.x < canvas.w && b.y < canvas.h && b.x + b.width > 0 && b.y + b.height > 0;
+        if (onCanvas) words.push({ scene, text: shown.text, bounds: { x: b.x, y: b.y, w: b.width, h: b.height } });
+      }
+      walk(scene, shown.list ?? []);
+    }
+  };
+  for (const scene of scenes) walk(scene.sys.settings.key, scene.children.list);
+
+  const parts = ((window as unknown as { __UI_ELEMENTS__?: Array<{ scene: string }> }).__UI_ELEMENTS__ ?? [])
+    .filter((e) => keys.includes(e.scene));
+
+  const image = await new Promise<HTMLImageElement>((resolve) => game.renderer.snapshot(resolve));
+  await image.decode();
+  const copy = document.createElement('canvas');
+  copy.width = image.width;
+  copy.height = image.height;
+  const context = copy.getContext('2d')!;
+  context.drawImage(image, 0, 0);
+  const { data } = context.getImageData(0, 0, copy.width, copy.height);
+  const { r, g, b } = game.config.backgroundColor;
+
+  // distance from a colour to the line between two palette colours
+  const toSegment = (p: number[], a: number[], c: number[]): number => {
+    const d = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const len = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    const t = len ? Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1] + (p[2] - a[2]) * d[2]) / len)) : 0;
+    return Math.hypot(p[0] - a[0] - t * d[0], p[1] - a[1] - t * d[1], p[2] - a[2] - t * d[2]);
+  };
+  const seen = new Map<number, boolean>();
+  const onPalette = (p: number[]): boolean => {
+    const key = (p[0] << 16) | (p[1] << 8) | p[2];
+    const known = seen.get(key);
+    if (known !== undefined) return known;
+    let ok = false;
+    for (let i = 0; i < palette!.length && !ok; i++) {
+      for (let j = i; j < palette!.length && !ok; j++) ok = toSegment(p, palette![i], palette![j]) <= near;
+    }
+    seen.set(key, ok);
+    return ok;
+  };
+
+  let drawn = 0;
+  let off = 0;
+  const offColours = new Map<string, number>();
+  for (let i = 0; i < data.length; i += 4) {
+    const p = [data[i], data[i + 1], data[i + 2]];
+    if (Math.max(Math.abs(p[0] - r), Math.abs(p[1] - g), Math.abs(p[2] - b)) > 8) drawn++;
+    if (!palette || onPalette(p)) continue;
+    off++;
+    const key = '#' + p.map((c) => (c & 0xf0).toString(16).padStart(2, '0')).join('');
+    offColours.set(key, (offColours.get(key) ?? 0) + 1);
+  }
+  const pixels = data.length / 4;
+  const worst = [...offColours].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c]) => c);
+  return { keys, canvas, missing, words, parts, worst, drawnPercent: (100 * drawn) / pixels, offPalettePercent: (100 * off) / pixels };
+}, { palette, near: NEAR, faint: FAINT });
+
+const faultsNow = async (page: Page, state: State, shared: boolean): Promise<string[]> => {
+  const seen = await lookAtTheGame(page, shared ? PALETTE : null);
+  const faults = [
+    ...seen.missing,
+    ...partFaults(seen.parts as Part[], seen.canvas),
+    ...wordFaults(seen.words as Words[]),
+  ];
+  if (seen.drawnPercent < BLANK_PERCENT) faults.push(`blank canvas in ${seen.keys.join(', ')}`);
+  if (shared && seen.offPalettePercent > OFF_PALETTE_PERCENT) faults.push(`colours outside the palette in ${seen.keys.join(', ')}`);
+  test.info().annotations.push({
+    type: state,
+    description: `${seen.keys.join(', ')}: ${seen.parts.length} parts, ${seen.words.length} texts, `
+      + `${seen.drawnPercent.toFixed(1)}% drawn${shared ? `, ${seen.offPalettePercent.toFixed(2)}% off the palette ${seen.worst.join(' ')}` : ''}`,
+  });
+  return [...new Set(faults)].map((f) => `${state}: ${f}`);
+};
+
+// rhythm hacker and ctrl-s draw their own menus
+const OWN_MENU = ['rhythm-hacker', 'ctrl-s-world'];
+const GAME_OVER = { score: 1200, highScore: 5000, reason: 'OUT OF LIVES', stats: [{ label: 'Level', value: 3 }, { label: 'Time', value: '1:05' }] };
+
+const walkThrough = async (page: Page, game: GameUnderTest): Promise<string[]> => {
+  const faults: string[] = [];
+  await openPortal(page, game);
+  await startGame(page);
+  await ensurePhaserFocus(page);
+  // the same menu settle as the playthroughs
+  await page.waitForTimeout(3_000);
+  faults.push(...await faultsNow(page, 'menu', !OWN_MENU.includes(game.id)));
+
+  await game.beginPlay(page);
+  await ensurePhaserFocus(page);
+  await waitForGameReady(page, game.playScene);
+  await waitForCountdownComplete(page);
+  for (let round = 0; round < 3; round++) await game.play(page);
+  faults.push(...await faultsNow(page, 'play', false));
+
+  const over = game.id === 'ctrl-s-world' ? 'CtrlSGameOverScene' : 'GameOverScene';
+  await showScene(page, over, GAME_OVER);
+  faults.push(...await faultsNow(page, 'game over', true));
+
+  if (game.id === 'ctrl-s-world') return faults;
+  await showScene(page, 'HighScoreEntryScene', { score: 12000, level: 3, durationMs: 65_000 });
+  faults.push(...await faultsNow(page, 'high-score entry', true));
+  return faults;
+};
+
+for (const game of GAMES) {
+  test(`${game.title}: no glitch in menu, play, game over or high-score entry`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const loaded = watchFaults(page);
+    const faults = await walkThrough(page, game);
+    const seen = new Set([...faults, ...[...loaded].map((f) => `any: ${f}`)]);
+
+    const known = KNOWN_GLITCHES.filter((k) => k.game === game.id).map((k) => `${k.state}: ${k.fault}`);
+    expect([...seen].filter((f) => !known.includes(f)), 'glitches not in known.ts').toEqual([]);
+    expect(known.filter((f) => !seen.has(f)), 'known glitches that no longer happen; delete their lines').toEqual([]);
+  });
+}
