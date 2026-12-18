@@ -8,15 +8,17 @@ import {
   DREAD_BUILDUP,
   FOOD_PICKUP_JUICE,
   GLITCH_RAIN,
-  HUD_X,
   MATRIX_FUNKINESS,
   POWERUP_DEFS,
+  POWERUP_ENDING_MS,
   SPRITE_POLISH,
   OPPOSITE_DIRECTIONS,
   type Direction,
   type PowerUpType,
   type Position,
 } from '../config';
+import { createHud, type SnakeHud, type Timer } from '../hud';
+import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
 
 interface FieldPowerUp {
   type: PowerUpType;
@@ -72,7 +74,6 @@ export class SnakeGameScene extends BaseScene {
   private playAreaRainGroup!: Phaser.GameObjects.Group;
   private snakeHeadGlow!: Phaser.GameObjects.Graphics;
   private scanlineOverlay!: Phaser.GameObjects.Graphics;
-  private powerUpLegend: Phaser.GameObjects.Text[] = [];
   // R84.S4 — Speed-tier dread build-up. `dreadIntensity` is the [0..1] ramp
   // driving all three effects; `dreadActive` flips true on the frame
   // intensity becomes non-zero so we can one-shot the drone + shake timer
@@ -103,13 +104,7 @@ export class SnakeGameScene extends BaseScene {
   // retired ring can safely re-emerge as a fill-only particle.
   private effectArcPool: Phaser.GameObjects.Arc[] = [];
 
-  private scoreText!: Phaser.GameObjects.Text;
-  private highScoreText!: Phaser.GameObjects.Text;
-  private levelText!: Phaser.GameObjects.Text;
-  private speedBarBg!: Phaser.GameObjects.Graphics;
-  private speedBarFill!: Phaser.GameObjects.Graphics;
-  private powerUpIndicators: Map<string, Phaser.GameObjects.Text> = new Map();
-  private foodCountText!: Phaser.GameObjects.Text;
+  private hud!: SnakeHud;
 
   private arrowKeys!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wKey!: Phaser.Input.Keyboard.Key;
@@ -163,7 +158,7 @@ export class SnakeGameScene extends BaseScene {
     this.playSound('menu');
     // BGM softened to 70% for ambient feel — Tom: "more of a background" (R83.S1).
     this.playBackgroundMusic('/assets/audio/music/cruise-control.mp3', 0.7);
-    this.startCountdown(5, () => this.showPowerUpLegend());
+    this.startCountdown(5, () => {});
   }
 
   update(_time: number, delta: number): void {
@@ -176,6 +171,7 @@ export class SnakeGameScene extends BaseScene {
     this.updateGlitchOverlay(delta);
     this.updateDreadBuildup();
     this.gameTimer += delta;
+    this.updateHUD();
     this.handleInput();
     this.updateGhostVisuals();
     this.exposeTestState(this.getTestState());
@@ -188,10 +184,6 @@ export class SnakeGameScene extends BaseScene {
     this.destroyPowerUpTimers();
     this.snakeSprites.forEach(s => s.destroy());
     this.snakeSprites = [];
-    this.powerUpIndicators.forEach(t => t.destroy());
-    this.powerUpIndicators.clear();
-    this.powerUpLegend.forEach(t => t.destroy());
-    this.powerUpLegend = [];
     this.destroyBonusFoodText();
     this.destroyGlitchOverlay();
     this.destroyDeathCinematicBars();
@@ -287,7 +279,8 @@ export class SnakeGameScene extends BaseScene {
       const placeWall = (col: number, row: number, isCorner: boolean) => {
         const { px, py } = tileCenter(col, row);
         const key = isCorner ? 'wall_alt_sprite' : 'wall_sprite';
-        this.add.image(px, py, key).setDisplaySize(CELL_SIZE, CELL_SIZE).setDepth(0);
+        // the brick art is yellow: tinted green and dimmed so the board leads
+        this.add.image(px, py, key).setDisplaySize(CELL_SIZE, CELL_SIZE).setDepth(0).setTint(toNumber(TOKENS.primary)).setAlpha(0.5);
       };
 
       // Top and bottom edge (including corners)
@@ -408,87 +401,46 @@ export class SnakeGameScene extends BaseScene {
   // ─── HUD ───────────────────────────────────────────────
 
   private createHUD(): void {
-    const leftX = HUD_X.LEFT_X;
-    const rightX = HUD_X.RIGHT_X;
-
-    this.createMatrixText(leftX, 40, 'SCORE', 10, MATRIX_COLORS.PRIMARY_HEX);
-    this.scoreText = this.createMatrixText(leftX, 65, '00000', 12, MATRIX_COLORS.PRIMARY_HEX);
-
-    this.createMatrixText(leftX, 110, 'HIGH', 10, MATRIX_COLORS.PRIMARY_HEX);
-    this.highScoreText = this.createMatrixText(leftX, 135, '00000', 12, MATRIX_COLORS.PRIMARY_HEX);
-
-    this.createMatrixText(leftX, 180, 'LEVEL', 10, MATRIX_COLORS.PRIMARY_HEX);
-    this.levelText = this.createMatrixText(leftX, 205, '1', 14, MATRIX_COLORS.PRIMARY_HEX);
-
-    this.createMatrixText(leftX, 260, 'SPEED', 10, MATRIX_COLORS.PRIMARY_HEX);
-    this.speedBarBg = this.add.graphics();
-    this.speedBarBg.fillStyle(0x002200, 1);
-    this.speedBarBg.fillRect(leftX - 50, 280, 100, 8);
-    this.speedBarFill = this.add.graphics();
-
-    this.createMatrixText(rightX, 40, 'POWER-UPS', 8, MATRIX_COLORS.PRIMARY_HEX);
-    this.foodCountText = this.createMatrixText(rightX, 370, 'FOOD: 0', 8, MATRIX_COLORS.PRIMARY_HEX);
-
+    this.hud = createHud(this);
     this.updateHUD();
   }
 
   private updateHUD(): void {
-    this.scoreText.setText(String(this.score).padStart(5, '0'));
-    this.highScoreText.setText(String(this.highScore).padStart(5, '0'));
-    this.levelText.setText(String(this.getLevel()));
-    this.foodCountText.setText(`FOOD: ${this.foodEaten}`);
-
-    const speedRange = GAME_CONFIG.INITIAL_SPEED - GAME_CONFIG.MIN_SPEED;
-    const speedPercent = Math.max(20, 100 - ((this.currentSpeed - GAME_CONFIG.MIN_SPEED) / speedRange) * 100);
-    this.speedBarFill.clear();
-    this.speedBarFill.fillStyle(MATRIX_COLORS.PRIMARY, 1);
-    this.speedBarFill.fillRect(50, 280, speedPercent, 8);
-
-    this.updatePowerUpIndicators();
+    this.hud.update({
+      score: this.score,
+      highScore: this.highScore,
+      level: this.getLevel(),
+      speed: this.currentSpeed,
+      foodEaten: this.foodEaten,
+      time: this.gameTimer,
+      timers: this.runningPowerUps(),
+    });
   }
 
-  private updatePowerUpIndicators(): void {
-    this.powerUpIndicators.forEach(t => t.destroy());
-    this.powerUpIndicators.clear();
-
-    const rightX = HUD_X.RIGHT_X;
-    let y = 70;
-
-    if (this.speedSlowed) {
-      const t = this.createMatrixText(rightX, y, POWERUP_DEFS.speed.label, 10, MATRIX_COLORS.YELLOW_HEX);
-      this.powerUpIndicators.set('speed', t);
-      y += 30;
-    }
+  // each running power-up with how much of it is left, for its HUD row
+  private runningPowerUps(): Timer[] {
+    const running: Timer[] = [];
+    const timed = (type: PowerUpType, timer: Phaser.Time.TimerEvent | null, total: number): void => {
+      const left = timer ? timer.getRemaining() : total;
+      running.push({ type, left: Math.min(1, left / total), ending: left <= POWERUP_ENDING_MS });
+    };
+    if (this.speedSlowed) timed('speed', this.speedPowerUpTimer, GAME_CONFIG.SPEED_POWERUP_DURATION);
     if (this.doublePointsRemaining > 0) {
-      const t = this.createMatrixText(rightX, y, `2X x${this.doublePointsRemaining}`, 10, '#0099ff');
-      this.powerUpIndicators.set('double', t);
-      y += 30;
+      const count = GAME_CONFIG.DOUBLE_POWERUP_COUNT;
+      running.push({
+        type: 'double',
+        left: this.doublePointsRemaining / count,
+        ending: this.doublePointsRemaining === 1,
+        text: `2X x${this.doublePointsRemaining}`,
+      });
     }
-    if (this.shieldActive) {
-      const t = this.createMatrixText(rightX, y, POWERUP_DEFS.shield.label, 10, MATRIX_COLORS.MAGENTA_HEX);
-      this.powerUpIndicators.set('shield', t);
-      y += 30;
-    }
-    if (this.ghostActive) {
-      const t = this.createMatrixText(rightX, y, POWERUP_DEFS.ghost.label, 10, MATRIX_COLORS.CYAN_HEX);
-      this.powerUpIndicators.set('ghost', t);
-      y += 30;
-    }
-    if (this.reverseActive) {
-      const t = this.createMatrixText(rightX, y, POWERUP_DEFS.reverse.label, 10, MATRIX_COLORS.RED_HEX);
-      this.powerUpIndicators.set('reverse', t);
-      y += 30;
-    }
-    if (this.hyperActive) {
-      const t = this.createMatrixText(rightX, y, POWERUP_DEFS.hyper.label, 10, '#ffaa00');
-      this.powerUpIndicators.set('hyper', t);
-      y += 30;
-    }
-    if (this.glitchActive) {
-      const t = this.createMatrixText(rightX, y, POWERUP_DEFS.glitch.label, 10, '#aa00ff');
-      this.powerUpIndicators.set('glitch', t);
-      y += 30;
-    }
+    // a shield has no clock: it stays until a wall breaks it
+    if (this.shieldActive) running.push({ type: 'shield', left: 1, ending: false });
+    if (this.ghostActive) timed('ghost', this.ghostPowerUpTimer, GAME_CONFIG.GHOST_POWERUP_DURATION);
+    if (this.reverseActive) timed('reverse', this.reversePowerUpTimer, GAME_CONFIG.REVERSE_POWERUP_DURATION);
+    if (this.hyperActive) timed('hyper', this.hyperPowerUpTimer, GAME_CONFIG.HYPER_POWERUP_DURATION);
+    if (this.glitchActive) timed('glitch', this.glitchPowerUpTimer, GAME_CONFIG.GLITCH_POWERUP_DURATION);
+    return running;
   }
 
   private getLevel(): number {
@@ -583,6 +535,7 @@ export class SnakeGameScene extends BaseScene {
       this.playSound(SOUND_KEYS.GLASS_BREAK);
       this.cameras.main.shake(120, 0.008);
       this.createShieldBreakEffect(head);
+      this.hud.shieldBroke();
     } else if (wallCollision || selfCollision) {
       this.handleGameOver();
       return;
@@ -672,7 +625,7 @@ export class SnakeGameScene extends BaseScene {
       this.bonusFoodText = this.add.text(x, y, glyph, {
         fontFamily: 'monospace',
         fontSize: `${MATRIX_FUNKINESS.BONUS_FOOD_FONT_SIZE}px`,
-        color: MATRIX_COLORS.PRIMARY_HEX,
+        color: TOKENS.light,
       });
       this.bonusFoodText
         .setOrigin(0.5)
@@ -740,6 +693,7 @@ export class SnakeGameScene extends BaseScene {
     this.score += points;
 
     this.playSound('snakeEat');
+    this.hud.ate(points, wasBonus, this.consecutiveFood);
     this.createScorePopup(this.food, points);
     this.createEatBurst(this.food);
     this.cameras.main.shake(60, 0.004);
@@ -760,12 +714,7 @@ export class SnakeGameScene extends BaseScene {
         this.restartMoveTimer();
         this.playSound('levelUp');
         this.cameras.main.flash(150, 0, 255, 0, false, undefined, undefined, 0.2);
-        this.tweens.add({
-          targets: this.levelText,
-          scale: { from: 1.5, to: 1 },
-          duration: 300,
-          ease: 'Back.easeOut',
-        });
+        this.hud.levelUp(this.getLevel());
       }
     }
 
@@ -882,9 +831,10 @@ export class SnakeGameScene extends BaseScene {
 
     if (this.fieldPowerUp) {
       const { x, y } = this.gridToPixel(this.fieldPowerUp.position.x, this.fieldPowerUp.position.y);
-      this.createParticleBurst(x, y, MATRIX_COLORS.CYAN, 10);
+      this.createParticleBurst(x, y, POWERUP_DEFS[type].color, 10);
     }
-    this.cameras.main.flash(80, 0, 255, 255, false, undefined, undefined, 0.12);
+    this.cameras.main.flash(80, 0, 255, 170, false, undefined, undefined, 0.12);
+    this.hud.pickedUp(type);
 
     this.destroyFieldPowerUp();
     this.activatePowerUp(type);
@@ -1150,7 +1100,7 @@ export class SnakeGameScene extends BaseScene {
   private updateGhostVisuals(): void {
     if (this.ghostActive) {
       this.snakeSprites.forEach(s => {
-        s.setTint(MATRIX_COLORS.CYAN);
+        s.setTint(POWERUP_DEFS.ghost.color);
         s.setAlpha(0.5);
       });
     }
@@ -1245,7 +1195,7 @@ export class SnakeGameScene extends BaseScene {
     // R84.CI-8: route through the effect-arc pool. First shield break in a
     // run still fresh-allocates via the acquire fallback; subsequent breaks
     // (rare but possible under GLITCH_PICKUP replays) reuse a retired arc.
-    const ring = this.acquireEffectArc(x, y, 10, MATRIX_COLORS.MAGENTA, 0.8);
+    const ring = this.acquireEffectArc(x, y, 10, POWERUP_DEFS.shield.color, 0.8);
     this.tweens.add({
       targets: ring,
       scale: 3,
@@ -1253,7 +1203,7 @@ export class SnakeGameScene extends BaseScene {
       duration: 400,
       onComplete: () => this.retireEffectArc(ring),
     });
-    this.createParticleBurst(x, y, MATRIX_COLORS.MAGENTA, 8);
+    this.createParticleBurst(x, y, POWERUP_DEFS.shield.color, 8);
   }
 
   private createEatBurst(pos: Position): void {
@@ -1332,8 +1282,8 @@ export class SnakeGameScene extends BaseScene {
         onComplete: () => ghost.destroy(),
       });
     };
-    makeGhost(0xff3333, -offset);
-    makeGhost(0x33ffff, offset);
+    makeGhost(toNumber(TOKENS.error), -offset);
+    makeGhost(toNumber(TOKENS.accent), offset);
   }
 
   /**
@@ -1480,52 +1430,6 @@ export class SnakeGameScene extends BaseScene {
     this.dreadIntensity = 0;
   }
 
-  /**
-   * Briefly explain the four power-ups after the countdown clears (R83.S1).
-   * Two centred lines, fade out after ~4s. Tom: "Need to explain what power-ups are".
-   */
-  private showPowerUpLegend(): void {
-    const cx = Number(this.game.config.width) / 2;
-    const baseY = GAME_CONFIG.GRID_OFFSET_Y + GAME_CONFIG.GRID_ROWS * GAME_CONFIG.CELL_SIZE + 18;
-
-    const headline = this.createMatrixText(
-      cx, baseY,
-      'POWER-UPS · SLOW · 2X · SHIELD · GHOST',
-      9,
-      MATRIX_COLORS.PRIMARY_HEX,
-    );
-    // R84.S3 — second line carries the 3 new tokens + a tighter activation
-    // cue so the legend still reads in under ~90 characters per row.
-    const sub = this.createMatrixText(
-      cx, baseY + 14,
-      'REVERSE · HYPER · GLITCH · CATCH TOKENS',
-      8,
-      MATRIX_COLORS.PRIMARY_HEX,
-    );
-    headline.setAlpha(0).setDepth(10);
-    sub.setAlpha(0).setDepth(10);
-    this.powerUpLegend = [headline, sub];
-
-    this.tweens.add({
-      targets: this.powerUpLegend,
-      alpha: 1,
-      duration: 300,
-      ease: 'Quad.easeOut',
-      onComplete: () => {
-        this.tweens.add({
-          targets: this.powerUpLegend,
-          alpha: 0,
-          delay: 4000,
-          duration: 600,
-          onComplete: () => {
-            this.powerUpLegend.forEach(t => t.destroy());
-            this.powerUpLegend = [];
-          },
-        });
-      },
-    });
-  }
-
   private createParticleBurst(x: number, y: number, colour: number, count: number): void {
     for (let i = 0; i < count; i++) {
       const angle = (Math.PI * 2 * i) / count;
@@ -1633,7 +1537,7 @@ export class SnakeGameScene extends BaseScene {
     this.playSound(SOUND_KEYS.GAME_OVER);
     this.playSound(SOUND_KEYS.POWER_DOWN);
     this.cameras.main.shake(180, 0.012);
-    this.cameras.main.flash(120, 255, 0, 0, false, undefined, undefined, 0.3);
+    this.cameras.main.flash(120, 255, 51, 102, false, undefined, undefined, 0.3);
 
     if (this.snakeSprites.length > 0) {
       const headSprite = this.snakeSprites[0];
@@ -1642,7 +1546,8 @@ export class SnakeGameScene extends BaseScene {
       if (this.spriteMode) {
         headSprite.setDisplaySize(GAME_CONFIG.CELL_SIZE, GAME_CONFIG.CELL_SIZE);
       }
-      headSprite.setTint(MATRIX_COLORS.RED);
+      headSprite.setTint(toNumber(TOKENS.error));
+      this.hud.crashed();
     }
 
     // R84.S5 — 300 ms red-bar glitch cascade bridging death-frame → Game Over.

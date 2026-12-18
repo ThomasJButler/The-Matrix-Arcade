@@ -5,6 +5,7 @@ import { SnakeGameScene } from './scenes/GameScene';
 import { SnakeGameOverScene } from './scenes/GameOverScene';
 import { HighScoreEntryScene } from '../../../../lib/phaser/scenes/HighScoreEntryScene';
 import { PHASER_RENDER_DEFAULTS } from '../../../../lib/phaser/types';
+import { TOKENS, toNumber } from '../../../../lib/phaser/ui/tokens';
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 export type PowerUpType =
@@ -62,40 +63,22 @@ export const GAME_CONFIG = {
   REVERSE_PICKUP_BONUS: 50,
 } as const;
 
-// R84.S12 — HUD column X coordinates. The Snake canvas is `WIDTH=640` wide
-// with the play area at `GRID_OFFSET_X=180..500` and walls at `x=164..516`.
-// Pre-S12 the right-column X was a magic-numbered `700` — 60 px past the
-// right edge of the canvas — so the `POWER-UPS` label, `FOOD` count and all
-// seven active power-up indicators rendered off-canvas and never became
-// visible to the player. Moved to a single source of truth here so any future
-// layout change pins both `createHUD` + `updatePowerUpIndicators` together.
-//
-// Geometry: the right-hand HUD margin spans `x=516..640` (wall right edge to
-// canvas right edge). Its centre is at `x=578`, rounded to `580` for
-// readability. That mirrors `LEFT_X=100`'s play-area-symmetric relationship
-// to the left wall (64 px gap between `LEFT_X` and left-wall-right-edge at
-// `x=164`; 64 px gap between right-wall-right-edge at `x=516` and
-// `RIGHT_X=580`). Text uses `setOrigin(0.5)` so the longest label
-// (`POWER-UPS` at 8 px font ≈ 45 px wide, power-up labels at 10 px ≈ 50 px
-// wide) extends ~25 px each side of RIGHT_X, landing within `x=555..605`
-// → 35 px clearance from the canvas right edge.
-export const HUD_X = {
-  LEFT_X: 100,
-  RIGHT_X: 580,
-} as const;
-
+// colours are the site's tokens; the pickup's shape and name tell the seven apart
 export const POWERUP_DEFS: Record<PowerUpType, { color: number; label: string }> = {
-  speed: { color: 0xffff00, label: 'SLOW' },
-  double: { color: 0x0099ff, label: '2X' },
-  shield: { color: 0xff00ff, label: 'SHIELD' },
-  ghost: { color: 0x00ffff, label: 'GHOST' },
-  // R84.S3 — reverse (RED 0xff3333 — signals "challenge/danger"),
-  // hyper (GOLD 0xffaa00 — distinct from YELLOW used by SLOW),
-  // glitch (VIOLET 0xaa00ff — distinct from shield's MAGENTA).
-  reverse: { color: 0xff3333, label: 'REVERSE' },
-  hyper: { color: 0xffaa00, label: 'HYPER' },
-  glitch: { color: 0xaa00ff, label: 'GLITCH' },
+  speed: { color: toNumber(TOKENS.accent), label: 'SLOW' },
+  double: { color: toNumber(TOKENS.warning), label: '2X' },
+  shield: { color: toNumber(TOKENS.light), label: 'SHIELD' },
+  ghost: { color: toNumber(TOKENS.accent), label: 'GHOST' },
+  reverse: { color: toNumber(TOKENS.error), label: 'REVERSE' },
+  hyper: { color: toNumber(TOKENS.warning), label: 'HYPER' },
+  glitch: { color: toNumber(TOKENS.primary), label: 'GLITCH' },
 };
+
+// how a power-up reads in the HUD, its timer and its pickup news
+export const POWERUP_ORDER: readonly PowerUpType[] = ['speed', 'double', 'shield', 'ghost', 'reverse', 'hyper', 'glitch'];
+
+// the last stretch of a timed power-up blinks, so its end is no surprise
+export const POWERUP_ENDING_MS = 1500;
 
 // R84.S3 — Glitch rain overlay parameters. Denser than the R84.S2 play-area
 // rain and higher alpha so the 3s effect reads as "screen momentarily taken
@@ -204,8 +187,7 @@ export const DREAD_BUILDUP = {
 //  - 5 bars (mid of Tom's 4-6 range) evenly spaced vertically. Even spacing
 //    (not random Y like CTRLS.12) reads as a top-to-bottom "buffer flush"
 //    rather than sparse noise, which suits Snake's shorter 300 ms window.
-//  - BAR_COLOR `0xff2040` matches CTRLS.12 exactly — same red hue forms the
-//    arcade's "catastrophic failure" palette across both games.
+//  - BAR_COLOR is the site's error token, the arcade's failure red.
 //  - BAR_ALPHA `0.65` slightly above CTRLS.12's 0.6 because the shorter
 //    window needs a touch more density to read in half the duration.
 //  - Each bar strobes via a yoyo alpha tween (fade-in 60 ms → fade-out 60 ms
@@ -223,7 +205,7 @@ export const DEATH_CINEMATIC = {
   TOTAL_DURATION_MS: 300,
   BAR_STROBE_MS: 120,
   BAR_ALPHA: 0.65,
-  BAR_COLOR: 0xff2040,
+  BAR_COLOR: toNumber(TOKENS.error),
   BAR_HEIGHT: 5,
   DEPTH: 110,
   MARGIN_Y: 40,

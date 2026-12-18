@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Phaser from 'phaser';
 import { SnakeGameScene } from './GameScene';
-import { GAME_CONFIG, ACHIEVEMENTS, DEATH_CINEMATIC, DREAD_BUILDUP, FOOD_PICKUP_JUICE, HUD_X, MATRIX_FUNKINESS, POWERUP_DEFS, GLITCH_RAIN, SPRITE_POLISH } from '../config';
+import { GAME_CONFIG, ACHIEVEMENTS, DEATH_CINEMATIC, DREAD_BUILDUP, FOOD_PICKUP_JUICE, MATRIX_FUNKINESS, POWERUP_DEFS, GLITCH_RAIN, SPRITE_POLISH } from '../config';
 import { MATRIX_COLORS, SOUND_KEYS } from '@/lib/phaser/types';
+import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
 
 // Seed JustDown on the global Phaser mock from setup.ts so handleInput tests
 // can drive direction presses deterministically.
@@ -79,7 +80,11 @@ function createMockText() {
 }
 
 function createMockTimer() {
-  return { destroy: vi.fn(), remove: vi.fn() };
+  return { destroy: vi.fn(), remove: vi.fn(), getRemaining: vi.fn(() => 1000) };
+}
+
+function createMockHud() {
+  return { update: vi.fn(), ate: vi.fn(), levelUp: vi.fn(), pickedUp: vi.fn(), shieldBroke: vi.fn(), crashed: vi.fn() };
 }
 
 // R84.S6 — `createEatRing` spawns a Phaser Arc (from `add.circle`) then
@@ -259,12 +264,8 @@ describe('SnakeGameScene', () => {
     (scene as any).gridGraphics = createMockGraphics();
     (scene as any).gridBorder = createMockGraphics();
     (scene as any).matrixRainGroup = { destroy: vi.fn() };
-    (scene as any).scoreText = createMockText();
-    (scene as any).highScoreText = createMockText();
-    (scene as any).levelText = createMockText();
-    (scene as any).foodCountText = createMockText();
-    (scene as any).speedBarBg = createMockGraphics();
-    (scene as any).speedBarFill = createMockGraphics();
+    // the HUD is its own module with its own tests; the scene only feeds it
+    (scene as any).hud = createMockHud();
     // R84.S2 visual wiring — head glow graphics, bonus-food slot, and the
     // play-area rain group are created during scene.create() in production;
     // seed them here so unit tests that skip create() can still exercise
@@ -1046,8 +1047,6 @@ describe('SnakeGameScene', () => {
         (scene as any).bonusFoodText = bonusText;
         (scene as any).moveTimer = null;
         (scene as any).fieldPowerUp = null;
-        (scene as any).powerUpIndicators = new Map();
-        (scene as any).powerUpLegend = [];
         (scene as any).achievementsUnlocked = new Set();
         call('shutdown');
         expect(rainGroup.destroy).toHaveBeenCalledWith(true);
@@ -1248,14 +1247,9 @@ describe('SnakeGameScene', () => {
         expect(POWERUP_DEFS.glitch).toBeDefined();
       });
 
-      it('should assign distinct colours per new power-up', () => {
-        const colours = new Set([
-          POWERUP_DEFS.speed.color, POWERUP_DEFS.double.color,
-          POWERUP_DEFS.shield.color, POWERUP_DEFS.ghost.color,
-          POWERUP_DEFS.reverse.color, POWERUP_DEFS.hyper.color,
-          POWERUP_DEFS.glitch.color,
-        ]);
-        expect(colours.size).toBe(7);
+      it('should give every power-up one of the site tokens as its colour', () => {
+        const tokens = Object.values(TOKENS).map(toNumber);
+        for (const def of Object.values(POWERUP_DEFS)) expect(tokens).toContain(def.color);
       });
 
       it('should use short uppercase labels for the new tokens', () => {
@@ -1554,49 +1548,7 @@ describe('SnakeGameScene', () => {
       });
     });
 
-    describe('updatePowerUpIndicators()', () => {
-      beforeEach(() => {
-        (scene as any).powerUpIndicators = new Map();
-      });
 
-      it('should render REVERSE label in red when reverse is active', () => {
-        (scene as any).reverseActive = true;
-        call('updatePowerUpIndicators');
-        expect((scene as any).createMatrixText).toHaveBeenCalledWith(
-          expect.any(Number), expect.any(Number),
-          POWERUP_DEFS.reverse.label, 10, MATRIX_COLORS.RED_HEX,
-        );
-      });
-
-      it('should render HYPER label in gold when hyper is active', () => {
-        (scene as any).hyperActive = true;
-        call('updatePowerUpIndicators');
-        expect((scene as any).createMatrixText).toHaveBeenCalledWith(
-          expect.any(Number), expect.any(Number),
-          POWERUP_DEFS.hyper.label, 10, '#ffaa00',
-        );
-      });
-
-      it('should render GLITCH label in violet when glitch is active', () => {
-        (scene as any).glitchActive = true;
-        call('updatePowerUpIndicators');
-        expect((scene as any).createMatrixText).toHaveBeenCalledWith(
-          expect.any(Number), expect.any(Number),
-          POWERUP_DEFS.glitch.label, 10, '#aa00ff',
-        );
-      });
-    });
-
-    describe('showPowerUpLegend() second line', () => {
-      it('should list the three new tokens on the sub row', () => {
-        call('showPowerUpLegend');
-        const texts = (scene as any).createMatrixText.mock.calls.map((c: any[]) => c[2]);
-        const subRow = texts.find((t: string) => t?.includes?.('REVERSE'));
-        expect(subRow).toBeDefined();
-        expect(subRow).toContain('HYPER');
-        expect(subRow).toContain('GLITCH');
-      });
-    });
 
     describe('getTestState() exposure', () => {
       it('should surface the three new flags for Playwright hooks', () => {
@@ -1656,8 +1608,6 @@ describe('SnakeGameScene', () => {
         (scene as any).glitchOverlay = [a];
         (scene as any).moveTimer = null;
         (scene as any).fieldPowerUp = null;
-        (scene as any).powerUpIndicators = new Map();
-        (scene as any).powerUpLegend = [];
         (scene as any).achievementsUnlocked = new Set();
         call('shutdown');
         expect(a.destroy).toHaveBeenCalled();
@@ -1883,8 +1833,6 @@ describe('SnakeGameScene', () => {
         (scene as any).dreadActive = true;
         (scene as any).moveTimer = null;
         (scene as any).fieldPowerUp = null;
-        (scene as any).powerUpIndicators = new Map();
-        (scene as any).powerUpLegend = [];
         (scene as any).achievementsUnlocked = new Set();
         call('shutdown');
         expect(timer.destroy).toHaveBeenCalled();
@@ -1931,8 +1879,8 @@ describe('SnakeGameScene', () => {
         );
       });
 
-      it('should match R83.CTRLS.12 red palette (0xff2040) for visual consistency', () => {
-        expect(DEATH_CINEMATIC.BAR_COLOR).toBe(0xff2040);
+      it('should use the site error token for the bars', () => {
+        expect(DEATH_CINEMATIC.BAR_COLOR).toBe(toNumber(TOKENS.error));
       });
 
       it('should peak alpha below fully opaque so dead-head stays visible beneath', () => {
@@ -2105,8 +2053,6 @@ describe('SnakeGameScene', () => {
         expect(bars.length).toBe(DEATH_CINEMATIC.BAR_COUNT);
         (scene as any).moveTimer = null;
         (scene as any).fieldPowerUp = null;
-        (scene as any).powerUpIndicators = new Map();
-        (scene as any).powerUpLegend = [];
         (scene as any).achievementsUnlocked = new Set();
         call('shutdown');
         expect((scene as any).deathCinematicBars.length).toBe(0);
@@ -2352,119 +2298,7 @@ describe('SnakeGameScene', () => {
     });
   });
 
-  // ─── R84.S12 — HUD column bounds ────────────────────────
-  //
-  // Pre-S12 the right-column X was a magic-numbered `700` on a 640-px canvas,
-  // so the POWER-UPS label, FOOD count and all seven active power-up
-  // indicators rendered off-canvas. Config + scene now pin `HUD_X.RIGHT_X`
-  // to 580 (right-margin centre on a 640-px canvas with the play area at
-  // x=180..500). These tests block any future off-canvas regression by
-  // (a) pinning the config within canvas bounds, (b) pinning both call sites
-  // use the shared constant, (c) asserting the HUD text bounds stay inside
-  // [0, WIDTH] even for the widest label/font combination.
 
-  describe('R84.S12 — HUD column bounds', () => {
-    describe('config sanity', () => {
-      it('should keep RIGHT_X strictly less than canvas WIDTH', () => {
-        expect(HUD_X.RIGHT_X).toBeLessThan(GAME_CONFIG.WIDTH);
-      });
-
-      it('should keep LEFT_X strictly greater than 0', () => {
-        expect(HUD_X.LEFT_X).toBeGreaterThan(0);
-      });
-
-      it('should keep the widest label fully within canvas bounds at RIGHT_X', () => {
-        // Worst-case: power-up labels at 10px font. `Press Start 2P` is a
-        // monospace bitmap font where each glyph is roughly fontSize × 0.8
-        // wide. Longest label is `POWER-UPS` (9 chars). setOrigin(0.5) means
-        // the rendered rect extends ±halfWidth around RIGHT_X.
-        const longestChars = 'POWER-UPS'.length;
-        const fontSize = 10;
-        const charWidthFactor = 0.8;
-        const halfWidth = (longestChars * fontSize * charWidthFactor) / 2;
-        expect(HUD_X.RIGHT_X + halfWidth).toBeLessThan(GAME_CONFIG.WIDTH);
-        expect(HUD_X.RIGHT_X - halfWidth).toBeGreaterThan(0);
-      });
-
-      it('should centre the right column inside the right-hand margin', () => {
-        // Right-hand HUD margin is between the wall right edge and the
-        // canvas right edge. The centre of that strip is the intended target
-        // for RIGHT_X — same design intent as LEFT_X sitting in the left
-        // margin.
-        const wallRightEdge =
-          GAME_CONFIG.GRID_OFFSET_X +
-          GAME_CONFIG.GRID_COLS * GAME_CONFIG.CELL_SIZE +
-          GAME_CONFIG.CELL_SIZE;
-        const marginCentre = (wallRightEdge + GAME_CONFIG.WIDTH) / 2;
-        // Tolerance 10 px — the S12 fix rounds 578 → 580 for readability.
-        expect(Math.abs(HUD_X.RIGHT_X - marginCentre)).toBeLessThanOrEqual(10);
-      });
-    });
-
-    describe('createHUD() wiring', () => {
-      it('should render the POWER-UPS label at HUD_X.RIGHT_X', () => {
-        call('createHUD');
-        const powerUpsCall = (scene as any).createMatrixText.mock.calls.find(
-          (c: any[]) => c[2] === 'POWER-UPS',
-        );
-        expect(powerUpsCall).toBeDefined();
-        expect(powerUpsCall[0]).toBe(HUD_X.RIGHT_X);
-      });
-
-      it('should render the FOOD count at HUD_X.RIGHT_X', () => {
-        call('createHUD');
-        const foodCall = (scene as any).createMatrixText.mock.calls.find(
-          (c: any[]) => typeof c[2] === 'string' && c[2].startsWith('FOOD:'),
-        );
-        expect(foodCall).toBeDefined();
-        expect(foodCall[0]).toBe(HUD_X.RIGHT_X);
-      });
-
-      it('should render the SCORE label at HUD_X.LEFT_X', () => {
-        call('createHUD');
-        const scoreCall = (scene as any).createMatrixText.mock.calls.find(
-          (c: any[]) => c[2] === 'SCORE',
-        );
-        expect(scoreCall).toBeDefined();
-        expect(scoreCall[0]).toBe(HUD_X.LEFT_X);
-      });
-
-      it('should keep every HUD text call within [0, WIDTH]', () => {
-        call('createHUD');
-        const calls = (scene as any).createMatrixText.mock.calls;
-        for (const c of calls) {
-          const x = c[0] as number;
-          expect(x).toBeGreaterThanOrEqual(0);
-          expect(x).toBeLessThan(GAME_CONFIG.WIDTH);
-        }
-      });
-    });
-
-    describe('updatePowerUpIndicators() wiring', () => {
-      beforeEach(() => {
-        (scene as any).powerUpIndicators = new Map();
-      });
-
-      it('should place every active power-up indicator at HUD_X.RIGHT_X', () => {
-        (scene as any).speedSlowed = true;
-        (scene as any).doublePointsRemaining = 3;
-        (scene as any).shieldActive = true;
-        (scene as any).ghostActive = true;
-        (scene as any).reverseActive = true;
-        (scene as any).hyperActive = true;
-        (scene as any).glitchActive = true;
-        (scene as any).createMatrixText.mockClear();
-
-        call('updatePowerUpIndicators');
-
-        const xs = (scene as any).createMatrixText.mock.calls.map((c: any[]) => c[0]);
-        expect(xs.length).toBe(7);
-        for (const x of xs) {
-          expect(x).toBe(HUD_X.RIGHT_X);
-        }
-      });
-    });
-  });
 
   // ─── R84.S8 — Food / power-up sprite polish ──────────────
   // Regression tripwires for the three overspill bugs addressed in S8:
@@ -2762,38 +2596,6 @@ describe('SnakeGameScene', () => {
       });
     });
 
-    describe('(c) R84.S3 — updatePowerUpIndicators simultaneous render', () => {
-      beforeEach(() => {
-        (scene as any).powerUpIndicators = new Map();
-        (scene as any).createMatrixText.mockClear();
-      });
-
-      it('should render every active indicator when all 7 effects overlap', () => {
-        (scene as any).speedSlowed = true;
-        (scene as any).doublePointsRemaining = 3;
-        (scene as any).shieldActive = true;
-        (scene as any).ghostActive = true;
-        (scene as any).reverseActive = true;
-        (scene as any).hyperActive = true;
-        (scene as any).glitchActive = true;
-        call('updatePowerUpIndicators');
-        expect((scene as any).powerUpIndicators.size).toBe(7);
-      });
-
-      it('should stack indicator y-coords at a 30px stride when all 7 active', () => {
-        (scene as any).speedSlowed = true;
-        (scene as any).doublePointsRemaining = 3;
-        (scene as any).shieldActive = true;
-        (scene as any).ghostActive = true;
-        (scene as any).reverseActive = true;
-        (scene as any).hyperActive = true;
-        (scene as any).glitchActive = true;
-        call('updatePowerUpIndicators');
-        // createMatrixText(rightX, y, label, size, color) — column index 1 is y.
-        const ys = (scene as any).createMatrixText.mock.calls.map((c: any[]) => c[1]);
-        expect(ys).toEqual([70, 100, 130, 160, 190, 220, 250]);
-      });
-    });
 
     describe('(d) R84.S3 — showGlitchOverlay entry-guard seams', () => {
       let addText: ReturnType<typeof vi.fn>;
@@ -3192,5 +2994,67 @@ describe('SnakeGameScene', () => {
         expect((scene as any).effectArcPool).toHaveLength(0);
       });
     });
+  });
+});
+
+describe('SnakeGameScene feeds the HUD', () => {
+  const made = () => {
+    const scene = createTestScene() as any;
+    scene.hud = createMockHud();
+    scene.snakeSprites = [createMockImage()];
+    scene.foodSprite = createMockImage();
+    scene.snakeHeadGlow = createMockGraphics();
+    return scene;
+  };
+  const lastState = (scene: any) => scene.hud.update.mock.calls.at(-1)[0];
+
+  it('hands over the score, level, speed, food and no timers at the start', () => {
+    const scene = made();
+    scene.updateHUD();
+    expect(lastState(scene)).toMatchObject({ score: 0, highScore: 0, level: 1, speed: GAME_CONFIG.INITIAL_SPEED, foodEaten: 0, timers: [] });
+  });
+
+  it('hands each running power-up its share of time left, and blinks it in its last 1.5 s', () => {
+    const scene = made();
+    scene.ghostActive = true;
+    scene.ghostPowerUpTimer = { getRemaining: () => 3500 };
+    scene.reverseActive = true;
+    scene.reversePowerUpTimer = { getRemaining: () => 1000 };
+    scene.updateHUD();
+    expect(lastState(scene).timers).toEqual([
+      { type: 'ghost', left: 3500 / GAME_CONFIG.GHOST_POWERUP_DURATION, ending: false },
+      { type: 'reverse', left: 1000 / GAME_CONFIG.REVERSE_POWERUP_DURATION, ending: true },
+    ]);
+  });
+
+  it('counts 2X down by pickups and blinks on the last, and keeps a shield full with no clock', () => {
+    const scene = made();
+    scene.doublePointsRemaining = 1;
+    scene.shieldActive = true;
+    scene.updateHUD();
+    expect(lastState(scene).timers).toEqual([
+      { type: 'double', left: 1 / GAME_CONFIG.DOUBLE_POWERUP_COUNT, ending: true, text: '2X x1' },
+      { type: 'shield', left: 1, ending: false },
+    ]);
+  });
+
+  it('tells the HUD about a pickup, with its type', () => {
+    const scene = made();
+    scene.collectPowerUp('hyper');
+    expect(scene.hud.pickedUp).toHaveBeenCalledWith('hyper');
+  });
+
+  it('tells the HUD about a crash', () => {
+    const scene = made();
+    scene.handleGameOver();
+    expect(scene.hud.crashed).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the HUD about an eat with its points, and about a level up on every 50', () => {
+    const scene = made();
+    scene.score = 40;
+    scene.eatFood();
+    expect(scene.hud.ate).toHaveBeenCalledWith(10, false, 1);
+    expect(scene.hud.levelUp).toHaveBeenCalledWith(2);
   });
 });
