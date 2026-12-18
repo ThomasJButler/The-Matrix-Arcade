@@ -53,7 +53,7 @@ describe('Vortex Pong boot: the pickups it draws', () => {
     for (const [type, def] of Object.entries(POWERUP_DEFS)) {
       expect(drawn[`powerup_${type}`]).toContain(`lineStyle 2 ${def.color} 1`);
       expect(drawn[`powerup_${type}`]).toContain(`strokeCircle 16 16 ${r}`);
-      expect(drawn[`powerup_${type}`].at(-1)).toBe('size 32x32');
+      expect(drawn[`powerup_${type}`].slice(-1)).toEqual(['size 32x32']);
     }
     const marks = Object.values(drawn).map((d) => d.filter((c) => !c.startsWith('lineStyle') && !c.startsWith('strokeCircle 16 16')).join('|'));
     expect(new Set(marks).size).toBe(4);
