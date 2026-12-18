@@ -85,7 +85,7 @@ const sayingFor = (saying: Saying, n: number): ToastOptions => {
   const said: Record<Exclude<Saying, PowerUpType>, ToastOptions> = {
     slowMo: { text: 'BULLET TIME', colour: TOKENS.accent, ms: 1500, ...IN_PLAY },
     slowMoReady: { text: 'PRESS B: BULLET TIME', colour: TOKENS.accent, ms: 1800, ...IN_PLAY },
-    portal: { text: 'HIT THE PORTAL', colour: TOKENS.accent, ...IN_PLAY },
+    portal: { text: 'HIT THE PORTAL', colour: TOKENS.accent, cut: true, ...IN_PLAY },
     bossIncoming: { text: 'BOSS INCOMING', colour: TOKENS.error, ...IN_PLAY },
     bossDown: { text: `BOSS DOWN +${GAME_CONFIG.BOSS_VALUE}`, colour: TOKENS.warning, ...IN_PLAY },
     lifeLost: { text: n === 1 ? 'LAST LIFE' : `${n} LIVES LEFT`, colour: TOKENS.error, ms: 1500, ...IN_PLAY },

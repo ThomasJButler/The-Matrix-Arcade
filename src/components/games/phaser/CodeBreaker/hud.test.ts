@@ -178,6 +178,15 @@ describe('CodeBreaker HUD', () => {
     expect(shown('Text').some((t) => t.text === text)).toBe(false);
   });
 
+  it('puts HIT THE PORTAL up at once, over older news, since it is the way out', () => {
+    const { scene, shown } = fakeScene({ key: 'GameScene' });
+    const hud = createHud(scene);
+    hud.say('slowMoReady');
+    hud.say('portal');
+    expect(shown('Text').map((t) => t.text)).toContain('HIT THE PORTAL');
+    expect(shown('Text').map((t) => t.text)).not.toContain('PRESS B: BULLET TIME');
+  });
+
   it('draws the top band above play and the bottom band under the ball, paddle and anything falling', () => {
     const { scene, made } = fakeScene({ key: 'GameScene' });
     const hud = createHud(scene);
