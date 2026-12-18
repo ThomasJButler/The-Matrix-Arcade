@@ -8,7 +8,7 @@ const menu = () => {
   vi.spyOn(BaseMenuScene.prototype, 'create').mockImplementation(() => {});
   const fake = fakeScene({ key: 'MenuScene' });
   const scene = Object.assign(Object.create(MetrisMenuScene.prototype), fake.scene, { subtitle: '' });
-  return { scene, ...fake };
+  return { ...fake, scene };
 };
 
 describe('Metris menu', () => {
