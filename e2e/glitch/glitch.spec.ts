@@ -249,7 +249,7 @@ test('CodeBreaker: the top band ends at the ceiling and the boss bar never meets
   expect(partFaults(parts, { w: 800, h: 450 }), 'HUD parts against each other').toEqual([]);
 });
 
-// the map's own checks for Vortex Pong: RALLY clear of the scores, the row clear of the toast
+// the map's checks for Vortex Pong: RALLY off the scores, row off toast
 const vortexNow = (page: Page) => page.evaluate(() => {
   const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
   const scene = game.scene.getScene('GameScene') as Record<string, { getBounds: () => { x: number; y: number; width: number; height: number } }>;
