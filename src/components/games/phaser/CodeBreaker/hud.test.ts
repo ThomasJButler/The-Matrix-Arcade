@@ -84,6 +84,17 @@ describe('CodeBreaker HUD', () => {
     expect(shown('Image').filter((o) => o.texture?.startsWith('powerup_'))).toEqual([]);
   });
 
+  it('sits each running power-up on its own panel-filled tile across the band, so the firewall line runs behind it', () => {
+    const { scene, shown } = fakeScene({ key: 'GameScene' });
+    const hud = createHud(scene);
+    hud.update({ ...state, timers: [{ type: 'widePaddle', left: 1, ending: false }, { type: 'firewall', left: 1, ending: false }] });
+    const tiles = () => shown('Rectangle').filter((o) => o.fill === 0x001400);
+    // the firewall draws at depth 1, its line from y438 to y442
+    expect(tiles().map((o) => [o.x, o.y, o.width, o.height, o.depth])).toEqual([[6, 430, 104, 20, 2], [110, 430, 104, 20, 2]]);
+    hud.update(state);
+    expect(tiles()).toEqual([]);
+  });
+
   it('blinks a power-up that is about to run out, 150 ms on and 150 ms at 0.3', () => {
     const { scene, shown } = fakeScene({ key: 'GameScene' });
     const hud = createHud(scene);

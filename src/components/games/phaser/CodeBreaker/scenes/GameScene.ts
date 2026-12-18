@@ -21,6 +21,7 @@ import { createHud, type CodeBreakerHud, type Timer } from '../hud';
 import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
 
 const ERROR = toNumber(TOKENS.error);
+const LIGHT = toNumber(TOKENS.light);
 // the error token at half its light, so the boss reads as one body
 const BOSS_FILL = 0x7a1831;
 
@@ -192,6 +193,8 @@ export class CodeBreakerGameScene extends BaseScene {
       'ball'
     );
     sprite.setDisplaySize(ballSize, ballSize);
+    // a fill keeps the art's round shape and lights it, as in Vortex Pong
+    sprite.setTintFill(LIGHT);
     sprite.setDepth(6);
 
     const angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.6;
@@ -658,6 +661,8 @@ export class CodeBreakerGameScene extends BaseScene {
       this.boss.sprite.y + this.boss.height / 2,
       6, 6, ERROR
     );
+    // drawn only; the hit stays the 6 px square
+    sprite.setStrokeStyle(1, LIGHT);
     sprite.setDepth(5);
 
     this.bossBullets.push({
@@ -1218,8 +1223,9 @@ export class CodeBreakerGameScene extends BaseScene {
     if (!this.textures.exists('bg_server_room')) return;
     const bg = this.add.image(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2, 'bg_server_room');
     bg.setDisplaySize(GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
-    // the map's 0.35 left the corridor's lit screen brighter than the ball
-    bg.setAlpha(0.25);
+    // one hue and faint, so the ball and the boss's shots read first
+    bg.setTint(toNumber(TOKENS.primary));
+    bg.setAlpha(0.15);
     bg.setDepth(-1);
   }
 

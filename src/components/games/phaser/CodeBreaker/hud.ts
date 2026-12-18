@@ -4,7 +4,7 @@ import { bar, type Bar } from '@/lib/phaser/ui/bar';
 import { pips } from '@/lib/phaser/ui/pips';
 import { plate } from '@/lib/phaser/ui/plate';
 import { toast, type ToastOptions } from '@/lib/phaser/ui/toast';
-import { TOKENS } from '@/lib/phaser/ui/tokens';
+import { PANEL_FILL, TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
 import { GAME_CONFIG, POWERUP_DEFS, type PowerUpType } from './config';
 
 // each plate fits its label and a five-digit number inside the slashes
@@ -33,6 +33,7 @@ export interface Timer {
 
 interface Slot {
   type: PowerUpType;
+  tile: Phaser.GameObjects.Rectangle;
   image: Phaser.GameObjects.Image;
   bar: Bar;
 }
@@ -40,8 +41,10 @@ interface Slot {
 // one slot per running power-up: its image, then its bar, 104 px apart
 const slotFor = (scene: Phaser.Scene, type: PowerUpType, i: number): Slot => {
   const x = 8 + i * 104;
+  // the firewall's line crosses the band; the tile hides it under the slot
+  const tile = scene.add.rectangle(x - 2, 430, 104, 20, toNumber(PANEL_FILL)).setOrigin(0, 0).setDepth(BELOW);
   const image = scene.add.image(x + 8, 440, `powerup_${type}`).setDisplaySize(16, 16).setDepth(BELOW);
-  return { type, image, bar: bar(scene, { kind: 'energy', x: x + 19, y: 436, h: 8, value: 1, depth: BELOW }) };
+  return { type, tile, image, bar: bar(scene, { kind: 'energy', x: x + 19, y: 436, h: 8, value: 1, depth: BELOW }) };
 };
 
 export interface HudState {
@@ -119,6 +122,7 @@ export const createHud = (scene: Phaser.Scene): CodeBreakerHud => {
     const same = timers.length === slots.length && timers.every((t, i) => t.type === slots[i].type);
     if (!same) {
       for (const slot of slots) {
+        slot.tile.destroy();
         slot.image.destroy();
         slot.bar.destroy();
       }

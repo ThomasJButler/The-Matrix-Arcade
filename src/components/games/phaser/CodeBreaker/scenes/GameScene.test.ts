@@ -84,6 +84,7 @@ function createMockSprite(x = 0, y = 0) {
     setVisible: vi.fn(function (this: Record<string, unknown>, v: boolean) { this.visible = v; return this; }),
     setScale: vi.fn().mockReturnThis(),
     setTint: vi.fn().mockReturnThis(),
+    setTintFill: vi.fn().mockReturnThis(),
     setFillStyle: vi.fn().mockReturnThis(),
     setStrokeStyle: vi.fn().mockReturnThis(),
     clearTint: vi.fn().mockReturnThis(),
@@ -524,13 +525,14 @@ describe('CodeBreakerGameScene', () => {
   });
 
   describe('Backdrop', () => {
-    it('lays the server room under the rain at 0.25, faint enough not to fight the ball', () => {
+    it('lays the server room under the rain in green at 0.15, calm behind the ball and bullets', () => {
       scene.textures.exists.mockReturnValue(true);
       call(scene, 'createBackdrop');
       expect(scene.add.image.mock.calls).toEqual([[C.WIDTH / 2, C.HEIGHT / 2, 'bg_server_room']]);
       const bg = scene.add.image.mock.results[0].value;
       expect(bg.setDisplaySize).toHaveBeenCalledWith(C.WIDTH, C.HEIGHT);
-      expect(bg.setAlpha).toHaveBeenCalledWith(0.25);
+      expect(bg.setTint).toHaveBeenCalledWith(0x00ff00);
+      expect(bg.setAlpha).toHaveBeenCalledWith(0.15);
       expect(bg.setDepth).toHaveBeenCalledWith(-1);
     });
   });
@@ -913,6 +915,14 @@ describe('CodeBreakerGameScene', () => {
       scene.boss.fireTimer = C.BOSS_FIRE_INTERVAL;
       call(scene, 'updateBoss', 0.016);
       expect(s(scene, 'bossBullets').length).toBeGreaterThan(0);
+    });
+
+    it('draws each shot as a 6 px red square ringed in light, so it reads on the backdrop', () => {
+      call(scene, 'spawnBoss');
+      call(scene, 'fireBossBullet');
+      const shot = scene.bossBullets[0].sprite;
+      expect([shot.width, shot.height]).toEqual([6, 6]);
+      expect(shot.setStrokeStyle).toHaveBeenCalledWith(1, 0xccffcc);
     });
 
     it('hitting boss reduces health', () => {
@@ -1334,6 +1344,13 @@ describe('CodeBreakerGameScene', () => {
     it('spawns free ball with velocity', () => {
       call(scene, 'spawnBall', false);
       expect(s(scene, 'balls')).toHaveLength(1);
+    });
+
+    it('lights the ball in the light token at its old 12 px, like Vortex Pong\'s', () => {
+      call(scene, 'spawnBall', true);
+      const sprite = scene.balls[0].sprite;
+      expect(sprite.setTintFill).toHaveBeenCalledWith(0xccffcc);
+      expect(sprite.setDisplaySize).toHaveBeenCalledWith(12, 12);
     });
   });
 
