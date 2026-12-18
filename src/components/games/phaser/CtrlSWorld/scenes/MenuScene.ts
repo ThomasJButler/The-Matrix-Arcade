@@ -5,6 +5,7 @@ import { MATRIX_COLORS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
 import { button } from '../../../../../lib/phaser/ui/button';
 import { MUTED, TOKENS } from '../../../../../lib/phaser/ui/tokens';
 import { keyHint } from '../kit';
+import { TITLE_LINE_HEIGHT, stackMenu } from '../menuLayout';
 
 const ASCII_TITLE = [
   '  ██████╗████████╗██████╗ ██╗       ███████╗',
@@ -16,10 +17,7 @@ const ASCII_TITLE = [
 ];
 
 const ENTRANCE_STAGGER = 60;
-const TITLE_LINE_HEIGHT = 24;
 const TITLE_FONT_PX = 18;
-// the pitch line sits this far above the start button, grouped with it
-const STATS_ABOVE_BUTTON = 52;
 // R83.CTRLS.14 — crisp text resolution. See NarrativeScene for rationale;
 // duplicated const here so MenuScene stays self-contained without cross-scene
 // imports (each CTRL-S scene imports its own config, not sibling scenes).
@@ -44,7 +42,8 @@ export class CtrlSMenuScene extends BaseScene {
     const height = Number(this.game.config.height);
     const centerX = width / 2;
 
-    const titleTopY = Math.round(height * 0.17);
+    const buttonY = height * BaseScene.MENU_START_BUTTON_Y_RATIO;
+    const { titleTopY, subtitleY, taglineY, statsY } = stackMenu(buttonY, ASCII_TITLE.length);
     ASCII_TITLE.forEach((line, i) => {
       const text = this.add.text(
         Math.round(centerX),
@@ -73,7 +72,6 @@ export class CtrlSMenuScene extends BaseScene {
       this.asciiLines.push(text);
     });
 
-    const subtitleY = titleTopY + ASCII_TITLE.length * TITLE_LINE_HEIGHT + 18;
     const subtitle = this.add.text(Math.round(centerX), subtitleY, 'SAVE THE WORLD', {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '14px',
@@ -90,7 +88,6 @@ export class CtrlSMenuScene extends BaseScene {
       ease: 'Power2',
     });
 
-    const taglineY = subtitleY + 28;
     const tagline = this.add.text(Math.round(centerX), taglineY, 'A Hacker\'s Odyssey', {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '10px',
@@ -107,8 +104,6 @@ export class CtrlSMenuScene extends BaseScene {
       ease: 'Power2',
     });
 
-    const buttonY = height * BaseScene.MENU_START_BUTTON_Y_RATIO;
-    const statsY = Math.round(buttonY - STATS_ABOVE_BUTTON);
     const stats = this.add.text(
       Math.round(centerX),
       statsY,
