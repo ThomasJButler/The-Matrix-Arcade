@@ -142,6 +142,11 @@
         "sparks": "Effects/Free Effects for Platformer/3 Sparks/1.png",
         "smoke": "Effects/Free Effects for Platformer/1 Smoke/1.png"
       }
+    },
+    "code-breaker": {
+      "strips": {
+        "sparks": "Effects/Free Effects for Platformer/3 Sparks/1.png"
+      }
     }
   }
 }

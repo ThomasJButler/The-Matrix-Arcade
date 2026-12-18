@@ -289,7 +289,7 @@ const build = async (sheetDir) => {
     const backdropItems = manifest.backdrops.files.map((f) => ({ key: `backdrop:${f}`, b64: readFileSync(join(kitDir, manifest.backdrops.from, f)).toString('base64') }))
     const games = Object.entries(manifest.games)
     const gameItems = games.flatMap(([id, g]) => [
-      ...g.skyline.layers.map((l, i) => ({ key: `${id}:layer${i}`, b64: readFileSync(join(bought, l.file)).toString('base64') })),
+      ...(g.skyline?.layers ?? []).map((l, i) => ({ key: `${id}:layer${i}`, b64: readFileSync(join(bought, l.file)).toString('base64') })),
       ...Object.entries(g.strips).map(([name, file]) => ({ key: `${id}:${name}`, b64: readFileSync(join(bought, file)).toString('base64') })),
     ])
     await page.evaluate((items) => window.skin.drawPngs(items), [...backdropItems, ...gameItems])
@@ -297,8 +297,9 @@ const build = async (sheetDir) => {
     const backdropPngs = await Promise.all(backdropItems.map((i) => page.evaluate(([key, w, h]) => window.skin.nearest(key, w, h), [i.key, bw, bh])))
     const gamePngs = []
     for (const [id, g] of games) {
-      const layers = g.skyline.layers.map((l, i) => ({ key: `${id}:layer${i}`, colour: l.colour }))
-      gamePngs.push({ path: `games/${id}/skyline.png`, png: toPng(await page.evaluate((args) => window.skin.skyline(args), { layers, width: g.skyline.width, rooftops: g.skyline.height })) })
+      // a game with only strips, such as sparks, has no skyline to build
+      const layers = (g.skyline?.layers ?? []).map((l, i) => ({ key: `${id}:layer${i}`, colour: l.colour }))
+      if (g.skyline) gamePngs.push({ path: `games/${id}/skyline.png`, png: toPng(await page.evaluate((args) => window.skin.skyline(args), { layers, width: g.skyline.width, rooftops: g.skyline.height })) })
       const names = Object.keys(g.strips)
       const strips = await page.evaluate((keys) => window.skin.encode(keys), names.map((n) => `${id}:${n}`))
       names.forEach((n, i) => gamePngs.push({ path: `games/${id}/${n}.png`, png: toPng(strips[i]) }))
