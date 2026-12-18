@@ -14,8 +14,8 @@
  *     conventional 0.40–0.70 instruction band, and the lowest label never
  *     encroaches on the shared START button (centred on
  *     BaseScene.MENU_START_BUTTON_Y_RATIO = 0.75, ~50 px tall → top edge
- *     ~0.708 on a 600-px canvas). Belt-and-braces overlap checks at both
- *     600-px (Frogger canvas) and 400-px (Snake-style short canvas) catch a
+ *     ~0.711 on a 640-px canvas). Belt-and-braces overlap checks at both
+ *     640-px (Frogger canvas) and 400-px (Snake-style short canvas) catch a
  *     future ratio drift before it re-creates the Invaders R85.I5 bug.
  *
  *  2. Wiring: `create()` emits the three text headings in order, then six
@@ -59,7 +59,7 @@ const START_BUTTON_HEIGHT_PX = 50;
 const BOOT_SCENE_TEXTURE_KEYS = new Set([
   'enemy_agent',
   'enemy_sentinel',
-  'kung_fu_icon',
+  'ui',
   'red_pill',
   'blue_pill',
   'neo_pickup',
@@ -79,7 +79,7 @@ function collectPrototypeMethods(cls: any): string[] {
   return [...methods];
 }
 
-function createTestMenu(width = 800, height = 600) {
+function createTestMenu(width = 800, height = 640) {
   const scene = new FroggerMenuScene() as any;
   for (const name of collectPrototypeMethods(FroggerMenuScene)) {
     const fn = (FroggerMenuScene.prototype as any)[name];
@@ -104,6 +104,7 @@ function createTestMenu(width = 800, height = 600) {
     setDisplaySize: vi.fn().mockReturnThis(),
     setOrigin: vi.fn().mockReturnThis(),
     setDepth: vi.fn().mockReturnThis(),
+    setTintFill: vi.fn().mockReturnThis(),
   }));
   scene.add = { image: addImage };
 
@@ -145,8 +146,8 @@ describe('FroggerMenuScene — R86.F5 GAME OBJECTS legend', () => {
       }
     });
 
-    it('lowest row (labels) clears the START button on the 600-px Frogger canvas', () => {
-      const canvasHeight = 600;
+    it('lowest row (labels) clears the START button on the 640-px Frogger canvas', () => {
+      const canvasHeight = 640;
       const buttonTopY = canvasHeight * START_BUTTON_Y_RATIO - START_BUTTON_HEIGHT_PX / 2;
       const labelY = canvasHeight * LEGEND_LABEL_Y_RATIO;
       // 8-px label font — allow ~8 px half-height + a small gap guard (4 px)
@@ -154,18 +155,18 @@ describe('FroggerMenuScene — R86.F5 GAME OBJECTS legend', () => {
     });
 
     it('maintains at least 10-px clearance between label baseline and button top (guards against tuple drift)', () => {
-      // Frogger's canvas is hard-coded to 600 px in PHASER_CONFIG, so the
+      // Frogger's canvas is hard-coded to 640 px in PHASER_CONFIG, so the
       // only realistic regression vector is a future author raising
       // LEGEND_LABEL_Y_RATIO. Lock a 10-px minimum gap as belt-and-braces
       // against that drift — if ratios are bumped past 0.70 this fires.
-      const canvasHeight = 600;
+      const canvasHeight = 640;
       const buttonTopY = canvasHeight * START_BUTTON_Y_RATIO - START_BUTTON_HEIGHT_PX / 2;
       const labelBottomY = canvasHeight * LEGEND_LABEL_Y_RATIO + 8;
       expect(buttonTopY - labelBottomY).toBeGreaterThanOrEqual(10);
     });
 
     it('icon row + LEGEND_ICON_SIZE never encroaches on the button band', () => {
-      const canvasHeight = 600;
+      const canvasHeight = 640;
       const buttonTopY = canvasHeight * START_BUTTON_Y_RATIO - START_BUTTON_HEIGHT_PX / 2;
       const iconBottomY = canvasHeight * LEGEND_ICON_Y_RATIO + LEGEND_ICON_SIZE / 2;
       expect(iconBottomY).toBeLessThan(buttonTopY);
@@ -206,6 +207,14 @@ describe('FroggerMenuScene — R86.F5 GAME OBJECTS legend', () => {
   });
 
   describe('create() — wiring contract', () => {
+    it('draws every line in a token, each legend label in the colour its thing has in play', () => {
+      const { scene, createMatrixText, addImage } = createTestMenu();
+      scene.create();
+      const colours = createMatrixText.mock.calls.map((c: unknown[]) => c[4] ?? '#00FF00');
+      expect(colours).toEqual(['#00FFAA', '#00FF00', '#00FFAA', '#FF3366', '#FF3366', '#FFAA00', '#FFAA00', '#00FFAA', '#00FF00']);
+      expect(addImage.mock.calls[2].slice(2)).toEqual(['ui', 'icon.katana']);
+    });
+
     it('emits the three expected headings in order (HOW TO PLAY, controls, GAME OBJECTS)', () => {
       const { scene, createMatrixText } = createTestMenu();
       scene.create();
@@ -220,7 +229,7 @@ describe('FroggerMenuScene — R86.F5 GAME OBJECTS legend', () => {
     });
 
     it('places headings + rows on the exported Y ratios (not hard-coded y)', () => {
-      const height = 600;
+      const height = 640;
       const { scene, createMatrixText } = createTestMenu(800, height);
       scene.create();
 
@@ -248,7 +257,7 @@ describe('FroggerMenuScene — R86.F5 GAME OBJECTS legend', () => {
     });
 
     it('every icon is placed at height * LEGEND_ICON_Y_RATIO (shared baseline)', () => {
-      const height = 600;
+      const height = 640;
       const { scene, addImage } = createTestMenu(800, height);
       scene.create();
       for (const call of addImage.mock.calls) {
@@ -258,7 +267,7 @@ describe('FroggerMenuScene — R86.F5 GAME OBJECTS legend', () => {
 
     it('icons are spaced symmetrically across the canvas width', () => {
       const width = 800;
-      const { scene, addImage } = createTestMenu(width, 600);
+      const { scene, addImage } = createTestMenu(width, 640);
       scene.create();
       const xs = addImage.mock.calls.map((c: unknown[]) => c[0] as number);
       // Symmetric around the canvas centre: first X + last X should sum to
@@ -290,7 +299,7 @@ describe('FroggerMenuScene — R86.F5 GAME OBJECTS legend', () => {
     });
 
     it('honours canvas-height scaling — legend rescales with a shorter canvas', () => {
-      const { scene: sceneTall, createMatrixText: textTall } = createTestMenu(800, 600);
+      const { scene: sceneTall, createMatrixText: textTall } = createTestMenu(800, 640);
       sceneTall.create();
       const tallLabelY = textTall.mock.calls[3][1] as number;
 
@@ -298,7 +307,7 @@ describe('FroggerMenuScene — R86.F5 GAME OBJECTS legend', () => {
       sceneShort.create();
       const shortLabelY = textShort.mock.calls[3][1] as number;
 
-      expect(tallLabelY).toBeCloseTo(600 * LEGEND_LABEL_Y_RATIO, 6);
+      expect(tallLabelY).toBeCloseTo(640 * LEGEND_LABEL_Y_RATIO, 6);
       expect(shortLabelY).toBeCloseTo(400 * LEGEND_LABEL_Y_RATIO, 6);
       expect(tallLabelY).toBeGreaterThan(shortLabelY);
     });
