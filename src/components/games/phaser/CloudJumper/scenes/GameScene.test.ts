@@ -137,6 +137,7 @@ function createMockCloud(type: string = 'normal') {
 function createMockItem() {
   return {
     collectType: 'star',
+    body: { enable: true },
     destroy: vi.fn(),
   };
 }
@@ -580,6 +581,68 @@ describe('CloudJumperGameScene', () => {
       scene.handleCloudCollision(createMockCloud('normal'));
       scene.collectItem(createMockItem());
       expect(scene.score).toBe(10 + 10 + 100);
+    });
+  });
+
+  // the score in play: distance points plus every point awarded
+  describe('Score in play', () => {
+    // one frame of play with an empty sky, so only the score can change
+    const playFrame = (s: any, ms: number) => {
+      const layer = () => ({ tilePositionX: 0 });
+      s.bgFar = layer();
+      s.bgMid = layer();
+      s.bgNear = layer();
+      const none = () => ({ getChildren: () => [] });
+      s.clouds = none();
+      s.collectibles = none();
+      s.obstacles = none();
+      s.lastCloudX = 10_000;
+      s.update(0, ms);
+    };
+
+    it.each([
+      ['a landing on a normal cloud', (s: any) => s.handleCloudCollision(createMockCloud('normal')), 10],
+      ['a landing on a moving cloud', (s: any) => s.handleCloudCollision(createMockCloud('moving')), 10],
+      ['a pickup', (s: any) => s.collectItem(createMockItem()), 100],
+    ])('keeps the points for %s in the score the HUD shows after the next frame', (_name, award, points) => {
+      scene.distance = 1234;
+      award(scene);
+      playFrame(scene, 0);
+      // 1234 m is 123 distance points
+      expect(scene.hud.update).toHaveBeenLastCalledWith(expect.objectContaining({ score: 123 + points }));
+    });
+
+    it('scores nothing for the bounces on the first cloud while the countdown runs', () => {
+      scene.isCountingDown = true;
+      scene.handleCloudCollision(createMockCloud('normal'));
+      scene.handleCloudCollision(createMockCloud('normal'));
+      scene.isCountingDown = false;
+      scene.distance = 1234;
+      playFrame(scene, 0);
+      expect(scene.hud.update).toHaveBeenLastCalledWith(expect.objectContaining({ score: 123 }));
+    });
+
+    it('counts a pickup once, though the overlap fires on every frame of its fade', () => {
+      const item = createMockItem();
+      scene.distance = 1234;
+      scene.collectItem(item);
+      scene.collectItem(item);
+      scene.collectItem(item);
+      playFrame(scene, 0);
+      expect(scene.hud.update).toHaveBeenLastCalledWith(expect.objectContaining({ score: 223 }));
+      expect(scene.collectiblesCount).toBe(1);
+    });
+
+    it('ends the run on the score the HUD showed, on the scoreboard and the game-over screen', () => {
+      scene.distance = 1234;
+      scene.handleCloudCollision(createMockCloud('normal'));
+      scene.collectItem(createMockItem());
+      playFrame(scene, 0);
+      expect(scene.hud.update).toHaveBeenLastCalledWith(expect.objectContaining({ score: 233 }));
+      scene.playerDeath();
+      scene.tweens.add.mock.calls.at(-1)[0].onComplete();
+      expect(scene.reportScore).toHaveBeenCalledWith(233, 233);
+      expect(scene.gameOver.mock.calls[0][0]).toBe(233);
     });
   });
 

@@ -121,7 +121,7 @@ describe('Cloud Jumper HUD', () => {
     const { hud, shown } = made();
     const before = shown('Text').length;
     hud.landed(150, 240, 0xccffcc, 5);
-    hud.pickedUp('gem', 200, 100);
+    hud.pickedUp('gem', 200, 100, 100);
     hud.stormed(150, 240, 4);
     hud.closeCall();
     hud.died(150, 240, true);
@@ -133,7 +133,7 @@ describe('Cloud Jumper HUD', () => {
     ['a storm after a short streak', (h: ReturnType<typeof createHud>) => h.stormed(1, 1, 1), 'STORM!', TOKENS.error, 1200],
     ['a storm that ends a long streak', (h: ReturnType<typeof createHud>) => h.stormed(1, 1, 3), 'STREAK LOST', TOKENS.error, 1200],
     ['a close call', (h: ReturnType<typeof createHud>) => h.closeCall(), 'CLOSE CALL', TOKENS.accent, 1200],
-    ['a pickup', (h: ReturnType<typeof createHud>) => h.pickedUp('coin', 1, 1), 'COIN', TOKENS.primary, 1000],
+    ['a pickup with its points', (h: ReturnType<typeof createHud>) => h.pickedUp('coin', 1, 1, 100), 'COIN +100', TOKENS.primary, 1000],
     ['a bird', (h: ReturnType<typeof createHud>) => h.died(1, 1, true), 'HIT!', TOKENS.error, 1500],
     ['a fall', (h: ReturnType<typeof createHud>) => h.died(1, 1, false), 'FELL!', TOKENS.error, 1500],
   ])('says %s as "%s" in its colour for %i ms', (_name, say, text, colour, ms) => {
@@ -165,7 +165,7 @@ describe('Cloud Jumper HUD', () => {
 
   it('shows a pickup with its picture beside the word', () => {
     const { hud, shown } = made();
-    hud.pickedUp('star', 1, 1);
+    hud.pickedUp('star', 1, 1, 100);
     const badge = shown('Image').find((o) => o.texture === 'collectible_sprite_star')!;
     expect(badge.visible).toBe(true);
     hud.closeCall();

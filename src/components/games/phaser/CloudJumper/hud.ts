@@ -40,7 +40,7 @@ export interface HudState {
 export interface CloudJumperHud {
   update: (state: HudState) => void;
   landed: (x: number, y: number, colour: number, streak: number) => void;
-  pickedUp: (kind: PickupKind, x: number, y: number) => void;
+  pickedUp: (kind: PickupKind, x: number, y: number, points: number) => void;
   stormed: (x: number, y: number, lost: number) => void;
   closeCall: () => void;
   died: (x: number, y: number, hit: boolean) => void;
@@ -142,10 +142,10 @@ export const createHud = (scene: Phaser.Scene): CloudJumperHud => {
       burst(scene, x, y, colour, 6, 16, 260);
       if (count > 0 && count % 5 === 0) say(`${count} BOUNCES`, TOKENS.warning, 1200);
     },
-    pickedUp: (kind, x, y) => {
+    pickedUp: (kind, x, y, points) => {
       burst(scene, x, y, hex(TOKENS.primary), 8, 22, 320);
       playHeld(scene, 'cloud_jumper_sparks', x, y)?.setTint(hex(TOKENS.light)).setDisplaySize(40, 40);
-      say(PICKUP_NAMES[kind], TOKENS.primary, 1000, `collectible_sprite_${kind}`);
+      say(`${PICKUP_NAMES[kind]} +${points}`, TOKENS.primary, 1000, `collectible_sprite_${kind}`);
     },
     stormed: (x, y, lost) => {
       burst(scene, x, y, hex(TOKENS.error), 6, 18, 300);

@@ -70,6 +70,8 @@ export class CloudJumperGameScene extends BaseScene {
   // Game state
   private distance = 0;
   private score = 0;
+  // landings and pickups, on top of the distance points
+  private awarded = 0;
   private highScore = 0;
   private collectiblesCount = 0;
   private bounceStreak = 0;
@@ -130,6 +132,7 @@ export class CloudJumperGameScene extends BaseScene {
     // Reset state
     this.distance = 0;
     this.score = 0;
+    this.awarded = 0;
     this.collectiblesCount = 0;
     this.bounceStreak = 0;
     this.scrollSpeed = GAME_CONFIG.SCROLL.SPEED_BASE;
@@ -227,7 +230,7 @@ export class CloudJumperGameScene extends BaseScene {
 
     // Update score
     this.distance += this.scrollSpeed * (delta / 1000);
-    this.score = Math.floor(this.distance / GAME_CONFIG.SCORING.DISTANCE_DIVISOR);
+    this.score = Math.floor(this.distance / GAME_CONFIG.SCORING.DISTANCE_DIVISOR) + this.awarded;
 
     // Achievements
     this.checkAchievements();
@@ -472,7 +475,7 @@ export class CloudJumperGameScene extends BaseScene {
       case 'moving':
         body.setVelocityY(GAME_CONFIG.PLAYER.JUMP_VELOCITY * 0.8);
         this.playSound('jump');
-        this.score += GAME_CONFIG.SCORING.CLOUD_BONUS;
+        this.award(GAME_CONFIG.SCORING.CLOUD_BONUS);
         break;
 
       case 'disappearing':
@@ -522,16 +525,27 @@ export class CloudJumperGameScene extends BaseScene {
     this.player.setTexture(this.playerSpriteMode ? 'player_sprite_idle' : 'player');
   }
 
+  private award(points: number): void {
+    // the player bounces on the first cloud through the countdown
+    if (this.isCountingDown) return;
+    this.awarded += points;
+    this.score += points;
+  }
+
   /**
    * Collect item
    */
   private collectItem(item: Collectible): void {
+    // the overlap fires on every frame of the fade; a pickup counts once
+    const body = item.body as Phaser.Physics.Arcade.Body;
+    if (!body.enable) return;
+    body.enable = false;
     this.collectiblesCount++;
-    this.score += GAME_CONFIG.SCORING.COLLECTIBLE;
+    this.award(GAME_CONFIG.SCORING.COLLECTIBLE);
     this.playSound(SOUND_KEYS.COLLECTIBLE);
 
     // Visual effect
-    this.hud.pickedUp(item.collectType as PickupKind, item.x, item.y);
+    this.hud.pickedUp(item.collectType as PickupKind, item.x, item.y, GAME_CONFIG.SCORING.COLLECTIBLE);
     this.tweens.add({
       targets: item,
       scale: 1.5,
