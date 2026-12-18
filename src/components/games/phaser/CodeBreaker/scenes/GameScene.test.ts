@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import Phaser from 'phaser';
 import { CodeBreakerGameScene } from './GameScene';
+import { TOKENS, MUTED, toNumber } from '@/lib/phaser/ui/tokens';
 import {
   GAME_CONFIG,
   ACHIEVEMENTS,
@@ -236,6 +237,21 @@ describe('CodeBreakerGameScene', () => {
     (Phaser as Record<string, unknown>).Math = {
       Clamp: (value: number, min: number, max: number) => Math.min(Math.max(value, min), max),
     };
+  });
+
+  describe('Colours', () => {
+    it('draws bricks and power-ups in the arcade tokens, by what each one means', () => {
+      const brick = Object.fromEntries(Object.entries(BRICK_DEFS).map(([k, d]) => [k, d.color]));
+      expect(brick).toEqual({
+        code: toNumber(TOKENS.primary), agent: toNumber(TOKENS.warning),
+        sentinel: toNumber(TOKENS.error), unbreakable: toNumber(MUTED),
+      });
+      const power = Object.fromEntries(Object.entries(POWERUP_DEFS).map(([k, d]) => [k, d.color]));
+      expect(power).toEqual({
+        multiBall: toNumber(TOKENS.accent), widePaddle: toNumber(TOKENS.light), laser: toNumber(TOKENS.warning),
+        bulletTime: toNumber(TOKENS.primary), firewall: toNumber(TOKENS.accent), emp: toNumber(TOKENS.light),
+      });
+    });
   });
 
   describe('Initial State', () => {
@@ -2924,14 +2940,11 @@ describe('CodeBreakerGameScene', () => {
         expect(scene.gameOver.mock.calls).toHaveLength(firstCallCount);
       });
 
-      it('fires red camera flash — not green (guards against achievement-flash copy-paste)', () => {
-        // R86.F1 uses a GREEN flash for the finish-line-crossed beat
-        // (0, 255, 0). Game-over must stay RED (255, 0, 0) so the
-        // failure-vs-success feedback signals stay distinct. This is
-        // the same guard R86.F6+++ added for Frogger.
+      it('fires an error-token camera flash, not green (guards against achievement-flash copy-paste)', () => {
+        // game over stays the error colour (#FF3366), so it never reads as a win
         call(scene, 'handleGameOver');
         expect(scene.cameras.main.flash).toHaveBeenCalledWith(
-          120, 255, 0, 0, false, undefined, undefined, 0.25,
+          120, 0xff, 0x33, 0x66, false, undefined, undefined, 0.25,
         );
       });
 

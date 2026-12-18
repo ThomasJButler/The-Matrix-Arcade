@@ -18,6 +18,11 @@ import {
   type PowerUpType,
 } from '../config';
 import { createHud, type CodeBreakerHud, type Timer } from '../hud';
+import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
+
+const ERROR = toNumber(TOKENS.error);
+// the error token at half its light, so the boss reads as one body
+const BOSS_FILL = 0x7a1831;
 
 export class CodeBreakerGameScene extends BaseScene {
   private paddle!: Phaser.GameObjects.Sprite;
@@ -302,10 +307,10 @@ export class CodeBreakerGameScene extends BaseScene {
     const sprite = this.add.rectangle(
       GAME_CONFIG.WIDTH / 2, GAME_CONFIG.BOSS_Y,
       GAME_CONFIG.BOSS_WIDTH, GAME_CONFIG.BOSS_HEIGHT,
-      0x880000
+      BOSS_FILL
     );
     sprite.setDepth(4);
-    sprite.setStrokeStyle(2, MATRIX_COLORS.RED);
+    sprite.setStrokeStyle(2, ERROR);
 
     this.boss = {
       sprite,
@@ -330,7 +335,7 @@ export class CodeBreakerGameScene extends BaseScene {
     this.updateHUD();
 
     this.attachHintText = this.createMatrixText(
-      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.PADDLE_Y - 30, 'PRESS SPACE TO LAUNCH', 8, MATRIX_COLORS.CYAN_HEX
+      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.PADDLE_Y - 30, 'PRESS SPACE TO LAUNCH', 8, TOKENS.accent
     );
     this.attachHintText.setDepth(100);
   }
@@ -539,7 +544,7 @@ export class CodeBreakerGameScene extends BaseScene {
       this.paddle.y - GAME_CONFIG.PADDLE_HEIGHT / 2 - GAME_CONFIG.LASER_HEIGHT / 2,
       GAME_CONFIG.LASER_WIDTH,
       GAME_CONFIG.LASER_HEIGHT,
-      MATRIX_COLORS.MAGENTA
+      toNumber(TOKENS.warning)
     );
     sprite.setDepth(5);
     this.lasers.push({ sprite, vy: -GAME_CONFIG.LASER_SPEED });
@@ -651,7 +656,7 @@ export class CodeBreakerGameScene extends BaseScene {
     const sprite = this.add.rectangle(
       this.boss.sprite.x,
       this.boss.sprite.y + this.boss.height / 2,
-      6, 6, MATRIX_COLORS.RED
+      6, 6, ERROR
     );
     sprite.setDepth(5);
 
@@ -860,7 +865,7 @@ export class CodeBreakerGameScene extends BaseScene {
         agent.sprite.x, agent.sprite.y, agent.width, agent.height,
         this.paddle.x, this.paddle.y, this.paddleWidth, GAME_CONFIG.PADDLE_HEIGHT
       )) {
-        this.spawnExplosion(agent.sprite.x, agent.sprite.y, MATRIX_COLORS.RED, 6);
+        this.spawnExplosion(agent.sprite.x, agent.sprite.y, ERROR, 6);
         agent.sprite.destroy();
         this.agents.splice(i, 1);
         this.loseLife();
@@ -876,7 +881,7 @@ export class CodeBreakerGameScene extends BaseScene {
         bullet.sprite.x, bullet.sprite.y, 6, 6,
         this.paddle.x, this.paddle.y, this.paddleWidth, GAME_CONFIG.PADDLE_HEIGHT
       )) {
-        this.spawnExplosion(bullet.sprite.x, bullet.sprite.y, MATRIX_COLORS.RED, 4);
+        this.spawnExplosion(bullet.sprite.x, bullet.sprite.y, ERROR, 4);
         bullet.sprite.destroy();
         this.bossBullets.splice(i, 1);
         this.loseLife();
@@ -1007,9 +1012,9 @@ export class CodeBreakerGameScene extends BaseScene {
     // activation despite fewer total hits.
     this.addBulletTimeCharge(GAME_CONFIG.BULLET_TIME_METER_PER_BOSS_HIT);
 
-    this.boss.sprite.setFillStyle(MATRIX_COLORS.WHITE);
+    this.boss.sprite.setFillStyle(toNumber(TOKENS.light));
     this.time.delayedCall(80, () => {
-      if (this.boss?.sprite.active) this.boss.sprite.setFillStyle(0x880000);
+      if (this.boss?.sprite.active) this.boss.sprite.setFillStyle(BOSS_FILL);
     });
 
     if (this.boss.health <= 0) {
@@ -1023,9 +1028,9 @@ export class CodeBreakerGameScene extends BaseScene {
     const x = this.boss.sprite.x;
     const y = this.boss.sprite.y;
 
-    this.spawnExplosion(x, y, MATRIX_COLORS.RED, 30);
-    this.spawnExplosion(x - 30, y, MATRIX_COLORS.YELLOW, 15);
-    this.spawnExplosion(x + 30, y, MATRIX_COLORS.YELLOW, 15);
+    this.spawnExplosion(x, y, ERROR, 30);
+    this.spawnExplosion(x - 30, y, toNumber(TOKENS.warning), 15);
+    this.spawnExplosion(x + 30, y, toNumber(TOKENS.warning), 15);
 
     this.score += this.boss.value;
     if (this.score > this.highScore) this.highScore = this.score;
@@ -1156,7 +1161,7 @@ export class CodeBreakerGameScene extends BaseScene {
     this.isGameOver = true;
 
     this.playSound(SOUND_KEYS.GAME_OVER);
-    this.cameras.main.flash(120, 255, 0, 0, false, undefined, undefined, 0.25);
+    this.cameras.main.flash(120, 0xff, 0x33, 0x66, false, undefined, undefined, 0.25);
 
     const message = reason === 'escaped'
       ? `Escaped the simulation at level ${this.level}`
@@ -1335,7 +1340,7 @@ export class CodeBreakerGameScene extends BaseScene {
       }
     }
 
-    this.cameras.main.flash(200, 0, 255, 255);
+    this.cameras.main.flash(200, 0xcc, 0xff, 0xcc);
   }
 
   private updatePaddleTexture(): void {

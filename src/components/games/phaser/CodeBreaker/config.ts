@@ -5,6 +5,7 @@ import { CodeBreakerMenuScene } from './scenes/MenuScene';
 import { CodeBreakerGameScene } from './scenes/GameScene';
 import { CodeBreakerGameOverScene } from './scenes/GameOverScene';
 import { HighScoreEntryScene } from '../../../../lib/phaser/scenes/HighScoreEntryScene';
+import { TOKENS, MUTED, toNumber } from '../../../../lib/phaser/ui/tokens';
 
 // -- Brick types --
 export type BrickType = 'code' | 'agent' | 'sentinel' | 'unbreakable';
@@ -17,10 +18,10 @@ export interface BrickDef {
 }
 
 export const BRICK_DEFS: Record<BrickType, BrickDef> = {
-  code:        { health: 1, value: 10,  color: 0x00ff00 },
-  agent:       { health: 2, value: 30,  color: 0xccaa00 },
-  sentinel:    { health: 3, value: 50,  color: 0xff0000 },
-  unbreakable: { health: 999, value: 0, color: 0x666666 },
+  code:        { health: 1, value: 10,  color: toNumber(TOKENS.primary) },
+  agent:       { health: 2, value: 30,  color: toNumber(TOKENS.warning) },
+  sentinel:    { health: 3, value: 50,  color: toNumber(TOKENS.error) },
+  unbreakable: { health: 999, value: 0, color: toNumber(MUTED) },
 };
 
 export interface PowerUpDef {
@@ -30,12 +31,12 @@ export interface PowerUpDef {
 }
 
 export const POWERUP_DEFS: Record<PowerUpType, PowerUpDef> = {
-  multiBall:  { color: 0x00ffff, label: 'MULTI',    duration: 0 },
-  widePaddle: { color: 0xffff00, label: 'WIDE',     duration: 10000 },
-  laser:      { color: 0xff00ff, label: 'LASER',    duration: 8000 },
-  bulletTime: { color: 0xff8800, label: 'SLOW',     duration: 5000 },
-  firewall:   { color: 0x00ff88, label: 'WALL',     duration: 0 },
-  emp:        { color: 0xffffff, label: 'EMP',      duration: 0 },
+  multiBall:  { color: toNumber(TOKENS.accent),  label: 'MULTI', duration: 0 },
+  widePaddle: { color: toNumber(TOKENS.light),   label: 'WIDE',  duration: 10000 },
+  laser:      { color: toNumber(TOKENS.warning), label: 'LASER', duration: 8000 },
+  bulletTime: { color: toNumber(TOKENS.primary), label: 'SLOW',  duration: 5000 },
+  firewall:   { color: toNumber(TOKENS.accent),  label: 'WALL',  duration: 0 },
+  emp:        { color: toNumber(TOKENS.light),   label: 'EMP',   duration: 0 },
 };
 
 // R87.K7: the menu's legend, one entry per power-up, in POWERUP_DEFS order
