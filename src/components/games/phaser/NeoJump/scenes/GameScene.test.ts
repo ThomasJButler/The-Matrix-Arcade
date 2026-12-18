@@ -2664,15 +2664,19 @@ describe('NeoJumpGameScene — feedback', () => {
     expect(scene.fallShare).toBeCloseTo(0.5);
   });
 
-  it('draws a sprung spring as the open spring and leaves other platforms alone', () => {
+  it('squashes a sprung spring to half its own height and gives the slab back as it was', () => {
     const scene = createTestScene();
     scene.platformSpriteMode = true;
     const add = vi.fn();
     scene.tweens = { add };
-    const platform = { ...createMockPlatform('spring'), setTexture: vi.fn() };
+    // the 16 px slab is a 100 px texture drawn at 0.16
+    const platform = { ...createMockPlatform('spring'), scaleY: 0.16, setTexture: vi.fn() };
     (scene.animateSpringCompression as (p: unknown) => void)(platform);
-    (add.mock.calls[0][0] as { onComplete: () => void }).onComplete();
-    expect(platform.setTexture).toHaveBeenCalledWith('platform_sprite_spring_open');
-    expect(platform.scaleY).toBe(1);
+    const squash = add.mock.calls[0][0] as { scaleY: number; onComplete: () => void };
+    expect(squash.scaleY).toBeCloseTo(0.08);
+    squash.onComplete();
+    expect(platform.scaleY).toBe(0.16);
+    expect(platform.y).toBe(400);
+    expect(platform.setTexture).not.toHaveBeenCalled();
   });
 });

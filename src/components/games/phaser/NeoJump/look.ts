@@ -126,19 +126,6 @@ const drawPlayer = (g: Pen, pose: Pose): void => {
   if (pose === 'shoot') g.fillStyle(COLOUR.accent, 1).fillRect(29, 11, 3, 2);
 };
 
-// a spring that has sprung stands open: the slab on a coil, 80 by 100
-const drawOpenSpring = (g: Pen): void => {
-  g.fillStyle(COLOUR.panel, 1).fillRect(10, 16, 60, 84);
-  g.lineStyle(4, COLOUR.warning, 1);
-  g.beginPath().moveTo(18, 24);
-  for (let i = 0; i < 6; i++) g.lineTo(i % 2 ? 18 : 62, 24 + i * 14 + 7);
-  g.strokePath();
-  g.fillStyle(COLOUR.warning, 1).fillRect(0, 96, 80, 4);
-  g.fillStyle(COLOUR.warning, 1).fillRect(0, 0, 80, 16);
-  g.fillStyle(COLOUR.light, 0.6).fillRect(0, 0, 80, 2);
-  g.fillStyle(COLOUR.dark, 0.5).fillRect(0, 12, 80, 4);
-};
-
 const drawChip = (g: Pen, colour: number, glyph: (g: Pen) => void): void => {
   g.fillStyle(colour, 1).fillRoundedRect(1, 1, 22, 22, 4);
   g.fillStyle(COLOUR.panel, 1).fillRoundedRect(3, 3, 18, 18, 3);
@@ -189,7 +176,6 @@ export const drawArt = (scene: Phaser.Scene): void => {
   for (const kind of PLATFORM_KINDS) {
     paint(scene, `platform_sprite_${kind}`, [kind === 'normal' ? 200 : 100, 100], [80, 16], (g) => drawPlatform(g, kind));
   }
-  paint(scene, 'platform_sprite_spring_open', [100, 100], [80, 100], drawOpenSpring);
   paint(scene, 'collectible_sprite_fuel', [49, 50], [24, 24], (g) => drawChip(g, COLOUR.warning, drawFuel));
   paint(scene, 'collectible_sprite_score', [49, 50], [24, 24], (g) => drawChip(g, COLOUR.light, drawCoin));
   paint(scene, 'collectible_sprite_shield', [49, 50], [24, 24], (g) => drawChip(g, COLOUR.accent, drawShield));

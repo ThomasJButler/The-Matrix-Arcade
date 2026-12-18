@@ -782,19 +782,19 @@ export class NeoJumpGameScene extends BaseScene {
 
     const originalY = platform.originalY ?? platform.y;
     platform.originalY = originalY;
+    // the slab is a 100 px texture drawn 16 tall; the body follows scale
+    const restScaleY = platform.scaleY;
 
     this.tweens.add({
       targets: platform,
-      scaleY: 0.5,
+      scaleY: restScaleY * 0.5,
       y: originalY + 8,
       duration: 100,
       yoyo: true,
       onComplete: () => {
         platform.springCompressed = false;
         platform.y = originalY;
-        platform.scaleY = 1;
-        // at scale 1 the slab is 100 tall, so it is drawn as the open spring
-        if (this.platformSpriteMode) platform.setTexture('platform_sprite_spring_open');
+        platform.scaleY = restScaleY;
       },
     });
   }
