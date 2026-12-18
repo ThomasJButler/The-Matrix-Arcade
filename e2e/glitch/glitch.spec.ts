@@ -529,13 +529,13 @@ test('Agent Chase: the last maze row is on screen, the widest numbers fit, and n
   expect(await faultsNow(page, 'play', true), 'play against the palette').toEqual([]);
 });
 
-// the map's checks for Matrix Frogger: lane row 0 below the band, slots clear of LEVEL
+// Matrix Frogger: lane row 0 under the band, slots clear of LEVEL
 test('Matrix Frogger: the lanes start under the HUD band, the widest numbers fit, and no slot meets LEVEL', async ({ page }) => {
   test.setTimeout(60_000);
   const frogger = GAMES.find((g) => g.id === 'matrix-frogger')!;
   await openPortal(page, frogger);
   await reachPlay(page, frogger);
-  // the widest numbers, a combo, every power-up at once and a long line of news
+  // widest numbers, a combo, every power-up and a long news line
   await page.evaluate(() => {
     const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
     const scene = game.scene.getScene('GameScene') as {
