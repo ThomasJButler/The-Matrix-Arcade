@@ -31,7 +31,7 @@ interface Shown {
   entry: UiElement;
 }
 
-export type Saying = PowerUpType | 'matchPoint' | 'aiMatchPoint';
+export type Saying = PowerUpType | 'matchPoint' | 'aiMatchPoint' | 'win' | 'loss';
 
 // news goes in the gap under RALLY, clear of the ball's busiest lanes
 const NEWS_Y = 40;
@@ -43,6 +43,9 @@ const sayings = (): Record<Saying, ToastOptions> => ({
   ...Object.fromEntries(POWERUP_LEGEND.ENTRIES.map((e) => [e.type, { text: `${e.name} ${e.effect} ${e.duration}`, colour: hex(POWERUP_DEFS[e.type].color), y: NEWS_Y }])) as Record<PowerUpType, ToastOptions>,
   matchPoint: { text: 'MATCH POINT', colour: TOKENS.warning, y: NEWS_Y },
   aiMatchPoint: { text: 'AI MATCH POINT', colour: TOKENS.error, y: NEWS_Y },
+  // the match is over: it takes the toast at once and holds for 1000 ms
+  win: { text: 'YOU WIN', colour: TOKENS.accent, y: NEWS_Y, ms: 1000, cut: true },
+  loss: { text: 'AI WINS', colour: TOKENS.error, y: NEWS_Y, ms: 1000, cut: true },
 });
 
 export interface PongHud {

@@ -144,8 +144,9 @@ describe('VortexPong difficulty helpers (R84.P3)', () => {
 });
 
 describe('VortexPong power-up colours', () => {
-  it('names each power-up\'s HUD colour in the site\'s tokens: green, mint, amber and the pink-red', () => {
+  it('names each power-up\'s HUD colour in the site\'s tokens: green, mint, amber and mint again for the multi-ball, so only harm is red', () => {
     const colours = Object.fromEntries(Object.entries(POWERUP_DEFS).map(([type, def]) => [type, def.color]));
-    expect(colours).toEqual({ bigger_paddle: 0x00ff00, slower_ball: 0x00ffaa, score_multiplier: 0xffaa00, multi_ball: 0xff3366 });
+    expect(colours).toEqual({ bigger_paddle: 0x00ff00, slower_ball: 0x00ffaa, score_multiplier: 0xffaa00, multi_ball: 0x00ffaa });
+    expect(Object.values(colours)).not.toContain(0xff3366);
   });
 });

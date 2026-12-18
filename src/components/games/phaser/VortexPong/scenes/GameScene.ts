@@ -42,6 +42,9 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+// the win plate and pulse show this long before the game-over screen
+const WIN_MOMENT_MS = 1100;
+
 interface PongBall {
   sprite: Phaser.GameObjects.Sprite;
   vx: number;
@@ -149,6 +152,9 @@ export class VortexPongGameScene extends BaseScene {
   // Used to enforce `GOAL_FLASH.MIN_INTERVAL_MS` between consecutive regular
   // flashes so a multi-ball 3-goal storm cannot breach WCAG 2.3.1 ≤3Hz.
   private lastGoalFlashAt = 0;
+
+  // set when a side wins; nothing scores while the win plate shows
+  private matchOver = false;
 
   // R84.CI-5 — match-point SR announcement state. One flag per side so the
   // shared PhaserGame live region fires exactly one `Match point.` /
@@ -305,6 +311,7 @@ export class VortexPongGameScene extends BaseScene {
     // the first 9 on each side. Same contract as Bird/Snake milestone
     // resets: a fresh run gets fresh cues.
     this.matchPointAnnounced = { player: false, opponent: false };
+    this.matchOver = false;
   }
 
   // ── Drawing ──────────────────���───────────────────────────────
@@ -689,6 +696,7 @@ export class VortexPongGameScene extends BaseScene {
   }
 
   private checkGoals(): void {
+    if (this.matchOver) return;
     const toRemove: PongBall[] = [];
 
     for (const ball of this.balls) {
@@ -804,6 +812,7 @@ export class VortexPongGameScene extends BaseScene {
 
   private checkWinCondition(ballCountBeforeRemoval: number): boolean {
     if (this.playerScore >= GAME_CONFIG.WIN_SCORE) {
+      this.matchOver = true;
       this.unlockAchievement(ACHIEVEMENTS.BEAT_AI);
       if (this.aiScore === 0) {
         this.unlockAchievement(ACHIEVEMENTS.PERFECT_GAME);
@@ -821,10 +830,12 @@ export class VortexPongGameScene extends BaseScene {
       // the match; the win flash only fires once per match so re-trigger
       // cannot happen.
       this.goalFlash(GAME_CONFIG.GOAL_FLASH.PLAYER_WIN, { overrideThrottle: true });
+      this.hud.say('win');
+      this.pulseScore(this.playerScoreText);
       const finalHighScore = this.computeHighScore();
       if (finalHighScore > this.highScore) this.highScore = finalHighScore;
       this.reportScore(finalHighScore, this.highScore);
-      this.time.delayedCall(600, () => {
+      this.time.delayedCall(WIN_MOMENT_MS, () => {
         this.gameOver(finalHighScore, 'YOU WIN!', this.highScore, this.buildGameOverStats(),
           finalHighScore, this.getGameDuration());
       });
@@ -832,6 +843,7 @@ export class VortexPongGameScene extends BaseScene {
     }
 
     if (this.aiScore >= GAME_CONFIG.WIN_SCORE) {
+      this.matchOver = true;
       if (ballCountBeforeRemoval >= 3) {
         this.unlockAchievement(ACHIEVEMENTS.MULTI_BALL);
       }
@@ -840,10 +852,12 @@ export class VortexPongGameScene extends BaseScene {
         this.cameras.main.shake(GAME_CONFIG.SHAKE.GAME_OVER.duration, GAME_CONFIG.SHAKE.GAME_OVER.intensity);
       }
       this.goalFlash(GAME_CONFIG.GOAL_FLASH.AI_WIN, { overrideThrottle: true });
+      this.hud.say('loss');
+      this.pulseScore(this.aiScoreText);
       const finalHighScore = this.computeHighScore();
       if (finalHighScore > this.highScore) this.highScore = finalHighScore;
       this.reportScore(finalHighScore, this.highScore);
-      this.time.delayedCall(600, () => {
+      this.time.delayedCall(WIN_MOMENT_MS, () => {
         this.gameOver(finalHighScore, 'AI WINS', this.highScore, this.buildGameOverStats(),
           finalHighScore, this.getGameDuration());
       });
@@ -1155,6 +1169,20 @@ export class VortexPongGameScene extends BaseScene {
       scale: { from: 1.4, to: 1 },
       duration: 250,
       ease: 'Back.easeOut',
+    });
+  }
+
+  // the winner's score breathes until game over, after the goal's pop
+  private pulseScore(text: Phaser.GameObjects.Text): void {
+    if (this.prefersReducedMotion()) return;
+    this.tweens.add({
+      targets: text,
+      scale: { from: 1, to: 1.15 },
+      duration: 450,
+      delay: 260,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
     });
   }
 

@@ -188,7 +188,7 @@ export const POWERUP_DEFS: Record<PowerUpType, { color: number; label: string }>
   bigger_paddle:    { color: toNumber(TOKENS.primary), label: 'BIG' },
   slower_ball:      { color: toNumber(TOKENS.accent), label: 'SLOW' },
   score_multiplier: { color: toNumber(TOKENS.warning), label: '2X' },
-  multi_ball:       { color: toNumber(TOKENS.error), label: 'MULTI' },
+  multi_ball:       { color: toNumber(TOKENS.accent), label: 'MULTI' },
 };
 
 // what each power-up does, said on a toast at pickup (hud.ts)

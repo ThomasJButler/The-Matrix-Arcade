@@ -565,6 +565,79 @@ describe('VortexPongGameScene', () => {
       expect(scene.unlockAchievement).toHaveBeenCalledWith(ACHIEVEMENTS.MULTI_BALL);
     });
 
+    it('says YOU WIN on the news plate when the player takes the match, and AI WINS when the AI does', () => {
+      scene.playerScore = GAME_CONFIG.WIN_SCORE - 1;
+      createBall(scene, GAME_CONFIG.WIDTH + 10, 225, 420, 0);
+      scene.checkGoals();
+      expect(scene.hud.say).toHaveBeenLastCalledWith('win');
+      scene.hud.say.mockClear();
+      scene.resetState();
+      scene.aiScore = GAME_CONFIG.WIN_SCORE - 1;
+      createBall(scene, -10, 225, -420, 0);
+      scene.checkGoals();
+      expect(scene.hud.say).toHaveBeenLastCalledWith('loss');
+    });
+
+    it.each([
+      ['player', 'YOU WIN!', () => { scene.playerScore = GAME_CONFIG.WIN_SCORE - 1; createBall(scene, GAME_CONFIG.WIDTH + 10, 225, 420, 0); }],
+      ['AI', 'AI WINS', () => { scene.aiScore = GAME_CONFIG.WIN_SCORE - 1; createBall(scene, -10, 225, -420, 0); }],
+    ])('keeps the game-over screen back for 1100 ms when the %s wins, so the plate can be read', (_side, reason, setUp) => {
+      setUp();
+      scene.checkGoals();
+      const [ms, run] = scene.time.delayedCall.mock.calls.at(-1);
+      expect(ms).toBe(1100);
+      expect(scene.gameOver).not.toHaveBeenCalled();
+      run();
+      expect(scene.gameOver).toHaveBeenCalledWith(expect.any(Number), reason, expect.any(Number), expect.any(Array), expect.any(Number), expect.any(Number));
+    });
+
+    it.each([
+      ['player', 'playerScoreText', () => { scene.playerScore = GAME_CONFIG.WIN_SCORE - 1; createBall(scene, GAME_CONFIG.WIDTH + 10, 225, 420, 0); }],
+      ['AI', 'aiScoreText', () => { scene.aiScore = GAME_CONFIG.WIN_SCORE - 1; createBall(scene, -10, 225, -420, 0); }],
+    ])('pulses the %s score steadily, in size only, once they win', (_side, winner, setUp) => {
+      scene.playerScoreText = { id: 'player', setText: vi.fn() };
+      scene.aiScoreText = { id: 'ai', setText: vi.fn() };
+      setUp();
+      scene.checkGoals();
+      const pulse = scene.tweens.add.mock.calls.map((c: any[]) => c[0]).find((t: any) => t.repeat === -1);
+      expect(pulse.targets).toBe(scene[winner]);
+      expect(pulse.yoyo).toBe(true);
+      expect(pulse.scale.to).toBe(1.15);
+      // a pulse that changed alpha would flash
+      expect(pulse.alpha).toBeUndefined();
+    });
+
+    it('leaves the score still when the player asks for reduced motion', () => {
+      scene.prefersReducedMotion = () => true;
+      scene.playerScoreText = { id: 'player', setText: vi.fn() };
+      scene.playerScore = GAME_CONFIG.WIN_SCORE - 1;
+      createBall(scene, GAME_CONFIG.WIDTH + 10, 225, 420, 0);
+      scene.checkGoals();
+      const loops = scene.tweens.add.mock.calls.map((c: any[]) => c[0]).filter((t: any) => t.repeat === -1);
+      expect(loops).toEqual([]);
+      expect(scene.hud.say).toHaveBeenLastCalledWith('win');
+    });
+
+    it('scores nothing more once the match is won, so a late multi-ball cannot end it twice', () => {
+      scene.playerScore = GAME_CONFIG.WIN_SCORE - 1;
+      createBall(scene, GAME_CONFIG.WIDTH + 10, 225, 420, 0);
+      scene.checkGoals();
+      createBall(scene, -10, 225, -420, 0);
+      scene.checkGoals();
+      expect(scene.aiScore).toBe(0);
+      expect(scene.time.delayedCall.mock.calls.filter((c: any[]) => c[0] === 1100)).toHaveLength(1);
+    });
+
+    it('starts the next match with scoring back on', () => {
+      scene.playerScore = GAME_CONFIG.WIN_SCORE - 1;
+      createBall(scene, GAME_CONFIG.WIDTH + 10, 225, 420, 0);
+      scene.checkGoals();
+      scene.resetState();
+      createBall(scene, -10, 225, -420, 0);
+      scene.checkGoals();
+      expect(scene.aiScore).toBe(1);
+    });
+
     it('AI wins at WIN_SCORE', () => {
       scene.aiScore = GAME_CONFIG.WIN_SCORE - 1;
       createBall(scene, -10, 225, -420, 0);

@@ -92,4 +92,27 @@ describe('Vortex Pong HUD', () => {
     expect(said('matchPoint')).toEqual(['MATCH POINT', '#FFAA00', 40]);
     expect(said('aiMatchPoint')).toEqual(['AI MATCH POINT', '#FF3366', 40]);
   });
+
+  it('puts the result on the same toast for 1000 ms, mint for the win and the danger red for the loss', () => {
+    const said = (saying: 'win' | 'loss') => {
+      const { scene, shown, advance } = pongScene();
+      createHud(scene).say(saying);
+      const words = shown('Text').find((t) => t.depth === 151)!;
+      const seen = [words.text, words.colour, words.y];
+      advance(999);
+      const stillUp = !words.destroyed;
+      advance(1);
+      return [...seen, stillUp, words.destroyed];
+    };
+    expect(said('win')).toEqual(['YOU WIN', '#00FFAA', 40, true, true]);
+    expect(said('loss')).toEqual(['AI WINS', '#FF3366', 40, true, true]);
+  });
+
+  it('cuts any news showing so the result is never queued behind it', () => {
+    const { scene, shown } = pongScene();
+    const hud = createHud(scene);
+    hud.say('bigger_paddle');
+    hud.say('win');
+    expect(shown('Text').filter((t) => t.depth === 151 && !t.destroyed).map((t) => t.text)).toEqual(['YOU WIN']);
+  });
 });
