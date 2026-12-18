@@ -20,7 +20,7 @@ export const bobAt = (ms: number): number => 4 * Math.sin((ms / 1000) * Math.PI 
 
 export interface Intro {
   count: (left: number, ms: number) => void;
-  hide: () => void;
+  destroy: () => void;
 }
 
 // the old countdown made one Text; these three take their draws elsewhere
@@ -39,7 +39,7 @@ export const createIntro = (scene: Phaser.Scene): Intro => quietly(() => {
       keys.setAlpha(alpha);
       word.setAlpha(alpha);
     },
-    hide: () => {
+    destroy: () => {
       board.destroy();
       keys.destroy();
       word.destroy();

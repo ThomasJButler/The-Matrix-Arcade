@@ -64,7 +64,7 @@ describe('Matrix Bird intro', () => {
     const { scene, made } = fakeScene({ key: 'GameScene' });
     const intro = createIntro(scene);
     intro.count(3, 0);
-    intro.hide();
+    intro.destroy();
     expect(made.filter((o) => !o.destroyed)).toEqual([]);
   });
 });

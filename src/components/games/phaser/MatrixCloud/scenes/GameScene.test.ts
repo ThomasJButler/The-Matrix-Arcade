@@ -1945,7 +1945,7 @@ describe('MatrixCloudGameScene', () => {
     };
 
     beforeEach(() => {
-      scene.intro = { count: vi.fn(), hide: vi.fn() };
+      scene.intro = { count: vi.fn(), destroy: vi.fn() };
       scene.prefersReducedMotion = () => false;
     });
 
@@ -1979,7 +1979,7 @@ describe('MatrixCloudGameScene', () => {
       (Phaser.Input.Keyboard as any).JustDown = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
       frames(1);
       expect(s(scene, 'inIntro')).toBe(false);
-      expect(scene.intro.hide).toHaveBeenCalled();
+      expect(scene.intro.destroy).toHaveBeenCalled();
       // the flap's -420, then one frame of 1400 gravity
       expect(s(scene, 'playerVelocity')).toBeCloseTo(-420 + 1400 / 60);
     });
@@ -1991,7 +1991,7 @@ describe('MatrixCloudGameScene', () => {
       frames(30);
       tap();
       expect(s(scene, 'inIntro')).toBe(false);
-      expect(scene.intro.hide).toHaveBeenCalled();
+      expect(scene.intro.destroy).toHaveBeenCalled();
       expect(s(scene, 'playerVelocity')).toBe(-420);
     });
 

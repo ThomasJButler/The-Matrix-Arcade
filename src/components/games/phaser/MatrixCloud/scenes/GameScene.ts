@@ -303,7 +303,7 @@ export class MatrixCloudGameScene extends BaseScene {
 
   private takeControl(): void {
     this.inIntro = false;
-    this.intro.hide();
+    this.intro.destroy();
     // the scoreboard's run length; the old countdown's GO used to start it
     this.gameStartTime = Date.now();
   }
