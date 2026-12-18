@@ -141,8 +141,8 @@ const faultsNow = async (page: Page, state: State, shared: boolean): Promise<str
   return [...new Set(faults)].map((f) => `${state}: ${f}`);
 };
 
-// rhythm hacker and ctrl-s draw their own menus
-const OWN_MENU = ['rhythm-hacker', 'ctrl-s-world'];
+// ctrl-s draws its own menu; rhythm hacker's now meets the palette
+const OWN_MENU = ['ctrl-s-world'];
 const GAME_OVER = { score: 1200, highScore: 5000, reason: 'OUT OF LIVES', stats: [{ label: 'Level', value: 3 }, { label: 'Time', value: '1:05' }] };
 
 const walkThrough = async (page: Page, game: GameUnderTest): Promise<string[]> => {
@@ -582,4 +582,80 @@ test('Matrix Frogger: the lanes start under the HUD band, the widest numbers fit
   for (const s of slots) expect(apart(s.bounds, level), `${s.name} clear of LEVEL`).toBe(true);
   expect(partFaults(seen.parts, seen.canvas), 'HUD parts against each other').toEqual([]);
   expect(await faultsNow(page, 'play', true), 'play against the palette').toEqual([]);
+});
+
+// the map's checks for Rhythm Hacker: the menu, its card and its plates
+const HOW_TO_PLAY = ['HOW TO PLAY', 'Q W O P: Hit notes in time | Hold keys for hold notes'];
+
+test('Rhythm Hacker: the menu buttons keep off HOW TO PLAY, the longest track name fits its card, and the widest numbers fit their plates', async ({ page }) => {
+  test.setTimeout(90_000);
+  const rhythm = GAMES.find((g) => g.id === 'rhythm-hacker')!;
+  await openPortal(page, rhythm);
+  await startGame(page);
+  await ensurePhaserFocus(page);
+  await page.waitForTimeout(3_000);
+
+  const menu = await page.evaluate((lines) => {
+    const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => { children: { list: Shown[] } } } } }).__PHASER_GAME__;
+    const scene = game.scene.getScene('MenuScene');
+    const box = (s: Shown) => {
+      const b = s.getBounds!();
+      return { x: b.x, y: b.y, w: b.width, h: b.height };
+    };
+    const words = scene.children.list.filter((s) => s.type === 'Text' && lines.includes(s.text ?? '')).map(box);
+    const parts = ((window as unknown as { __UI_ELEMENTS__?: Part[] }).__UI_ELEMENTS__ ?? []).filter((e) => e.scene === 'MenuScene');
+    return { words, parts };
+  }, HOW_TO_PLAY);
+  const buttons = menu.parts.filter((p) => p.part.startsWith('button.'));
+  expect(buttons.filter((p) => p.part === 'button.primary'), 'a primary button for each track').toHaveLength(5);
+  expect(buttons.filter((p) => p.part === 'button.secondary'), 'a plain button for each track').toHaveLength(5);
+  for (const b of buttons) expect(b.textWidth, `${b.name} inside its button`).toBeLessThanOrEqual(b.innerWidth);
+  expect(menu.words, 'the HOW TO PLAY lines').toHaveLength(2);
+  for (const b of buttons) {
+    for (const w of menu.words) {
+      const apart = b.bounds.y + b.bounds.h <= w.y || w.y + w.h <= b.bounds.y;
+      expect(apart, `${b.name} button clear of the HOW TO PLAY text`).toBe(true);
+    }
+  }
+
+  // the widest word on a card is CYBERPSYCHOTIC: pick that track and play
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await waitForGameReady(page, rhythm.playScene);
+  await waitForCountdownComplete(page);
+  await page.evaluate(() => {
+    const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
+    const scene = game.scene.getScene('GameScene') as {
+      score: number;
+      combo: number;
+      updateUI: () => void;
+      hud: { milestone: (n: number) => void };
+    };
+    scene.score = 9_999_999;
+    scene.combo = 999;
+    scene.updateUI();
+    scene.hud.milestone(1000);
+  });
+  await page.waitForTimeout(300);
+  const play = await page.evaluate(() => {
+    const game = (window as unknown as { __PHASER_GAME__: { config: { width: number; height: number }; scene: { getScene: (k: string) => { children: { list: Shown[] } } } } }).__PHASER_GAME__;
+    const scene = game.scene.getScene('GameScene');
+    const name = scene.children.list.find((s) => s.type === 'Text' && s.text === 'CYBERPSYCHOTIC');
+    const parts = ((window as unknown as { __UI_ELEMENTS__?: Part[] }).__UI_ELEMENTS__ ?? []).filter((e) => e.scene === 'GameScene');
+    return { parts, nameWidth: name?.getBounds?.().width ?? 0, canvas: { w: Number(game.config.width), h: Number(game.config.height) } };
+  });
+  const card = play.parts.find((p) => p.part === 'panel.small')!;
+  expect(play.nameWidth, 'CYBERPSYCHOTIC inside the track card').toBeGreaterThan(0);
+  expect(play.nameWidth, 'CYBERPSYCHOTIC inside the track card').toBeLessThanOrEqual(card.innerWidth);
+  for (const p of play.parts.filter((x) => x.part === 'plate')) {
+    expect(p.textWidth, `plate ${p.name} inside the slashes`).toBeLessThanOrEqual(p.innerWidth);
+  }
+  // the gutters hold the HUD; the lanes are x177 to x622
+  for (const p of play.parts) {
+    const left = p.bounds.x + p.bounds.w <= 177.5;
+    const right = p.bounds.x >= 622.5;
+    expect(left || right, `${p.part} ${p.name} stays out of the lanes`).toBe(true);
+  }
+  expect(partFaults(play.parts, play.canvas), 'HUD parts against each other').toEqual([]);
 });
