@@ -11,8 +11,12 @@
 
 import Phaser from 'phaser';
 import { BaseScene } from '../../../../../lib/phaser/scenes/BaseScene';
-import { SCENE_KEYS, MATRIX_COLORS, MATRIX_FONTS, SOUND_KEYS, REGISTRY_KEYS } from '../../../../../lib/phaser/types';
+import { SCENE_KEYS, MATRIX_COLORS, SOUND_KEYS, REGISTRY_KEYS } from '../../../../../lib/phaser/types';
 import { GAME_CONFIG, ACHIEVEMENTS } from '../config';
+import { createFeel, type Feel } from '../feel';
+import { createHud, type NeoHud } from '../hud';
+import { BACKDROP_ALPHA, COLOUR } from '../look';
+import { TOKENS } from '../../../../../lib/phaser/ui/tokens';
 
 /** Platform types */
 type PlatformType = 'normal' | 'moving' | 'spring' | 'disappearing' | 'breakable';
@@ -82,19 +86,14 @@ export class NeoJumpGameScene extends BaseScene {
   // Jetpack flame visual
   private jetpackFlame: Phaser.GameObjects.Image | null = null;
 
-  // UI
-  private altitudeText!: Phaser.GameObjects.Text;
-  private scoreText!: Phaser.GameObjects.Text;
-  private fuelBar!: Phaser.GameObjects.Graphics;
-  private fuelBarBg!: Phaser.GameObjects.Graphics;
-  private fuelLabel!: Phaser.GameObjects.Text;
-  private shieldText: Phaser.GameObjects.Text | null = null;
-
-  // R86.N3: in-play controls overlay — lives only during the 5 s countdown
-  // so new players learn the keys before gameplay starts. Held in a
-  // container so the shutdown path can destroy the whole group even if
-  // the fade-out tween hasn't finished yet (e.g. player hits ESC early).
-  private controlsOverlay: Phaser.GameObjects.Container | null = null;
+  // UI: the HUD plates and bars, and the landing, pickup and thrust effects
+  private hud!: NeoHud;
+  private feel!: Feel;
+  private thrustTick = 0;
+  // share of the 50 m fall limit used, for the warning along the foot
+  private fallShare = 0;
+  // a soft light round Neo, so he reads first against the platforms
+  private halo: Phaser.GameObjects.Arc | null = null;
 
   // Camera tracking — highestY is the single source of truth for altitude
   private highestY = 0;
@@ -171,7 +170,6 @@ export class NeoJumpGameScene extends BaseScene {
     this.shieldGlow = null;
     this.collectiblesCollected = 0;
     this.jetpackFlame = null;
-    this.shieldText = null;
 
     const saveSystem = this.registry.get(REGISTRY_KEYS.SAVE_SYSTEM);
     if (saveSystem) {
@@ -230,11 +228,7 @@ export class NeoJumpGameScene extends BaseScene {
     // use the shortened countdown so the rapid-retry loop stays tight.
     const countdownSeconds = this.computeCountdownSeconds();
     this.startCountdown(countdownSeconds, () => this.onCountdownComplete());
-    // R86.N3: show the controls overlay while the countdown is running, then
-    // fade it out before gameplay begins. Must be called AFTER startCountdown
-    // so the countdown digit at depth 200 lands on top of the overlay (150)
-    // and the overlay disappears by the time `isCountingDown` flips false.
-    this.createControlsOverlay();
+    this.showControls();
   }
 
   /**
@@ -303,6 +297,7 @@ export class NeoJumpGameScene extends BaseScene {
 
   update(time: number, delta: number): void {
     if (this.isPaused) return;
+    this.halo?.setPosition(this.player.x, this.player.y);
     if (this.isCountingDown) return;
 
     // Update parallax layers
@@ -341,7 +336,7 @@ export class NeoJumpGameScene extends BaseScene {
     this.checkGameOver();
 
     // Update UI
-    this.updateUI();
+    this.updateUI(time);
 
     // Expose state for E2E tests
     this.exposeTestState({
@@ -359,10 +354,11 @@ export class NeoJumpGameScene extends BaseScene {
    * Create parallax matrix rain layers
    */
   private createParallaxRain(): void {
+    // the rain is backdrop: a green tint at BACKDROP_ALPHA or fainter
     const layerConfigs = [
-      { density: 20, speed: 30, alpha: 0.2, size: 10 },
-      { density: 30, speed: 60, alpha: 0.3, size: 12 },
-      { density: 15, speed: 100, alpha: 0.5, size: 14 },
+      { density: 20, speed: 30, alpha: BACKDROP_ALPHA / 2, size: 10 },
+      { density: 30, speed: 60, alpha: BACKDROP_ALPHA * 0.7, size: 12 },
+      { density: 15, speed: 100, alpha: BACKDROP_ALPHA, size: 14 },
     ];
 
     const chars = 'アイウエオカキクケコサシスセソ0123456789';
@@ -400,6 +396,7 @@ export class NeoJumpGameScene extends BaseScene {
       sprite.setOrigin(0, 0);
       sprite.setScrollFactor(0);
       sprite.setDepth(cfg.depth);
+      sprite.setTint(COLOUR.primary).setAlpha(BACKDROP_ALPHA);
       this.parallaxSprites.push(sprite);
     }
   }
@@ -445,6 +442,7 @@ export class NeoJumpGameScene extends BaseScene {
       textureKey
     );
 
+    this.halo = this.add.circle(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT - 100, 30, COLOUR.light, 0.1).setDepth(9);
     this.player.setCollideWorldBounds(false);
     this.player.setBounce(0);
     this.player.setDepth(10);
@@ -482,109 +480,14 @@ export class NeoJumpGameScene extends BaseScene {
    * Create UI elements
    */
   private createUI(): void {
-    // Altitude display
-    this.altitudeText = this.add.text(10, 10, 'ALTITUDE: 0m', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '12px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    this.altitudeText.setScrollFactor(0);
-    this.altitudeText.setDepth(100);
-
-    // Score display
-    this.scoreText = this.add.text(10, 28, 'SCORE: 0', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '10px',
-      color: MATRIX_COLORS.CYAN_HEX,
-    });
-    this.scoreText.setScrollFactor(0);
-    this.scoreText.setDepth(100);
-
-    // Fuel bar background
-    this.fuelBarBg = this.add.graphics();
-    this.fuelBarBg.fillStyle(MATRIX_COLORS.DARK_GREY, 1);
-    this.fuelBarBg.fillRect(GAME_CONFIG.WIDTH - 110, 10, 100, 15);
-    this.fuelBarBg.setScrollFactor(0);
-    this.fuelBarBg.setDepth(100);
-
-    // Fuel bar
-    this.fuelBar = this.add.graphics();
-    this.fuelBar.setScrollFactor(0);
-    this.fuelBar.setDepth(100);
-
-    // Fuel label
-    this.fuelLabel = this.add.text(GAME_CONFIG.WIDTH - 110, 28, 'JETPACK', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '8px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    this.fuelLabel.setScrollFactor(0);
-    this.fuelLabel.setDepth(100);
+    this.hud = createHud(this);
+    this.feel = createFeel(this);
   }
 
-  /**
-   * R86.N3: in-play controls reminder rendered on top of the countdown.
-   *
-   * Layout: two stacked lines at the top of the canvas (y ≈ 60) so the big
-   * centred countdown digit (depth 200) stays readable. Line 1 lists movement
-   * + jetpack cues, line 2 lists shoot + pause — terser than the MenuScene
-   * panel because the player only has 5 s to scan it.
-   *
-   * Timing (total lifetime 4.1 s, fits inside the 5 s countdown):
-   *   0.0 s  container created at alpha 0
-   *   0.0 → 0.3 s  fade-in tween to alpha 1
-   *   0.3 → 3.3 s  hold (3 s is enough to read two short lines)
-   *   3.3 → 4.1 s  fade-out tween back to 0, destroy onComplete
-   *
-   * Scroll factor 0 pins it to the camera; depth 150 keeps it under the
-   * countdown digit (depth 200) but over the HUD chrome (100).
-   */
-  private createControlsOverlay(): void {
-    // Guard against re-entry — `create()` is invoked once per scene start,
-    // but this keeps the overlay safe if a future refactor rearms it.
-    if (this.controlsOverlay) return;
-
-    const line1 = this.add.text(0, 0, '← → MOVE  ·  ↑ JETPACK', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '10px',
-      color: MATRIX_COLORS.CYAN_HEX,
-    });
-    line1.setOrigin(0.5, 0);
-
-    const line2 = this.add.text(0, 16, 'SPACE SHOOT  ·  P PAUSE', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '10px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    line2.setOrigin(0.5, 0);
-
-    const container = this.add.container(GAME_CONFIG.WIDTH / 2, 50, [line1, line2]);
-    container.setScrollFactor(0);
-    container.setDepth(150);
-    container.setAlpha(0);
-    this.controlsOverlay = container;
-
-    // Fade in → hold → fade out → destroy. A single chained tween keeps
-    // shutdown cleanup simple (we only need to null the reference; the
-    // tween manager auto-cancels its tweens when the target is destroyed).
-    this.tweens.add({
-      targets: container,
-      alpha: 1,
-      duration: 300,
-      onComplete: () => {
-        if (!this.controlsOverlay) return;
-        this.tweens.add({
-          targets: this.controlsOverlay,
-          alpha: 0,
-          duration: 800,
-          delay: 3000,
-          onComplete: () => {
-            this.controlsOverlay?.destroy();
-            this.controlsOverlay = null;
-          },
-        });
-      },
-    });
+  // the keys, a line at a time on the news plate, while the countdown runs
+  private showControls(): void {
+    this.hud.say('\u2190\u2192 MOVE \u2191 JETPACK', TOKENS.accent, 2400);
+    this.time.delayedCall(2400, () => this.hud.say('SPACE SHOOT P PAUSE', TOKENS.primary, 2400));
   }
 
   /**
@@ -866,6 +769,8 @@ export class NeoJumpGameScene extends BaseScene {
     // point so the next bounce's 50m budget starts from where Neo actually
     // stood, not a sprite-Y above it.
     this.fallApexY = this.player.y;
+
+    this.feel.landed(platform.platformType, platform.x, platform.y - GAME_CONFIG.PLATFORMS.HEIGHT / 2);
   }
 
   /**
@@ -888,6 +793,8 @@ export class NeoJumpGameScene extends BaseScene {
         platform.springCompressed = false;
         platform.y = originalY;
         platform.scaleY = 1;
+        // at scale 1 the slab is 100 tall, so it is drawn as the open spring
+        if (this.platformSpriteMode) platform.setTexture('platform_sprite_spring_open');
       },
     });
   }
@@ -920,6 +827,7 @@ export class NeoJumpGameScene extends BaseScene {
       this.killEnemy(enemy);
       this.shieldActive = false;
       this.shieldTimer = 0;
+      this.hud.say('SHIELD GONE', TOKENS.light, 1200, 'collectible_sprite_shield');
     } else {
       // Player dies
       this.playerDeath();
@@ -941,6 +849,8 @@ export class NeoJumpGameScene extends BaseScene {
    */
   private killEnemy(enemy: Enemy): void {
     enemy.isDying = true;
+    this.feel.burst(COLOUR.error, enemy.x, enemy.y, 10);
+    this.hud.say(`+${GAME_CONFIG.SCORING.ENEMY_KILL}`, TOKENS.error, 700);
     this.enemiesKilled++;
     this.score += GAME_CONFIG.SCORING.ENEMY_KILL;
     this.playSound('hit');
@@ -984,11 +894,13 @@ export class NeoJumpGameScene extends BaseScene {
     this.playSound(SOUND_KEYS.GAME_OVER);
     this.cameras.main.shake(200, 0.012);
     this.cameras.main.flash(120, 255, 0, 0, false, undefined, undefined, 0.25);
+    this.feel.died(this.player.x, this.player.y);
+    this.halo?.setVisible(false);
 
     if (this.playerSpriteMode) {
       this.updatePlayerTexture('death');
     }
-    this.player.setTint(MATRIX_COLORS.RED);
+    this.player.setTint(COLOUR.error);
 
     this.tweens.add({
       targets: this.player,
@@ -1086,14 +998,6 @@ export class NeoJumpGameScene extends BaseScene {
 
     if (this.platformSpriteMode) {
       platform.setDisplaySize(GAME_CONFIG.PLATFORMS.WIDTH, GAME_CONFIG.PLATFORMS.HEIGHT);
-      const tintMap: Record<PlatformType, number> = {
-        normal: MATRIX_COLORS.PRIMARY,
-        moving: MATRIX_COLORS.CYAN,
-        spring: MATRIX_COLORS.YELLOW,
-        disappearing: 0x888888,
-        breakable: 0xff6600,
-      };
-      platform.setTint(tintMap[type]);
     }
 
     if (type === 'moving') {
@@ -1258,7 +1162,6 @@ export class NeoJumpGameScene extends BaseScene {
 
     if (this.enemySpriteMode) {
       enemy.setDisplaySize(28, 28);
-      enemy.setTint(MATRIX_COLORS.RED);
     }
   }
 
@@ -1341,6 +1244,7 @@ export class NeoJumpGameScene extends BaseScene {
     // mid-fall death animation plays while the player is still visible.
     const fallPx = this.player.y - this.fallApexY;
     const fallMetres = fallPx / GAME_CONFIG.SCORING.ALTITUDE_DIVISOR;
+    this.fallShare = Math.min(1, Math.max(0, fallMetres) / GAME_CONFIG.PLAYER.MAX_FALL_DISTANCE_METRES);
     if (fallMetres > GAME_CONFIG.PLAYER.MAX_FALL_DISTANCE_METRES) {
       this.playSound(SOUND_KEYS.FALL);
       this.playerDeath();
@@ -1388,6 +1292,7 @@ export class NeoJumpGameScene extends BaseScene {
    */
   handleCollectiblePickup(collectible: Collectible): void {
     const type = collectible.collectibleType;
+    const { x, y } = collectible;
     collectible.destroy();
     this.collectiblesCollected++;
 
@@ -1409,6 +1314,14 @@ export class NeoJumpGameScene extends BaseScene {
         this.unlockAchievement(ACHIEVEMENTS.COLLECT_SHIELD);
         break;
     }
+
+    const news = {
+      fuel: { text: `FUEL +${GAME_CONFIG.COLLECTIBLES.FUEL_RESTORE}`, colour: COLOUR.warning, words: TOKENS.warning },
+      score: { text: `BONUS +${GAME_CONFIG.COLLECTIBLES.SCORE_BONUS}`, colour: COLOUR.light, words: TOKENS.light },
+      shield: { text: 'SHIELD UP', colour: COLOUR.accent, words: TOKENS.accent },
+    }[type];
+    this.feel.picked(news.colour, x, y);
+    this.hud.say(news.text, news.words, 1500, `collectible_sprite_${type}`);
 
     if (this.collectiblesCollected >= 10) {
       this.unlockAchievement(ACHIEVEMENTS.COLLECT_10);
@@ -1438,10 +1351,6 @@ export class NeoJumpGameScene extends BaseScene {
         this.shieldGlow.destroy();
         this.shieldGlow = null;
       }
-      if (this.shieldText) {
-        this.shieldText.destroy();
-        this.shieldText = null;
-      }
       return;
     }
 
@@ -1458,21 +1367,8 @@ export class NeoJumpGameScene extends BaseScene {
     }
     this.shieldGlow.clear();
     const flashAlpha = this.shieldTimer < 1500 ? 0.2 + 0.3 * Math.sin(this.shieldTimer * 0.01) : 0.4;
-    this.shieldGlow.lineStyle(2, MATRIX_COLORS.MAGENTA, flashAlpha);
+    this.shieldGlow.lineStyle(2, COLOUR.accent, flashAlpha);
     this.shieldGlow.strokeCircle(this.player.x, this.player.y, 24);
-
-    // Shield HUD indicator
-    if (!this.shieldText) {
-      this.shieldText = this.add.text(10, 44, '', {
-        fontFamily: MATRIX_FONTS.PRIMARY,
-        fontSize: '8px',
-        color: MATRIX_COLORS.MAGENTA_HEX,
-      });
-      this.shieldText.setScrollFactor(0);
-      this.shieldText.setDepth(100);
-    }
-    const remaining = Math.ceil(this.shieldTimer / 1000);
-    this.shieldText.setText(`SHIELD: ${remaining}s`);
   }
 
   /**
@@ -1486,7 +1382,6 @@ export class NeoJumpGameScene extends BaseScene {
     this.jetpackFlame.setDisplaySize(12, 16);
     this.jetpackFlame.setDepth(9);
     this.jetpackFlame.setVisible(false);
-    this.jetpackFlame.setTint(0xff6600);
   }
 
   /**
@@ -1505,6 +1400,8 @@ export class NeoJumpGameScene extends BaseScene {
       const flicker = 0.6 + Math.random() * 0.4;
       this.jetpackFlame.setAlpha(flicker);
       this.jetpackFlame.setDisplaySize(10 + Math.random() * 4, 14 + Math.random() * 6);
+      // a puff off the nozzle every fourth frame
+      if (this.thrustTick++ % 4 === 0) this.feel.thrust(this.player.x, this.player.y + GAME_CONFIG.PLAYER.HEIGHT / 2 + 12);
     } else {
       this.jetpackFlame.setVisible(false);
     }
@@ -1513,25 +1410,15 @@ export class NeoJumpGameScene extends BaseScene {
   /**
    * Update UI
    */
-  private updateUI(): void {
-    this.altitudeText.setText(`ALTITUDE: ${this.lastMaxAltitude}m`);
-    this.scoreText.setText(`SCORE: ${this.score}`);
-
-    // Update fuel bar
-    this.fuelBar.clear();
-    const fuelPercent = this.jetpackFuel / GAME_CONFIG.JETPACK.FUEL_MAX;
-    const barWidth = 96 * fuelPercent;
-
-    // Color based on fuel level
-    let color = MATRIX_COLORS.PRIMARY;
-    if (fuelPercent < 0.3) {
-      color = MATRIX_COLORS.RED;
-    } else if (fuelPercent < 0.6) {
-      color = MATRIX_COLORS.YELLOW;
-    }
-
-    this.fuelBar.fillStyle(color, 1);
-    this.fuelBar.fillRect(GAME_CONFIG.WIDTH - 108, 12, barWidth, 11);
+  private updateUI(time = 0): void {
+    this.hud.update({
+      altitude: this.lastMaxAltitude,
+      score: this.score,
+      fuel: this.jetpackFuel / GAME_CONFIG.JETPACK.FUEL_MAX,
+      shield: this.shieldActive ? this.shieldTimer / GAME_CONFIG.COLLECTIBLES.SHIELD_DURATION : 0,
+      fall: this.isGameOver ? 0 : this.fallShare,
+      time,
+    });
   }
 
   shutdown(): void {
@@ -1566,25 +1453,6 @@ export class NeoJumpGameScene extends BaseScene {
     if (this.shieldGlow) {
       this.shieldGlow.destroy();
       this.shieldGlow = null;
-    }
-
-    // Destroy UI elements
-    this.altitudeText.destroy();
-    this.scoreText.destroy();
-    this.fuelBar.destroy();
-    this.fuelBarBg.destroy();
-    this.fuelLabel.destroy();
-    if (this.shieldText) {
-      this.shieldText.destroy();
-      this.shieldText = null;
-    }
-
-    // R86.N3: tear down the controls overlay if it's still mid-fade when
-    // the scene shuts down (e.g. ESC pressed during the 5 s countdown).
-    // Destroying the container also cancels any in-flight alpha tweens.
-    if (this.controlsOverlay) {
-      this.controlsOverlay.destroy();
-      this.controlsOverlay = null;
     }
 
     // R86.N5: cancel the opening-beat flash tween if the scene tears down
