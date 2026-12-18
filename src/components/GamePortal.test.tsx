@@ -228,7 +228,7 @@ describe('GamePortal paused-state indicator', () => {
 //      fallback),
 //   2. it unmounts when GAME_TRANSITION_READY_EVENT fires (event-based lift
 //      driven by PhaserGame.tsx's Phaser `ready` hook),
-//   3. a 500 ms safety timeout still clears the mask if the ready event
+//   3. a 3 s last resort still clears the mask if the ready event
 //      never arrives (stalled wrapper, non-Phaser future game),
 //   4. it never leaks outside play mode.
 describe('GamePortal CRT boot-cover (R83.G5 / R83.G9)', () => {
@@ -264,24 +264,31 @@ describe('GamePortal CRT boot-cover (R83.G5 / R83.G9)', () => {
     expect(overlay).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('unmounts the boot overlay after the 500 ms safety timeout elapses', () => {
+  it('keeps the boot overlay up at 500 ms while the game has not said it is ready', () => {
     render(<GamePortal {...makeProps({ games: makeGames(), isPlaying: true })} />);
-    expect(screen.getByTestId('ipod-boot-overlay')).toBeInTheDocument();
     act(() => {
       vi.advanceTimersByTime(500);
+    });
+    expect(screen.getByTestId('ipod-boot-overlay')).toBeInTheDocument();
+  });
+
+  it('removes the boot overlay at the 3 s last resort when the game never says it is ready', () => {
+    render(<GamePortal {...makeProps({ games: makeGames(), isPlaying: true })} />);
+    act(() => {
+      vi.advanceTimersByTime(3000);
     });
     expect(screen.queryByTestId('ipod-boot-overlay')).not.toBeInTheDocument();
   });
 
-  it('unmounts the boot overlay early when GAME_TRANSITION_READY_EVENT fires', () => {
+  it('fades the boot overlay once GAME_TRANSITION_READY_EVENT fires, then removes it', () => {
     render(<GamePortal {...makeProps({ games: makeGames(), isPlaying: true })} />);
-    expect(screen.getByTestId('ipod-boot-overlay')).toBeInTheDocument();
+    const cover = screen.getByTestId('ipod-boot-overlay').parentElement!;
+    expect(cover).not.toHaveAttribute('data-lifting');
     act(() => {
       window.dispatchEvent(new CustomEvent(GAME_TRANSITION_READY_EVENT));
-      // Listener wraps setIsBooting in a rAF so a pending paint can settle;
-      // advance enough timers to let the rAF-shim flush under fake timers.
-      vi.advanceTimersByTime(50);
     });
+    expect(cover).toHaveAttribute('data-lifting');
+    fireEvent.transitionEnd(cover);
     expect(screen.queryByTestId('ipod-boot-overlay')).not.toBeInTheDocument();
   });
 

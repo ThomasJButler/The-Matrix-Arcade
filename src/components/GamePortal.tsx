@@ -1,4 +1,5 @@
 import React, { useRef, useCallback, useState, useEffect, useMemo, Suspense } from 'react';
+import { flushSync } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { HelpCircle, LogOut, Pause, Play, SkipBack, SkipForward, Trophy, VolumeX } from 'lucide-react';
 import { GAME_TITLES } from '../lib/asciiArt';
@@ -189,37 +190,21 @@ export function GamePortal({
     prevIsPlaying.current = isPlaying;
   }, [isPlaying, shouldReduceMotion, containerRef]);
 
-  // R83.G5 (upgraded in R83.G9): transition mask hides the 1-frame gap where
-  // Phaser's Scale.FIT canvas attaches at native size before resizing to fill
-  // the bezel — the intermediate frame otherwise shows the previous preview
-  // image pinned to the bottom-left of the newly-grown ipod-screen.
-  //
-  // Lifecycle:
-  // - MASK ON — synchronously in handlePlayPress (same React batch as the
-  //   parent's setIsPlaying(true)), so the very first commit after the click
-  //   already has the overlay rendered. Covers the full-bleed ipod-screen
-  //   inner box via `inset: 0`.
-  // - MASK OFF — whichever fires first: (a) GAME_TRANSITION_READY_EVENT,
-  //   dispatched by PhaserGame.tsx one rAF after Phaser's `ready` event, or
-  //   (b) a 500 ms safety timeout so a stalled / non-Phaser wrapper can't
-  //   pin the mask open.
-  // - Also primed via isPlaying→true as a belt-and-braces path for callers
-  //   (tests, future entry points) that flip isPlaying without going through
-  //   handlePlayPress. Reset on exit.
+  // the boot cover goes on with the click; the game says when it fits
   const [isBooting, setIsBooting] = useState(false);
+  const [isLifting, setIsLifting] = useState(false);
   useEffect(() => {
+    setIsLifting(false);
     if (!isPlaying) {
       setIsBooting(false);
       return;
     }
     setIsBooting(true);
 
-    const safety = window.setTimeout(() => setIsBooting(false), 500);
-    const onReady = () => {
-      // One rAF after ready so the first Phaser frame has fully painted before
-      // we reveal — pre-empts any last-millisecond canvas reflow.
-      requestAnimationFrame(() => setIsBooting(false));
-    };
+    // a last resort for a game that never says it is ready
+    const safety = window.setTimeout(() => setIsBooting(false), 3000);
+    // commit now, so the fade starts in the frame the game was drawn
+    const onReady = () => flushSync(() => setIsLifting(true));
     window.addEventListener(GAME_TRANSITION_READY_EVENT, onReady);
     return () => {
       window.clearTimeout(safety);
@@ -400,6 +385,7 @@ export function GamePortal({
       // the useEffect-driven toggle fires a frame late and Phaser's native-
       // size canvas flashes in the bottom-left of the grown bezel.
       setIsBooting(true);
+      setIsLifting(false);
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent(GAME_TRANSITION_BEGIN_EVENT));
       }
@@ -660,12 +646,16 @@ export function GamePortal({
                       />
                     </Suspense>
                   </GameErrorBoundary>
-                  {/* R83.G5 (R83.G10 upgrade): Matrix-terminal launcher hides
-                      Phaser's Scale.FIT mount flicker AND plays the 450 ms
-                      procedural boot sequence (phosphor warm-up → glyph sweep
-                      → scanline wipe). Lifts on GAME_TRANSITION_READY_EVENT or
-                      the 500 ms safety timeout — see `isBooting` effect. */}
-                  {isBooting && <IpodBootOverlay title={game.title} />}
+                  {/* the launcher covers the game until it fills its frame */}
+                  {isBooting && (
+                    <div
+                      className="ipod-boot-cover"
+                      data-lifting={isLifting ? '' : undefined}
+                      onTransitionEnd={(e) => { if (e.target === e.currentTarget) setIsBooting(false); }}
+                    >
+                      <IpodBootOverlay title={game.title} />
+                    </div>
+                  )}
                   {/* Screen-level pause scrim — mirrors the amber `.dashbar-centre.is-paused`
                       hue so eyes-on-screen players see the same affordance. Pointer-events
                       disabled so the underlying game canvas keeps its native cursor and

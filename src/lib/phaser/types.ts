@@ -115,13 +115,7 @@ export interface PauseStateChangedDetail {
  */
 export const GAME_TRANSITION_BEGIN_EVENT = 'matrix-arcade:game-transition-begin';
 
-/**
- * R83.G9 — dispatched by PhaserGame.tsx once the Phaser.Game instance fires
- * its internal `ready` event (input system initialised, first scene booted).
- * The transition mask listens for this to lift itself at the earliest moment
- * the game canvas is safe to reveal, with a 500 ms safety timeout as a backstop
- * in case `ready` never arrives (e.g. a non-Phaser game wrapper in future).
- */
+// sent by PhaserGame.tsx once the game is drawn to fit a still frame
 export const GAME_TRANSITION_READY_EVENT = 'matrix-arcade:game-transition-ready';
 
 /**
