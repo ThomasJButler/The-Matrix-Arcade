@@ -6,13 +6,25 @@ export interface ReaderBlockParts {
   artHeight?: number;
 }
 
+export interface ReaderBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface ReaderBlockPlace {
   top: number;
   sigilY?: number;
   textY: number;
   artY?: number;
   bottom: number;
+  // the brackets hold the words alone; the sigil and the art sit outside
+  frame: ReaderBox;
 }
+
+// the brackets, and the glyphs kept off the block, stand this far out
+export const BLOCK_PAD = 12;
 
 // where the reader puts one passage, measured before it types
 export const placeReaderBlock = (parts: ReaderBlockParts): ReaderBlockPlace => {
@@ -28,5 +40,11 @@ export const placeReaderBlock = (parts: ReaderBlockParts): ReaderBlockPlace => {
     textY,
     artY: parts.artHeight ? textY + parts.textHeight + gap : undefined,
     bottom: top + total,
+    frame: {
+      x: LAYOUT.BODY_TEXT_X - BLOCK_PAD,
+      y: Math.round(textY) - BLOCK_PAD,
+      w: LAYOUT.BODY_TEXT_WIDTH + BLOCK_PAD * 2,
+      h: Math.round(parts.textHeight) + BLOCK_PAD * 2,
+    },
   };
 };

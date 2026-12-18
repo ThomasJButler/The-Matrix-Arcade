@@ -20,4 +20,18 @@ describe('placing a passage in the reader', () => {
   it('starts a block too tall to centre under the title band, not over it', () => {
     expect(placeReaderBlock({ textHeight: 500 }).top).toBe(88);
   });
+
+  it('frames the words alone, so the brackets close above the art and open under the sigil', () => {
+    // 94 + 20 + 160 centres on 276, so the words start at 139
+    const withArt = placeReaderBlock({ textHeight: 94, artHeight: 160 });
+    expect(withArt.frame).toEqual({ x: 124, y: 127, w: 552, h: 118 });
+    expect(withArt.frame.y + withArt.frame.h).toBeLessThan(withArt.artY!);
+    const withSigil = placeReaderBlock({ sigilHeight: 139, textHeight: 120 });
+    expect(withSigil.frame.y).toBeGreaterThan(withSigil.sigilY! + 139);
+  });
+
+  it('keeps the frame on whole pixels when the browser measures a part of one', () => {
+    const { frame } = placeReaderBlock({ sigilHeight: 138.86, textHeight: 120.08 });
+    expect([frame.y, frame.h]).toEqual([284, 144]);
+  });
 });

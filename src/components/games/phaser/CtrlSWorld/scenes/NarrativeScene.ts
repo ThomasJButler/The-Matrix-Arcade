@@ -4,7 +4,7 @@ import { MATRIX_COLORS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
 import { CTRLS_SCENE_KEYS, CHARACTERS, PORTRAIT_CONFIG, PARALLAX_CONFIG, LAYOUT, CHARACTER_TICK_MAP, NARRATOR_TICK, STINGER_KEYS, SPEAKER_SPEED_MULTIPLIERS, type CharacterDef, type SpeakerRole } from '../config';
 import { CHARACTER_PORTRAITS, buildMonogramCard } from '../asciiArt';
 import { KEY_HINT_STYLE, keyHintCopy, slotImage } from '../kit';
-import { placeReaderBlock } from '../readerLayout';
+import { BLOCK_PAD, placeReaderBlock, type ReaderBox } from '../readerLayout';
 import { MUTED, TOKENS, toNumber } from '../../../../../lib/phaser/ui/tokens';
 import { TypewriterEngine } from '../engine/TypewriterEngine';
 import { TerminalEntryState } from '../engine/TerminalEntryState';
@@ -29,8 +29,6 @@ export interface NarrativeSceneData {
 const ASCII_FONT_SIZE = '7px';
 // the cursor sits this far after the last typed character
 const CURSOR_GAP_X = 2;
-// glyphs and particles stay this far outside the passage
-const KEEP_OUT_PAD = 12;
 // the shared rain is primary green; this keeps it dimmer than the story
 const RAIN_ALPHA_SCALE = 0.35;
 const CHOICE_FADE_DURATION = 400;
@@ -304,12 +302,10 @@ export class CtrlSNarrativeScene extends BaseScene {
   // the passage's art, made and measured with it, shown when it is done
   private pendingArt?: Phaser.GameObjects.Text;
   // where the current passage and what hangs off it sit; glyphs keep out
-  private keepOut = { x: 0, y: 0, w: 0, h: 0 };
-  // R83.CTRLS.25 — atmosphere glyph scatter + L-bracket zone borders. Glyphs
-  // drift slowly downward at 0.1-0.3 alpha so the frame reads as "Matrix
-  // terminal with live chatter"; L-brackets hug three zones (title band,
-  // body column bottom-left, portrait zone bottom-right) at 30 % alpha so
-  // the composition is framed without being caged.
+  private keepOut: ReaderBox = { x: 0, y: 0, w: 0, h: 0 };
+  // the words alone, and the lines under them; the brackets go round this
+  private frame: ReaderBox = { x: 0, y: 0, w: 0, h: 0 };
+  // glyphs drift down at 0.1-0.3 alpha, as background chatter
   private atmosphereGlyphs: Phaser.GameObjects.Text[] = [];
   private zoneBorders?: Phaser.GameObjects.Graphics;
 
@@ -462,10 +458,7 @@ export class CtrlSNarrativeScene extends BaseScene {
 
     this.createScanlineOverlay();
     this.createDreadVignette();
-    // R83.CTRLS.25 — funky layout atmosphere + chrome. Zone borders land
-    // first so the glyph scatter reads over them (background chatter, not
-    // framed UI). Both sit below the scanline/vignette overlays so the CRT
-    // noise reads above them.
+    // the brackets go in first, so the glyph scatter reads over them
     this.createZoneBorders();
     this.createAtmosphereGlyphs();
     this.playAmbientDrone();
@@ -592,17 +585,20 @@ export class CtrlSNarrativeScene extends BaseScene {
     if (place.sigilY !== undefined) this.chapterAscii?.setY(place.sigilY);
     if (place.artY !== undefined) this.pendingArt?.setY(place.artY);
     this.keepOut = {
-      x: LAYOUT.BODY_TEXT_X - KEEP_OUT_PAD,
-      y: place.top - KEEP_OUT_PAD,
-      w: LAYOUT.BODY_TEXT_WIDTH + KEEP_OUT_PAD * 2,
-      h: place.bottom - place.top + KEEP_OUT_PAD * 2,
+      x: LAYOUT.BODY_TEXT_X - BLOCK_PAD,
+      y: place.top - BLOCK_PAD,
+      w: LAYOUT.BODY_TEXT_WIDTH + BLOCK_PAD * 2,
+      h: place.bottom - place.top + BLOCK_PAD * 2,
     };
+    this.frame = place.frame;
     this.drawBrackets();
   }
 
-  // choices and the terminal hang below the passage; glyphs keep off them too
-  private extendKeepOut(bottom: number): void {
-    this.keepOut.h = Math.max(this.keepOut.h, bottom + KEEP_OUT_PAD - this.keepOut.y);
+  // choices and the terminal are words too: the brackets take them in
+  private growBelow(bottom: number): void {
+    for (const box of [this.keepOut, this.frame]) {
+      box.h = Math.max(box.h, bottom + BLOCK_PAD - box.y);
+    }
     this.drawBrackets();
   }
 
@@ -1074,7 +1070,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.applyPhosphorBloom(this.terminalHintLabel, PHOSPHOR_BLOOM_BLUR_BODY);
     this.terminalHintLabel.setAlpha(0.85);
     this.terminalContainer.add(this.terminalHintLabel);
-    this.extendKeepOut(cursorY + this.terminalHintLabel.height);
+    this.growBelow(cursorY + this.terminalHintLabel.height);
 
     this.terminalCaretTimer = 0;
     this.terminalCaretVisible = true;
@@ -1281,7 +1277,7 @@ export class CtrlSNarrativeScene extends BaseScene {
 
       cursorY += line.height + TERMINAL_LINE_GAP_Y;
     });
-    this.extendKeepOut(cursorY);
+    this.growBelow(cursorY);
 
     // R83.CTRLS.12 — success-only bonus hold. The 400 ms zoom pulse +
     // 400 ms flash from resolveTerminalSuccess need the final ending line
@@ -1397,7 +1393,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       cursorY += line.height + CHOICE_LINE_GAP_Y;
     });
 
-    this.extendKeepOut(cursorY);
+    this.growBelow(cursorY);
 
     this.highlightChoice(0);
   }
@@ -2139,22 +2135,21 @@ export class CtrlSNarrativeScene extends BaseScene {
     }
   }
 
-  // two corner brackets, top left and bottom right, frame the reading area
   private createZoneBorders(): void {
     this.zoneBorders = this.add.graphics();
     this.drawBrackets();
   }
 
-  // two corners round the passage, so the frame moves with what it holds
+  // two corners round the words alone; the sigil and the art sit outside
   private drawBrackets(): void {
     const g = this.zoneBorders;
     if (!g) return;
     g.clear();
-    if (!this.keepOut.w) return;
+    if (!this.frame.w) return;
     const arm = LAYOUT.BORDER_BRACKET_LENGTH;
     g.lineStyle(LAYOUT.BORDER_STROKE_WIDTH, MATRIX_COLORS.PRIMARY, LAYOUT.BORDER_ALPHA);
 
-    const { x: left, y: top, w, h } = this.keepOut;
+    const { x: left, y: top, w, h } = this.frame;
     g.beginPath();
     g.moveTo(left, top + arm);
     g.lineTo(left, top);

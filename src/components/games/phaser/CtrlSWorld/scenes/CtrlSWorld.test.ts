@@ -229,11 +229,12 @@ describe('NarrativeScene — centred reader wiring', () => {
     expect(placeSrc).toMatch(/placeReaderBlock\(/);
   });
 
-  it('redraws the corner brackets round each passage and what hangs below it', () => {
+  it('redraws the corner brackets round each passage\'s words and the lines that hang below them', () => {
     const proto = CtrlSNarrativeScene.prototype as unknown as Record<string, () => void>;
     expect(proto.placeBlock.toString()).toMatch(/drawBrackets\(\)/);
-    expect(proto.extendKeepOut.toString()).toMatch(/drawBrackets\(\)/);
-    expect(proto.drawBrackets.toString()).toMatch(/keepOut/);
+    expect(proto.growBelow.toString()).toMatch(/drawBrackets\(\)/);
+    expect(proto.drawBrackets.toString()).toMatch(/this\.frame/);
+    expect(proto.drawBrackets.toString()).not.toMatch(/keepOut/);
   });
 
   it('writes the story in the light token, the brightest text on screen', () => {
