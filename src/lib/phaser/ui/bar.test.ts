@@ -51,4 +51,17 @@ describe('bar', () => {
     expect([shown('Image'), w.__UI_ELEMENTS__]).toEqual([[], []]);
     delete w.__TEST__;
   });
+
+  it('goes into the container it is given, at positions inside it, and registers where it sits on the canvas', () => {
+    const w = window as Window & { __TEST__?: boolean; __UI_ELEMENTS__?: Array<{ bounds: { x: number; y: number } }> };
+    w.__TEST__ = true;
+    w.__UI_ELEMENTS__ = [];
+    const { scene, shown } = fakeScene();
+    const tile = scene.add.container(300, 200);
+    bar(scene, { kind: 'energy', x: -100, y: 20, h: 12, value: 0.5, parent: tile });
+    const [box] = shown('Container');
+    expect(box.children.map((c) => [c.frame, c.x, c.y])).toEqual([['bar.energy.frame', -100, 20], ['bar.energy.full', -100, 20]]);
+    expect([w.__UI_ELEMENTS__[0].bounds.x, w.__UI_ELEMENTS__[0].bounds.y]).toEqual([200, 220]);
+    delete w.__TEST__;
+  });
 });

@@ -9,6 +9,8 @@ export interface BarOptions {
   h: number;
   value: number;
   depth?: number;
+  // x and y are then relative to it, so the bar moves and fades with it
+  parent?: Phaser.GameObjects.Container;
 }
 
 export interface Bar {
@@ -27,6 +29,7 @@ export const bar = (scene: Phaser.Scene, o: BarOptions): Bar => {
   const frame = scene.add.image(o.x, o.y, UI_TEXTURE, `bar.${o.kind}.frame`).setOrigin(0).setDepth(o.depth ?? 0);
   frame.setScale(o.h / frame.height);
   const fill = scene.add.image(o.x, o.y, UI_TEXTURE, fillOf(o.kind, o.value)).setOrigin(0).setDepth(o.depth ?? 0);
+  o.parent?.add([frame, fill]);
   const handle: Bar = {
     setValue: (v) => {
       fill.setFrame(fillOf(o.kind, v)).setScale(frame.scaleX);
@@ -45,6 +48,6 @@ export const bar = (scene: Phaser.Scene, o: BarOptions): Bar => {
     },
   };
   const w = frame.displayWidth;
-  const entry = track(scene, { name: o.kind, part: `bar.${o.kind}`, bounds: { x: o.x, y: o.y, w, h: o.h }, textWidth: 0, innerWidth: w });
+  const entry = track(scene, { name: o.kind, part: `bar.${o.kind}`, bounds: { x: (o.parent?.x ?? 0) + o.x, y: (o.parent?.y ?? 0) + o.y, w, h: o.h }, textWidth: 0, innerWidth: w });
   return handle.setValue(o.value);
 };
