@@ -1,265 +1,123 @@
-/**
- * Neo Jump — MenuScene CONTROLS panel tripwire (R86.N3).
- *
- * Why this exists: Tom 2026-04-22 Neo Jump playtest asked "we need to show
- * the player what the controls are." R86.N3 adds a CONTROLS heading + a
- * five-row keycap legend (arrows, jetpack, shoot, pause, exit) so the
- * gameplay bindings are visible before START.
- *
- * Two contracts are locked here:
- *
- *  1. Pure maths: the three exported Y ratios (heading + first-row + row
- *     spacing) and the derived per-row positions sit strictly below the
- *     shared START button (`BaseScene.MENU_START_BUTTON_Y_RATIO = 0.75`,
- *     ~50 px tall → top edge ~0.708 on a 600-px canvas), stay inside the
- *     conventional 0.40–0.70 instruction band, and preserve the ≥10-px
- *     clearance Frogger R86.F5 + Invaders R85.I5 pinned as regression
- *     tripwires. If a future author raises any ratio past 0.70 or
- *     stretches row spacing, this test turns red.
- *
- *  2. Wiring: `create()` emits the heading in call 0, then five cue rows,
- *     each producing TWO `createMatrixText` calls (key + action) on the
- *     same Y — so a 5-item tuple yields 1 + 5 × 2 = 11 text calls in a
- *     deterministic order. Key strings must match `CONTROLS_ITEMS` so
- *     copy drift in the scene file is caught immediately.
- *
- * Phaser is mocked globally in src/test/setup.ts; the mock Scene factory
- * returns a plain object that breaks the prototype chain, so we re-bind
- * subclass methods manually (same trick the Frogger R86.F5 MenuScene
- * test uses) and stub `super.create()` via a temporary prototype
- * override.
- */
-
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import {
-  NeoJumpMenuScene,
-  CONTROLS_HEADING_Y_RATIO,
-  CONTROLS_FIRST_ROW_Y_RATIO,
-  CONTROLS_ROW_SPACING_Y_RATIO,
-  CONTROLS_HEADING_FONT_PX,
-  CONTROLS_ROW_FONT_PX,
-  CONTROLS_ITEMS,
-} from './MenuScene';
+import { NeoJumpMenuScene, CONTROLS_ITEMS, KEYS, LEGEND, LEGEND_NAMES } from './MenuScene';
 import { MenuScene as BaseMenuScene } from '@/lib/phaser/scenes/MenuScene';
+import { PLATFORM_KINDS, KIND_HEX } from '../look';
+import { TOKENS } from '@/lib/phaser/ui/tokens';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-/** Shared constants cribbed from BaseScene — kept literal here so a drift
- *  in BaseScene's ratio produces a visible test failure rather than a
- *  silent compensating change. */
-const START_BUTTON_Y_RATIO = 0.75;
-const START_BUTTON_HEIGHT_PX = 50;
-/** Neo Jump's canvas is 400 × 600 (see `GAME_CONFIG.WIDTH/HEIGHT`). */
-const NEO_JUMP_CANVAS_W = 400;
-const NEO_JUMP_CANVAS_H = 600;
+// the shared START button: centre at 0.75 of 600, 40 px tall
+const BUTTON_TOP = 600 * 0.75 - 20;
+const WIDTH = 400;
 
-function collectPrototypeMethods(cls: any): string[] {
-  const methods = new Set<string>();
-  let proto = cls.prototype;
-  while (proto && proto !== Object.prototype) {
-    for (const key of Object.getOwnPropertyNames(proto)) {
-      if (key !== 'constructor' && typeof proto[key] === 'function') {
-        methods.add(key);
-      }
-    }
-    proto = Object.getPrototypeOf(proto);
-  }
-  return [...methods];
+interface Said {
+  x: number;
+  y: number;
+  text: string;
+  style: { fontSize: string; color: string };
+  origin: number[];
 }
 
-function createTestMenu(width = NEO_JUMP_CANVAS_W, height = NEO_JUMP_CANVAS_H) {
+const makeMenu = () => {
   const scene = new NeoJumpMenuScene() as any;
-  for (const name of collectPrototypeMethods(NeoJumpMenuScene)) {
-    const fn = (NeoJumpMenuScene.prototype as any)[name];
-    if (typeof fn === 'function') scene[name] = fn.bind(scene);
-  }
+  scene.create = NeoJumpMenuScene.prototype.create.bind(scene);
+  scene.scale = { width: WIDTH, height: 600 };
+  const said: Said[] = [];
+  const pictures: Array<{ x: number; y: number; key: string; size: number[] }> = [];
+  scene.add = {
+    text: (x: number, y: number, text: string, style: Said['style']) => {
+      const entry: Said = { x, y, text, style, origin: [0, 0] };
+      said.push(entry);
+      return { setOrigin: (ox: number, oy = ox) => { entry.origin = [ox, oy]; return {}; } };
+    },
+    image: (x: number, y: number, key: string) => {
+      const entry = { x, y, key, size: [0, 0] };
+      pictures.push(entry);
+      return { setDisplaySize: (w: number, h: number) => { entry.size = [w, h]; return {}; } };
+    },
+  };
+  return { scene, said, pictures };
+};
 
-  // NeoJumpMenuScene.create() reads from this.game.config (not this.scale).
-  scene.game = { config: { width, height } };
-
-  const createMatrixText = vi.fn().mockImplementation(() => ({
-    setDepth: vi.fn().mockReturnThis(),
-    setAlpha: vi.fn().mockReturnThis(),
-    setColor: vi.fn().mockReturnThis(),
-    setOrigin: vi.fn().mockReturnThis(),
-  }));
-  scene.createMatrixText = createMatrixText;
-
-  return { scene, createMatrixText };
-}
-
-/** Compute the Y position for a given row index (0 = first row). */
-function rowYRatio(index: number): number {
-  return CONTROLS_FIRST_ROW_Y_RATIO + CONTROLS_ROW_SPACING_Y_RATIO * index;
-}
-
-describe('NeoJumpMenuScene — R86.N3 CONTROLS panel', () => {
-  let origBaseCreate: typeof BaseMenuScene.prototype.create;
+describe('NeoJumpMenuScene', () => {
+  let original: typeof BaseMenuScene.prototype.create;
 
   beforeEach(() => {
-    // Stub super.create() — exercise only the subclass body.
-    origBaseCreate = BaseMenuScene.prototype.create;
+    original = BaseMenuScene.prototype.create;
     BaseMenuScene.prototype.create = vi.fn();
   });
 
   afterEach(() => {
-    BaseMenuScene.prototype.create = origBaseCreate;
+    BaseMenuScene.prototype.create = original;
   });
 
-  describe('Y-ratio tuple — static layout invariants', () => {
-    it('heading + first-row ratios sit in the conventional 0.40–0.70 instruction band', () => {
-      expect(CONTROLS_HEADING_Y_RATIO).toBeGreaterThanOrEqual(0.40);
-      expect(CONTROLS_HEADING_Y_RATIO).toBeLessThanOrEqual(0.70);
-      expect(CONTROLS_FIRST_ROW_Y_RATIO).toBeGreaterThanOrEqual(0.40);
-      expect(CONTROLS_FIRST_ROW_Y_RATIO).toBeLessThanOrEqual(0.70);
-    });
+  it('lists move, jetpack and shoot; pause, mute and exit stay on the shared hint line', () => {
+    expect(CONTROLS_ITEMS.map((c) => [c.key, c.action])).toEqual([
+      ['\u2190 \u2192', 'MOVE'],
+      ['\u2191 / W', 'JETPACK'],
+      ['SPACE', 'SHOOT'],
+    ]);
+  });
 
-    it('row spacing is a small positive ratio — no overlap, no giant gaps', () => {
-      expect(CONTROLS_ROW_SPACING_Y_RATIO).toBeGreaterThan(0);
-      // Upper bound: a 10-px row font on 600-px canvas occupies ~1.7% of
-      // height. Spacing above 5% would look absurdly sparse.
-      expect(CONTROLS_ROW_SPACING_Y_RATIO).toBeLessThanOrEqual(0.05);
-    });
-
-    it('heading sits strictly above the first cue row', () => {
-      expect(CONTROLS_HEADING_Y_RATIO).toBeLessThan(CONTROLS_FIRST_ROW_Y_RATIO);
-    });
-
-    it('last cue row clears the START button on the 600-px Neo Jump canvas', () => {
-      const buttonTopY = NEO_JUMP_CANVAS_H * START_BUTTON_Y_RATIO - START_BUTTON_HEIGHT_PX / 2;
-      const lastRowY = NEO_JUMP_CANVAS_H * rowYRatio(CONTROLS_ITEMS.length - 1);
-      // Half-height (5 px) + 4 px safety gutter.
-      expect(lastRowY + CONTROLS_ROW_FONT_PX / 2 + 4).toBeLessThan(buttonTopY);
-    });
-
-    it('maintains ≥10-px clearance between last-row baseline and button top', () => {
-      // Guard against tuple drift: locking the same 10-px margin as Frogger
-      // R86.F5 prevents a future author bumping the spacing and re-creating
-      // the Invaders R85.I5 overlap.
-      const buttonTopY = NEO_JUMP_CANVAS_H * START_BUTTON_Y_RATIO - START_BUTTON_HEIGHT_PX / 2;
-      const lastRowBottomY = NEO_JUMP_CANVAS_H * rowYRatio(CONTROLS_ITEMS.length - 1) + CONTROLS_ROW_FONT_PX / 2;
-      expect(buttonTopY - lastRowBottomY).toBeGreaterThanOrEqual(10);
-    });
-
-    it('no row ratio equals or exceeds 0.70 (anti-regression ratchet)', () => {
-      // Mirrors the Frogger R86.F5 / Invaders R85.I5 tripwire — a future
-      // row-spacing bump that pushes any row ≥ 0.70 is a hard fail.
-      for (let i = 0; i < CONTROLS_ITEMS.length; i++) {
-        expect(rowYRatio(i)).toBeLessThan(0.70);
-      }
+  it('right-aligns every key and left-aligns its action 20 px apart, so no key can reach its action', () => {
+    const { scene, said } = makeMenu();
+    scene.create();
+    CONTROLS_ITEMS.forEach((item, i) => {
+      const key = said.find((s) => s.text === item.key)!;
+      const action = said.find((s) => s.text === item.action)!;
+      expect(key.origin[0], `${item.key} right-aligned`).toBe(1);
+      expect(action.origin[0], `${item.action} left-aligned`).toBe(0);
+      expect(action.x - key.x).toBe(KEYS.gap * 2);
+      expect(key.y).toBe(KEYS.y + KEYS.step * i);
+      expect(action.y).toBe(key.y);
+      // a key is as wide as its letters, and it ends where its text starts
+      expect(key.text.length * KEYS.font).toBeLessThanOrEqual(key.x);
     });
   });
 
-  describe('CONTROLS_ITEMS tuple — cue inventory', () => {
-    it('exposes exactly 5 entries (MOVE, JETPACK, SHOOT, PAUSE, EXIT)', () => {
-      expect(CONTROLS_ITEMS).toHaveLength(5);
-    });
-
-    it('declaration order groups gameplay cues first, exit last', () => {
-      const actions = CONTROLS_ITEMS.map((c) => c.action);
-      expect(actions).toEqual(['MOVE', 'JETPACK', 'SHOOT', 'PAUSE', 'EXIT']);
-    });
-
-    it('every key string is short (≤ 6 chars) so a 10-px font fits in the key column', () => {
-      for (const item of CONTROLS_ITEMS) {
-        expect(item.key.length).toBeLessThanOrEqual(6);
-      }
-    });
-
-    it('exposes the arrow + jetpack + shoot cues — Tom N3 playtest checklist', () => {
-      const keys = CONTROLS_ITEMS.map((c) => c.key);
-      expect(keys).toContain('← →');
-      expect(keys).toContain('↑ / W');
-      expect(keys).toContain('SPACE');
-    });
+  it('colours the keys the accent and the actions the primary, both tokens', () => {
+    const { scene, said } = makeMenu();
+    scene.create();
+    for (const item of CONTROLS_ITEMS) {
+      expect(said.find((s) => s.text === item.key)!.style.color).toBe(TOKENS.accent);
+      expect(said.find((s) => s.text === item.action)!.style.color).toBe(TOKENS.primary);
+    }
   });
 
-  describe('create() — wiring contract', () => {
-    it('emits heading first, then five key+action pairs (11 text calls total)', () => {
-      const { scene, createMatrixText } = createTestMenu();
-      scene.create();
-      // 1 heading + 5 rows × 2 columns = 11.
-      expect(createMatrixText).toHaveBeenCalledTimes(1 + CONTROLS_ITEMS.length * 2);
+  it('draws the five platforms from their own textures, each named under in its colour, apart from each other', () => {
+    const { scene, said, pictures } = makeMenu();
+    scene.create();
+    expect(pictures.map((p) => p.key)).toEqual(PLATFORM_KINDS.map((k) => `platform_sprite_${k}`));
+    for (const p of pictures) expect(p.size).toEqual([LEGEND.picture.w, LEGEND.picture.h]);
+    const names = said.filter((s) => Object.values(LEGEND_NAMES).includes(s.text));
+    expect(names.map((n) => n.text)).toEqual(PLATFORM_KINDS.map((k) => LEGEND_NAMES[k]));
+    expect(names.map((n) => n.style.color)).toEqual(PLATFORM_KINDS.map((k) => KIND_HEX[k]));
+    pictures.forEach((p, i) => {
+      expect(names[i].x).toBe(p.x);
+      // a name is 8 px a letter and sits in its own column
+      expect(names[i].text.length * LEGEND.name).toBeLessThanOrEqual(LEGEND.column);
+      if (i > 0) expect(p.x - pictures[i - 1].x).toBe(LEGEND.column);
     });
+    expect(pictures[0].x - LEGEND.picture.w / 2).toBeGreaterThanOrEqual(0);
+    expect(pictures[4].x + LEGEND.picture.w / 2).toBeLessThanOrEqual(WIDTH);
+  });
 
-    it('renders the CONTROLS heading as call 0 with the exported font size', () => {
-      const { scene, createMatrixText } = createTestMenu();
-      scene.create();
-      const headingCall = createMatrixText.mock.calls[0];
-      // Signature: createMatrixText(x, y, text, size, colour?)
-      expect(headingCall[2]).toBe('CONTROLS');
-      expect(headingCall[3]).toBe(CONTROLS_HEADING_FONT_PX);
-    });
+  it('keeps the keys above the legend and the legend 10 px above the START button', () => {
+    const lastKey = KEYS.y + KEYS.step * (CONTROLS_ITEMS.length - 1) + KEYS.font / 2;
+    expect(lastKey).toBeLessThan(LEGEND.y - LEGEND.picture.h / 2);
+    expect(LEGEND.y + 18 + LEGEND.name / 2 + 10).toBeLessThanOrEqual(BUTTON_TOP);
+  });
 
-    it('places the heading on CONTROLS_HEADING_Y_RATIO (not a hard-coded y)', () => {
-      const { scene, createMatrixText } = createTestMenu();
-      scene.create();
-      expect(createMatrixText.mock.calls[0][1]).toBeCloseTo(
-        NEO_JUMP_CANVAS_H * CONTROLS_HEADING_Y_RATIO,
-        6,
-      );
-    });
+  it('makes eleven Text objects, as before, so the seeded platform order does not move', () => {
+    const { scene, said } = makeMenu();
+    scene.create();
+    expect(said).toHaveLength(11);
+  });
 
-    it('emits key + action strings in declared CONTROLS_ITEMS order', () => {
-      const { scene, createMatrixText } = createTestMenu();
-      scene.create();
-      // Rows start at call 1 (call 0 is the heading). Pairs are
-      // (key, action) — key first, action second for each row.
-      const rowCalls = createMatrixText.mock.calls.slice(1);
-      const pairs: Array<[string, string]> = [];
-      for (let i = 0; i < rowCalls.length; i += 2) {
-        pairs.push([rowCalls[i][2] as string, rowCalls[i + 1][2] as string]);
-      }
-      expect(pairs).toEqual(CONTROLS_ITEMS.map((c) => [c.key, c.action]));
-    });
-
-    it('positions each row on the derived Y ratio (first row + spacing × index)', () => {
-      const { scene, createMatrixText } = createTestMenu();
-      scene.create();
-      const rowCalls = createMatrixText.mock.calls.slice(1);
-      for (let i = 0; i < CONTROLS_ITEMS.length; i++) {
-        const keyCall = rowCalls[i * 2];
-        const actionCall = rowCalls[i * 2 + 1];
-        const expectedY = NEO_JUMP_CANVAS_H * rowYRatio(i);
-        expect(keyCall[1]).toBeCloseTo(expectedY, 6);
-        expect(actionCall[1]).toBeCloseTo(expectedY, 6);
-      }
-    });
-
-    it('keys sit left of actions inside each row (two-column keycap layout)', () => {
-      const { scene, createMatrixText } = createTestMenu();
-      scene.create();
-      const rowCalls = createMatrixText.mock.calls.slice(1);
-      for (let i = 0; i < CONTROLS_ITEMS.length; i++) {
-        const keyX = rowCalls[i * 2][0] as number;
-        const actionX = rowCalls[i * 2 + 1][0] as number;
-        expect(keyX).toBeLessThan(actionX);
-      }
-    });
-
-    it('honours canvas-height scaling — legend rescales with a shorter canvas', () => {
-      const { scene: sceneTall, createMatrixText: textTall } = createTestMenu(NEO_JUMP_CANVAS_W, 600);
-      sceneTall.create();
-      const tallHeadingY = textTall.mock.calls[0][1] as number;
-
-      const { scene: sceneShort, createMatrixText: textShort } = createTestMenu(NEO_JUMP_CANVAS_W, 400);
-      sceneShort.create();
-      const shortHeadingY = textShort.mock.calls[0][1] as number;
-
-      expect(tallHeadingY).toBeCloseTo(600 * CONTROLS_HEADING_Y_RATIO, 6);
-      expect(shortHeadingY).toBeCloseTo(400 * CONTROLS_HEADING_Y_RATIO, 6);
-      expect(tallHeadingY).toBeGreaterThan(shortHeadingY);
-    });
-
-    it('rows share their key + action Y position (pair ordering does not skew the baseline)', () => {
-      const { scene, createMatrixText } = createTestMenu();
-      scene.create();
-      const rowCalls = createMatrixText.mock.calls.slice(1);
-      for (let i = 0; i < CONTROLS_ITEMS.length; i++) {
-        const keyY = rowCalls[i * 2][1] as number;
-        const actionY = rowCalls[i * 2 + 1][1] as number;
-        expect(keyY).toBeCloseTo(actionY, 6);
-      }
-    });
+  it('draws in no colour outside the tokens and the platform names', () => {
+    const { scene, said } = makeMenu();
+    scene.create();
+    const allowed: string[] = [...Object.values(TOKENS), ...Object.values(KIND_HEX)];
+    for (const s of said) expect(allowed).toContain(s.style.color);
   });
 });
