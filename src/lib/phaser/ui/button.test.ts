@@ -26,6 +26,17 @@ describe('button', () => {
     expect(onClick).toHaveBeenCalledOnce();
   });
 
+  it('changes its label in place and keeps the registry\'s text width true to it', () => {
+    const w = window as Window & { __TEST__?: boolean; __UI_ELEMENTS__?: Array<{ name: string; textWidth: number }> };
+    w.__TEST__ = true;
+    w.__UI_ELEMENTS__ = [];
+    const { scene, shown } = fakeScene();
+    button(scene, { ...start, kind: 'secondary', label: 'NORMAL' }).setLabel('< HARD >');
+    expect(shown('Text').map((t) => t.text)).toEqual(['< HARD >']);
+    expect(w.__UI_ELEMENTS__.map((e) => [e.name, e.textWidth])).toEqual([['NORMAL', shown('Text')[0].width]]);
+    delete w.__TEST__;
+  });
+
   it('shows the hover frame under the pointer and while it has keyboard focus', () => {
     const { scene, shown } = fakeScene();
     const startButton = button(scene, start);

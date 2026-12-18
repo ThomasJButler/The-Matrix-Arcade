@@ -20,6 +20,7 @@ const states = { primary: ['normal', 'hover', 'pressed'], secondary: ['normal', 
 export type UiButton = Phaser.GameObjects.Container & {
   setFocused: (on: boolean) => UiButton;
   setDisabled: (on: boolean) => UiButton;
+  setLabel: (text: string) => UiButton;
 };
 
 const plainRect = (scene: Phaser.Scene, o: ButtonOptions): Phaser.GameObjects.Rectangle => {
@@ -67,9 +68,10 @@ export const button = (scene: Phaser.Scene, o: ButtonOptions): UiButton => {
   const handle = Object.assign(box, {
     setFocused: (on: boolean) => { focused = on; show(); return handle; },
     setDisabled: (on: boolean) => { disabled = on; show(); return handle; },
+    setLabel: (text: string) => { label.setText(text); entry.textWidth = label.width; return handle; },
   });
   const caps = insetsOf(scene, `${part}.normal`);
-  track(scene, {
+  const entry = track(scene, {
     name: o.label,
     part,
     bounds: { x: o.x - o.w / 2, y: o.y - o.h / 2, w: o.w, h: o.h },
