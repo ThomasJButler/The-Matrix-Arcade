@@ -20,7 +20,7 @@ export const GAME_CONFIG = {
   // 40 px over the old 600 hold the HUD band above the lanes
   HEIGHT: 640,
 
-  /** Lanes start under the HUD band */
+  // lanes start under the HUD band
   LANE_TOP: 56,
 
   /** Grid settings - 64x64 sprites */
@@ -113,8 +113,8 @@ export const GAME_CONFIG = {
 
   /** Lane visual colours */
   LANE_COLORS: {
-    SAFE_ZONE: 0x001a00,
-    ROAD_SURFACE: 0x0a0a0a,
+    SAFE_ZONE: 0x003300,
+    ROAD_SURFACE: 0x001100,
     ROAD_MARKING: 0x003300,
     FINISH_LINE: 0x00ff00,
     START_ZONE: 0x001100,

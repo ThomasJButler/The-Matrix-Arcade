@@ -10,8 +10,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { FroggerGameScene } from './GameScene';
 import { GAME_CONFIG, ACHIEVEMENTS } from '../config';
-import { MATRIX_COLORS } from '../../../../../lib/phaser/types';
 import Phaser from 'phaser';
+
+// the mocked Phaser has no UUID, so the seeded-draw helpers are stubbed
+const burn = vi.hoisted(() => vi.fn());
+vi.mock('../quiet', () => ({ quietly: <T,>(make: () => T) => make(), burn }));
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -62,7 +65,6 @@ function createTestScene(): any {
     kungFuCharges: GAME_CONFIG.KUNG_FU.MAX_CHARGES,
     kungFuTotalUsed: 0,
     lastKungFuTime: 0,
-    kungFuIcons: [],
     isCountingDown: true,
     countdownValue: GAME_CONFIG.COUNTDOWN.DURATION,
   };
@@ -80,19 +82,11 @@ function createTestScene(): any {
   // Phaser time (used by activatePowerUp / incrementCombo / kungFu)
   scene.time = { now: 0 };
 
-  // UI text objects
-  scene.scoreText = { setText: vi.fn() };
-  scene.distanceText = { setText: vi.fn() };
-  scene.comboText = { setText: vi.fn(), setVisible: vi.fn(), setAlpha: vi.fn() };
-  scene.levelText = { setText: vi.fn() };
-
-  // Power-up display container
-  scene.powerUpDisplay = {
-    getByName: vi.fn().mockReturnValue(null),
-    length: 0,
-    add: vi.fn(),
-    each: vi.fn(),
-  };
+  // the HUD, the points that rise off the frog and its halo
+  scene.hud = { update: vi.fn(), say: vi.fn() };
+  const chain = () => ({ setText: vi.fn().mockReturnThis(), setPosition: vi.fn().mockReturnThis(), setAlpha: vi.fn().mockReturnThis(), setVisible: vi.fn().mockReturnThis(), destroy: vi.fn() });
+  scene.pop = chain();
+  scene.halo = chain();
 
   // Player sprite
   scene.player = {
@@ -104,7 +98,7 @@ function createTestScene(): any {
   };
 
   // Tweens (used by playerDeath / checkProgress)
-  scene.tweens = { add: vi.fn() };
+  scene.tweens = { add: vi.fn(), killTweensOf: vi.fn() };
 
   // Cameras (screen shake on death)
   scene.cameras = { main: { shake: vi.fn(), flash: vi.fn() } };
@@ -120,6 +114,8 @@ function createTestScene(): any {
       lineStyle: vi.fn().mockReturnThis(),
       strokeCircle: vi.fn().mockReturnThis(),
       setDepth: vi.fn().mockReturnThis(),
+      fillEllipse: vi.fn().mockReturnThis(),
+      strokeEllipse: vi.fn().mockReturnThis(),
       x: 0,
       y: 0,
       destroy: vi.fn(),
@@ -169,6 +165,7 @@ function createMockEnemy() {
     destroy: vi.fn(),
     setActive: vi.fn(),
     setVisible: vi.fn(),
+    setDepth: vi.fn(),
     verticalSpeed: 0,
     active: true,
   };
@@ -360,7 +357,7 @@ describe('FroggerGameScene', () => {
       scene.time.now = 0;
       scene.activatePowerUp('neo_mode', 3000);
       scene.updatePowerUps(3001);
-      expect(scene.player.setTint).toHaveBeenCalledWith(MATRIX_COLORS.PRIMARY);
+      expect(scene.player.setTint).toHaveBeenCalledWith(0xccffcc);
     });
   });
 
@@ -445,9 +442,9 @@ describe('FroggerGameScene', () => {
       expect(scene.score).toBe(80);
     });
 
-    it('should update scoreText when addScore is called', () => {
+    it('should hand the new score to the HUD when addScore is called', () => {
       scene.addScore(200);
-      expect(scene.scoreText.setText).toHaveBeenCalled();
+      expect(scene.hud.update).toHaveBeenLastCalledWith(expect.objectContaining({ score: 200 }));
     });
   });
 
@@ -528,9 +525,9 @@ describe('FroggerGameScene', () => {
       expect(scene.isGameOver).toBe(true);
     });
 
-    it('should tint the player red on death', () => {
+    it('should tint the player in the danger token on death', () => {
       scene.playerDeath(createMockEnemy());
-      expect(scene.player.setTint).toHaveBeenCalledWith(0xff0000);
+      expect(scene.player.setTint).toHaveBeenCalledWith(0xff3366);
     });
 
     it('should play the frogger death sound on death', () => {
@@ -757,7 +754,7 @@ describe('FroggerGameScene', () => {
         const enemy = createMockEnemy();
         scene.handleEnemyCollision(enemy);
         expect(scene.isGameOver).toBe(false);
-        expect(scene.player.setTint).not.toHaveBeenCalledWith(MATRIX_COLORS.RED);
+        expect(scene.player.setTint).not.toHaveBeenCalledWith(0xff3366);
       });
 
       it('should suppress enemy collisions once isGameOver is set (belt-and-suspenders)', () => {
@@ -963,90 +960,6 @@ describe('FroggerGameScene', () => {
     it('puts a row centre at y56 plus half a cell before the layout is known', () => {
       scene.laneYPos = [];
       expect(scene.rowToY(0)).toBe(88);
-    });
-  });
-
-  // -----------------------------------------------------------------------
-  // R86.F3 — Kung Fu HUD positioning (regression tripwire)
-  //
-  // Tom's R86 playtest: the Kung Fu charge icons were "cut off" along the
-  // canvas floor (old baseY = HEIGHT-35 → icon bottoms at y=589, 11px clear
-  // of 600) and the 7px label fused with the START safe-zone backdrop. Fix
-  // moves the HUD into the top-left gutter alongside Score/Distance/Combo.
-  // These assertions pin the new layout so any future regression that drops
-  // the HUD back under the play area turns the gate red.
-  // -----------------------------------------------------------------------
-  describe('R86.F3 — Kung Fu HUD positioning', () => {
-    function addTextCalls(): Array<[number, number, string, Record<string, unknown>]> {
-      return (scene.add.text as any).mock.calls;
-    }
-    function addSpriteCalls(): Array<[number, number, string]> {
-      return (scene.add.sprite as any).mock.calls;
-    }
-    function parseFontPx(value: string | undefined): number | null {
-      const match = (value ?? '').match(/(\d+)px/);
-      return match ? Number(match[1]) : null;
-    }
-
-    it('renders the label in the top-left HUD stack, not the bottom', () => {
-      scene.createKungFuDisplay();
-      const labelCall = addTextCalls().find((c) => c[2] === 'KUNG FU [K]');
-      expect(labelCall).toBeDefined();
-      const [x, y] = labelCall!;
-      expect(x).toBe(10); // left gutter column (matches Score/Distance/Combo)
-      expect(y).toBeGreaterThanOrEqual(60); // below Combo (y=55)
-      expect(y).toBeLessThan(GAME_CONFIG.HEIGHT / 2); // squarely in top half
-    });
-
-    it('paints the label at a readable font size (>=10px)', () => {
-      scene.createKungFuDisplay();
-      const labelCall = addTextCalls().find((c) => c[2] === 'KUNG FU [K]');
-      const style = labelCall![3] as { fontSize?: string };
-      const px = parseFontPx(style.fontSize);
-      expect(px).not.toBeNull();
-      expect(px!).toBeGreaterThanOrEqual(10);
-    });
-
-    it('stacks all three charge icons in the top-left HUD gutter', () => {
-      scene.createKungFuDisplay();
-      const iconCalls = addSpriteCalls().filter((c) => c[2] === 'kung_fu_icon');
-      expect(iconCalls).toHaveLength(GAME_CONFIG.KUNG_FU.MAX_CHARGES);
-
-      const ys = iconCalls.map((c) => c[1]);
-      expect(new Set(ys).size).toBe(1); // all icons share a baseline
-
-      for (const [x, y] of iconCalls) {
-        // The 25° perspective taper keeps x<120 dark through rows 0-2, so
-        // icons here never paint over a road lane.
-        expect(x).toBeLessThan(120);
-        expect(y).toBeLessThan(GAME_CONFIG.HEIGHT / 2);
-      }
-    });
-
-    it('keeps every icon clear of the canvas floor (regression: no more clipping)', () => {
-      scene.createKungFuDisplay();
-      const iconCalls = addSpriteCalls().filter((c) => c[2] === 'kung_fu_icon');
-      // 24×24 icons, default origin 0.5/0.5 → bottom edge = centre y + 12.
-      // Require ≥100px of clearance from the canvas floor so that portal
-      // frame rounding / bezel padding cannot ever clip the HUD again.
-      for (const [, y] of iconCalls) {
-        expect(y + 12).toBeLessThanOrEqual(GAME_CONFIG.HEIGHT - 100);
-      }
-    });
-
-    it('orders label above icons (label.y < icon.y)', () => {
-      scene.createKungFuDisplay();
-      const labelCall = addTextCalls().find((c) => c[2] === 'KUNG FU [K]');
-      const iconCalls = addSpriteCalls().filter((c) => c[2] === 'kung_fu_icon');
-      const labelY = labelCall![1];
-      for (const [, iconY] of iconCalls) {
-        expect(iconY).toBeGreaterThan(labelY);
-      }
-    });
-
-    it('populates kungFuIcons with MAX_CHARGES sprites (wiring preserved)', () => {
-      scene.createKungFuDisplay();
-      expect(scene.kungFuIcons).toHaveLength(GAME_CONFIG.KUNG_FU.MAX_CHARGES);
     });
   });
 
@@ -1333,15 +1246,11 @@ describe('FroggerGameScene', () => {
       scene.tweens = { add: vi.fn(), killTweensOf: vi.fn() };
       scene.level = 1;
       scene.playerRow = 0;
-      // Let the real showLevelUpText run — scene.add.text is already mocked.
+      // the banner is news on the HUD's one plate now
       scene.checkProgress();
 
-      const textCalls = (scene.add.text as any).mock.calls;
-      const levelBanner = textCalls.find(
-        (c: unknown[]) => typeof c[2] === 'string' && (c[2] as string).startsWith('LEVEL '),
-      );
-      expect(levelBanner).toBeDefined();
-      expect(levelBanner![2]).toBe('LEVEL 2');
+      expect(scene.hud.say).toHaveBeenCalledWith('LEVEL 2  +500', '#00FFAA', 1500);
+      expect(scene.add.text).not.toHaveBeenCalled();
     });
   });
 
@@ -1760,7 +1669,7 @@ describe('FroggerGameScene', () => {
       // or "LEVEL: " (mid-tween). Locks the order: increment → updateUI.
       scene.level = 2;
       scene.triggerLevelUp();
-      expect(scene.levelText.setText).toHaveBeenCalledWith('LEVEL: 3');
+      expect(scene.hud.update).toHaveBeenLastCalledWith(expect.objectContaining({ level: 3 }));
     });
   });
 
@@ -1831,6 +1740,7 @@ describe('FroggerGameScene', () => {
       const pillMock = {
         setActive: vi.fn(),
         setVisible: vi.fn(),
+        setDepth: vi.fn(),
         pillType: null as string | null,
       };
       scene.pills = { get: vi.fn().mockReturnValue(pillMock) };
@@ -1862,6 +1772,7 @@ describe('FroggerGameScene', () => {
       const pillMock = {
         setActive: vi.fn(),
         setVisible: vi.fn(),
+        setDepth: vi.fn(),
         pillType: null as string | null,
       };
       scene.pills = { get: vi.fn().mockReturnValue(pillMock) };
@@ -1890,6 +1801,7 @@ describe('FroggerGameScene', () => {
       const pillMock = {
         setActive: vi.fn(),
         setVisible: vi.fn(),
+        setDepth: vi.fn(),
         pillType: null as string | null,
       };
       scene.pills = { get: vi.fn().mockReturnValue(pillMock) };
@@ -1997,7 +1909,7 @@ describe('FroggerGameScene', () => {
       expect(scene.cameras.main.shake).toHaveBeenCalledWith(200, 0.012);
     });
 
-    it('playerDeath locks red-flash to (120, 255, 0, 0, false, undefined, undefined, 0.25)', () => {
+    it('playerDeath locks the danger flash to (120, 255, 51, 102, false, undefined, undefined, 0.25)', () => {
       // Direct guard against a copy/paste from triggerLevelUp's GREEN
       // celebratory flash (150, 0, 255, 0, ..., 0.15) — a future "extract
       // common flash helper" refactor could silently swap lethal
@@ -2006,8 +1918,8 @@ describe('FroggerGameScene', () => {
       expect(scene.cameras.main.flash).toHaveBeenCalledWith(
         120,
         255,
-        0,
-        0,
+        51,
+        102,
         false,
         undefined,
         undefined,
@@ -2138,52 +2050,12 @@ describe('FroggerGameScene', () => {
     // (3) showLevelUpText banner cleanup
     // ---------------------------------------------------------------------
 
-    it('showLevelUpText tween onComplete destroys the banner text node', () => {
-      // "Backdrop lingering" tripwire. Without destroy() the banner is a
-      // long-lived Phaser.GameObjects.Text at depth 200; a 5-cross run
-      // would stack 5 live text nodes on the scene graph, each still
-      // registered for the update loop. The destroy IS the cleanup
-      // contract — test it directly by invoking the captured onComplete.
-      const destroy = vi.fn();
-      scene.add.text = vi.fn().mockReturnValue({
-        setOrigin: vi.fn().mockReturnThis(),
-        setDepth: vi.fn().mockReturnThis(),
-        destroy,
-      });
-      scene.tweens = { add: vi.fn(), killTweensOf: vi.fn() };
+    it('showLevelUpText makes no Text and takes the one Text of draws the old banner took', () => {
+      // the seeded traffic after a level-up counts on the old banner's draws
+      burn.mockClear();
       scene.showLevelUpText();
-
-      const config = (scene.tweens.add as any).mock.calls.at(-1)?.[0];
-      expect(typeof config?.onComplete).toBe('function');
-      expect(destroy).not.toHaveBeenCalled();
-
-      config.onComplete();
-      expect(destroy).toHaveBeenCalledTimes(1);
-    });
-
-    it('showLevelUpText tween uses alpha=0 + y-rise + scale=1.5 + duration=1000 feel literals', () => {
-      // The banner's four-key motion signature: fade out, rise 50 px,
-      // scale up 50%, over 1 s. A "clean up" refactor that drops the
-      // scale or the y-rise would render the banner as a static fade,
-      // losing the satisfying "level up" legibility Tom expects. Lock
-      // every literal so the feel survives untouched.
-      scene.add.text = vi.fn().mockReturnValue({
-        setOrigin: vi.fn().mockReturnThis(),
-        setDepth: vi.fn().mockReturnThis(),
-        destroy: vi.fn(),
-      });
-      scene.tweens = { add: vi.fn(), killTweensOf: vi.fn() };
-      scene.showLevelUpText();
-
-      const config = (scene.tweens.add as any).mock.calls.at(-1)?.[0];
-      expect(config.alpha).toBe(0);
-      expect(config.scale).toBe(1.5);
-      expect(config.duration).toBe(1000);
-      expect(config.ease).toBe('Quad.easeOut');
-      // y rises by 50 px from HEIGHT/2 (startY isn't in the tween target
-      // list, only the destination, so verify the destination equals
-      // HEIGHT/2 - 50 which is what the source arithmetic computes).
-      expect(config.y).toBe(GAME_CONFIG.HEIGHT / 2 - 50);
+      expect(scene.add.text).not.toHaveBeenCalled();
+      expect(burn).toHaveBeenCalledWith(1);
     });
   });
 });
