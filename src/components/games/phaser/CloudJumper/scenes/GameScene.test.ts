@@ -622,6 +622,27 @@ describe('CloudJumperGameScene', () => {
       expect(scene.hud.update).toHaveBeenLastCalledWith(expect.objectContaining({ score: 123 }));
     });
 
+    it('scores nothing for a cloud the fading player lands on once the run has ended', () => {
+      scene.distance = 1234;
+      scene.playerDeath();
+      scene.handleCloudCollision(createMockCloud('normal'));
+      scene.handleCloudCollision(createMockCloud('moving'));
+      playFrame(scene, 0);
+      expect(scene.hud.update).toHaveBeenLastCalledWith(expect.objectContaining({ score: 123 }));
+    });
+
+    it('leaves a pickup where it is when the fading player passes through it: no points, no news, no count', () => {
+      const item = createMockItem();
+      scene.distance = 1234;
+      scene.playerDeath();
+      scene.collectItem(item);
+      playFrame(scene, 0);
+      expect(scene.hud.update).toHaveBeenLastCalledWith(expect.objectContaining({ score: 123 }));
+      expect(scene.hud.pickedUp).not.toHaveBeenCalled();
+      expect(scene.collectiblesCount).toBe(0);
+      expect(item.body.enable).toBe(true);
+    });
+
     it('counts a pickup once, though the overlap fires on every frame of its fade', () => {
       const item = createMockItem();
       scene.distance = 1234;

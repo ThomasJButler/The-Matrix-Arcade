@@ -526,8 +526,9 @@ export class CloudJumperGameScene extends BaseScene {
   }
 
   private award(points: number): void {
-    // the player bounces on the first cloud through the countdown
-    if (this.isCountingDown) return;
+    // the player bounces on the first cloud through the countdown,
+    // and still touches clouds through the 600 ms fade of a death
+    if (this.isCountingDown || this.isGameOver) return;
     this.awarded += points;
     this.score += points;
   }
@@ -536,6 +537,7 @@ export class CloudJumperGameScene extends BaseScene {
    * Collect item
    */
   private collectItem(item: Collectible): void {
+    if (this.isGameOver) return;
     // the overlap fires on every frame of the fade; a pickup counts once
     const body = item.body as Phaser.Physics.Arcade.Body;
     if (!body.enable) return;
