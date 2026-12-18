@@ -6,6 +6,9 @@ import { openPortal, reachPlay, showScene } from '../support/reach-play';
 import { MUTED, PANEL_FILL, TOKENS } from '../../src/lib/phaser/ui/tokens';
 import { partFaults, wordFaults, type Part, type Words } from './rules';
 import { KNOWN_GLITCHES, type State } from './known';
+import { getChapterTitle, TOTAL_CHAPTERS } from '../../src/data/ctrlsChapters';
+import { ITEMS } from '../../src/data/items';
+import { PUZZLES } from '../../src/data/puzzles';
 
 interface Shown {
   type: string;
@@ -141,8 +144,6 @@ const faultsNow = async (page: Page, state: State, shared: boolean): Promise<str
   return [...new Set(faults)].map((f) => `${state}: ${f}`);
 };
 
-// ctrl-s draws its own menu; rhythm hacker's now meets the palette
-const OWN_MENU = ['ctrl-s-world'];
 const GAME_OVER = { score: 1200, highScore: 5000, reason: 'OUT OF LIVES', stats: [{ label: 'Level', value: 3 }, { label: 'Time', value: '1:05' }] };
 
 const walkThrough = async (page: Page, game: GameUnderTest): Promise<string[]> => {
@@ -152,7 +153,7 @@ const walkThrough = async (page: Page, game: GameUnderTest): Promise<string[]> =
   await ensurePhaserFocus(page);
   // the same menu settle as the playthroughs
   await page.waitForTimeout(3_000);
-  faults.push(...await faultsNow(page, 'menu', !OWN_MENU.includes(game.id)));
+  faults.push(...await faultsNow(page, 'menu', true));
 
   await game.beginPlay(page);
   await ensurePhaserFocus(page);
@@ -658,4 +659,143 @@ test('Rhythm Hacker: the menu buttons keep off HOW TO PLAY, the longest track na
     expect(left || right, `${p.part} ${p.name} stays out of the lanes`).toBe(true);
   }
   expect(partFaults(play.parts, play.canvas), 'HUD parts against each other').toEqual([]);
+});
+
+// the map's checks for CTRL-S World: no failed request, the longest chapter
+// title inside its tile, every modal's text inside the dialog's inner rect
+interface Looked {
+  words: Words[];
+  parts: Part[];
+  canvas: { w: number; h: number };
+}
+
+const lookAtScene = (page: Page, key: string): Promise<Looked> => page.evaluate((sceneKey) => {
+  const game = (window as unknown as { __PHASER_GAME__: ArcadeGame & { scene: { getScene: (k: string) => { children: { list: Shown[] } } } } }).__PHASER_GAME__;
+  const words: Words[] = [];
+  const walk = (list: Shown[]): void => {
+    for (const shown of list) {
+      if (shown.visible === false || (shown.alpha ?? 1) < 0.05) continue;
+      if (shown.type === 'Text' && shown.text?.trim() && shown.getBounds) {
+        const b = shown.getBounds();
+        words.push({ scene: sceneKey, text: shown.text, bounds: { x: b.x, y: b.y, w: b.width, h: b.height } });
+      }
+      walk(shown.list ?? []);
+    }
+  };
+  walk(game.scene.getScene(sceneKey).children.list);
+  const parts = ((window as unknown as { __UI_ELEMENTS__?: Part[] }).__UI_ELEMENTS__ ?? []).filter((e) => e.scene === sceneKey);
+  return { words, parts, canvas: { w: Number(game.config.width), h: Number(game.config.height) } };
+}, key);
+
+// panel.dialog's insets at the size it is drawn: l130 r70 t70 b40 kit units, halved
+const DIALOG_INSET = { left: 65, right: 35, top: 35, bottom: 20 };
+
+const modalFaults = async (page: Page, key: string, label: string): Promise<string[]> => {
+  const seen = await lookAtScene(page, key);
+  const dialog = seen.parts.find((p) => p.part === 'panel.dialog');
+  if (!dialog) return [`${label}: no dialog panel on screen`];
+  const d = dialog.bounds;
+  const inner = { x: d.x + DIALOG_INSET.left, y: d.y + DIALOG_INSET.top, r: d.x + d.w - DIALOG_INSET.right, b: d.y + d.h - DIALOG_INSET.bottom };
+  const faults: string[] = [];
+  for (const w of seen.words) {
+    const b = w.bounds;
+    // the title strip holds the header line, between the dialog's top and its inner rect
+    const inStrip = b.y >= d.y && b.y + b.h <= inner.y && b.x >= d.x && b.x + b.w <= d.x + d.w;
+    const inside = b.x >= inner.x - 0.5 && b.y >= inner.y - 0.5 && b.x + b.w <= inner.r + 0.5 && b.y + b.h <= inner.b + 0.5;
+    if (!inside && !inStrip) faults.push(`${label}: text outside the dialog's inner rect: ${oneLineOf(w.text)}`);
+  }
+  faults.push(...wordFaults(seen.words).map((f) => `${label}: ${f}`), ...partFaults(seen.parts, seen.canvas).map((f) => `${label}: ${f}`));
+  return faults;
+};
+
+const oneLineOf = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, 40);
+
+test('CTRL-S World: no failed request, the longest chapter title fits its tile, and every puzzle and the full inventory fit their dialog', async ({ page }) => {
+  test.setTimeout(150_000);
+  const ctrls = GAMES.find((g) => g.id === 'ctrl-s-world')!;
+  const loaded = watchFaults(page);
+  await openPortal(page, ctrls);
+  await startGame(page);
+  await ensurePhaserFocus(page);
+  await page.waitForFunction(() => document.body.dataset.gameReady === 'CtrlSMenuScene');
+  await page.waitForTimeout(2_500);
+
+  // a hub with a finished, an open, an in-progress and three locked chapters
+  await page.evaluate(() => {
+    const game = (window as unknown as { __PHASER_GAME__: { registry: { set: (k: string, v: unknown) => void } } }).__PHASER_GAME__;
+    game.registry.set('completedChapters', [0]);
+    game.registry.set('completedPuzzles', ['prologue_first_command', 'ch1_team_quiz', 'ch2_console_log']);
+    game.registry.set('currentChapter', 2);
+  });
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.body.dataset.gameReady === 'CtrlSChapterHubScene');
+  await page.waitForTimeout(2_500);
+  const hub = await lookAtScene(page, 'CtrlSChapterHubScene');
+  const tiles = hub.parts.filter((p) => p.part === 'panel.small');
+  expect(tiles, 'a panel for each of the six chapters').toHaveLength(TOTAL_CHAPTERS);
+  expect(hub.parts.filter((p) => p.name === 'status locked'), 'the kit lock on each locked chapter').toHaveLength(3);
+  expect(hub.parts.filter((p) => p.part === 'bar.energy'), 'a progress bar on each chapter that is not locked').toHaveLength(3);
+  expect(hub.parts.some((p) => p.part === 'button.secondary' && p.name === 'START FROM BEGINNING'), 'the start button').toBe(true);
+  const longest = Array.from({ length: TOTAL_CHAPTERS }, (_, i) => getChapterTitle(i)).sort((a, b) => b.length - a.length)[0];
+  const title = hub.words.find((w) => w.text === longest)!;
+  expect(title, `${longest} on the hub`).toBeTruthy();
+  const tile = tiles.find((t) => title.bounds.x >= t.bounds.x && title.bounds.x < t.bounds.x + t.bounds.w && title.bounds.y >= t.bounds.y && title.bounds.y < t.bounds.y + t.bounds.h)!;
+  // panel.small's insets are 26 across and 16 down at the size it is drawn
+  const edge = (tile.bounds.w - tile.innerWidth) / 2;
+  expect(title.bounds.x, 'the title starts inside its tile').toBeGreaterThanOrEqual(tile.bounds.x + edge - 0.5);
+  expect(title.bounds.x + title.bounds.w, 'the title ends inside its tile').toBeLessThanOrEqual(tile.bounds.x + tile.bounds.w - edge + 0.5);
+  expect(title.bounds.y + title.bounds.h, 'the title ends above the tile\'s bottom edge').toBeLessThanOrEqual(tile.bounds.y + tile.bounds.h - 16 + 0.5);
+  expect(partFaults(hub.parts, hub.canvas), 'hub parts against each other').toEqual([]);
+  expect(wordFaults(hub.words), 'hub words against each other').toEqual([]);
+
+  // read the prologue, then put each modal up over it
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await waitForGameReady(page, ctrls.playScene);
+  await page.waitForTimeout(1_500);
+  const faults: string[] = [];
+  const openModal = (scene: string, data: object | undefined) => page.evaluate(({ scene, data }) => {
+    const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => { scene: { launch: (k: string, d?: object) => void } } } } }).__PHASER_GAME__;
+    game.scene.getScene('CtrlSNarrativeScene').scene.launch(scene, data);
+  }, { scene, data });
+  const closeModal = (scene: string) => page.evaluate((key) => {
+    const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => { closeAndResume: (s?: boolean) => void } } } }).__PHASER_GAME__;
+    game.scene.getScene(key).closeAndResume(false);
+  }, scene);
+
+  for (const id of Object.keys(PUZZLES)) {
+    await openModal('CtrlSPuzzleScene', { puzzleId: id, chapterIndex: 0, paragraphIndex: 0 });
+    await page.waitForFunction(() => (window as unknown as { __PHASER_GAME__: { scene: { isActive: (k: string) => boolean } } }).__PHASER_GAME__.scene.isActive('CtrlSPuzzleScene'));
+    await page.waitForTimeout(250);
+    faults.push(...await modalFaults(page, 'CtrlSPuzzleScene', id));
+    // every hint, one at a time, and the longest answer the box takes
+    for (let i = 0; i < PUZZLES[id].hints.length; i++) {
+      await page.keyboard.press('h');
+      await page.waitForTimeout(80);
+      faults.push(...await modalFaults(page, 'CtrlSPuzzleScene', `${id} hint ${i + 1}`));
+    }
+    if (!PUZZLES[id].optionA) {
+      await page.keyboard.type('W'.repeat(40));
+      faults.push(...await modalFaults(page, 'CtrlSPuzzleScene', `${id} typed`));
+    }
+    await closeModal('CtrlSPuzzleScene');
+    await page.waitForTimeout(150);
+  }
+
+  // all 18 items, the widest quantity, and every row chosen in turn
+  await page.evaluate((all) => {
+    const game = (window as unknown as { __PHASER_GAME__: { registry: { set: (k: string, v: unknown) => void } } }).__PHASER_GAME__;
+    game.registry.set('inventory', all);
+  }, Object.values(ITEMS).map((item, i) => ({ ...item, quantity: 99, acquiredAt: String(i) })));
+  await openModal('CtrlSInventoryScene', undefined);
+  await page.waitForFunction(() => (window as unknown as { __PHASER_GAME__: { scene: { isActive: (k: string) => boolean } } }).__PHASER_GAME__.scene.isActive('CtrlSInventoryScene'));
+  await page.waitForTimeout(250);
+  for (let i = 0; i < Object.keys(ITEMS).length; i++) {
+    faults.push(...await modalFaults(page, 'CtrlSInventoryScene', `item ${i + 1}`));
+    await page.keyboard.press('ArrowDown');
+    await page.waitForTimeout(60);
+  }
+  expect([...new Set(faults)], 'modal text outside the dialog, or parts crossing').toEqual([]);
+  expect([...loaded], 'failed requests and console errors').toEqual([]);
 });
