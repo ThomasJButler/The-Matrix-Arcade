@@ -1,6 +1,7 @@
 import { BootScene } from '../../../../../lib/phaser/scenes/BootScene';
 import { SCENE_KEYS, MATRIX_COLORS } from '../../../../../lib/phaser/types';
 import { GAME_CONFIG, POWERUP_DEFS } from '../config';
+import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
 
 const SPRITE_ASSETS: Array<{ key: string; path: string }> = [
   { key: 'paddle_player', path: 'assets/vortex-pong/paddle_player.png' },
@@ -70,7 +71,7 @@ export class VortexPongBootScene extends BootScene {
     const g = this.make.graphics({ x: 0, y: 0 });
     g.fillStyle(0x00ff00, 1);
     g.fillCircle(center, center, r);
-    g.fillStyle(0xffffff, 0.6);
+    g.fillStyle(toNumber(TOKENS.light), 0.6);
     g.fillCircle(center - 1, center - 1, r * 0.4);
     g.generateTexture('ball', size, size);
     g.destroy();

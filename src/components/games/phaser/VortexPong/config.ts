@@ -13,6 +13,7 @@ import { VortexPongMenuScene } from './scenes/MenuScene';
 import { VortexPongGameScene } from './scenes/GameScene';
 import { VortexPongGameOverScene } from './scenes/GameOverScene';
 import { HighScoreEntryScene } from '../../../../lib/phaser/scenes/HighScoreEntryScene';
+import { TOKENS, toNumber } from '../../../../lib/phaser/ui/tokens';
 
 export const GAME_CONFIG = {
   WIDTH: 800,
@@ -184,10 +185,10 @@ export const ACHIEVEMENTS = {
 export type PowerUpType = 'bigger_paddle' | 'slower_ball' | 'score_multiplier' | 'multi_ball';
 
 export const POWERUP_DEFS: Record<PowerUpType, { color: number; label: string }> = {
-  bigger_paddle:    { color: 0x00ff00, label: 'BIG' },
-  slower_ball:      { color: 0x00ffff, label: 'SLOW' },
-  score_multiplier: { color: 0xffff00, label: '2X' },
-  multi_ball:       { color: 0xff00ff, label: 'MULTI' },
+  bigger_paddle:    { color: toNumber(TOKENS.primary), label: 'BIG' },
+  slower_ball:      { color: toNumber(TOKENS.accent), label: 'SLOW' },
+  score_multiplier: { color: toNumber(TOKENS.warning), label: '2X' },
+  multi_ball:       { color: toNumber(TOKENS.error), label: 'MULTI' },
 };
 
 // what each power-up does, said on a toast at pickup (hud.ts)

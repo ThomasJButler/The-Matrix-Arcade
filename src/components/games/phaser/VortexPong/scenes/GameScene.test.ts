@@ -177,6 +177,7 @@ function createTestScene() {
         setAlpha: vi.fn(),
         setDepth: vi.fn(function (this: any, z: number) { this.depth = z; return this; }),
         setTint: vi.fn(function (this: any, colour: number) { this.tint = colour; return this; }),
+        setTintFill: vi.fn(function (this: any, colour: number) { this.tintFill = colour; return this; }),
         destroy: vi.fn(),
       };
       return s;
@@ -1594,6 +1595,15 @@ describe('VortexPongGameScene', () => {
       expect(after - before).toBeGreaterThanOrEqual(GAME_CONFIG.PADDLE_TRAIL.BASE_COUNT);
     });
 
+    it('throws the AI\'s sparks in the danger token and every impact glow in the light token', () => {
+      const paddleLeft = scene.aiPaddle.x - GAME_CONFIG.PADDLE.WIDTH / 2;
+      createBall(scene, paddleLeft, scene.aiPaddle.y, 420, 0);
+      scene.checkPaddleCollisions();
+      const colours = new Set(scene.add.circle.mock.calls.map((c: any[]) => c[3]));
+      // ring (primary, stroked), glow (light) and trail (error)
+      expect([...colours].sort()).toEqual([0x00ff00, 0xccffcc, 0xff3366].sort());
+    });
+
     it('skips particle trail under prefers-reduced-motion', () => {
       const original = window.matchMedia;
       // @ts-expect-error overriding for test
@@ -1683,9 +1693,9 @@ describe('VortexPongGameScene', () => {
   // R84.P5 — Power-up in-HUD legend
   // ----------------------------------------------------------------------
   // ----------------------------------------------------------------------
-  // R84.P6 — Multi-ball visual distinction (CYAN tint)
+  // R84.P6 — Multi-ball visual distinction, in the site's tokens
   // ----------------------------------------------------------------------
-  describe('R84.P6 — Multi-ball CYAN tint', () => {
+  describe('R84.P6 — Multi-ball mint, the main ball light', () => {
     beforeEach(() => {
       scene.balls = [];
     });
@@ -1696,9 +1706,9 @@ describe('VortexPongGameScene', () => {
       expect(scene.balls[0].isMultiBall).toBe(false);
     });
 
-    it('primary ball sprite does NOT receive setTint', () => {
+    it('draws the main ball as a flat light disc, the brightest thing on the field', () => {
       scene.spawnBall();
-      expect(scene.balls[0].sprite.setTint).not.toHaveBeenCalled();
+      expect(scene.balls[0].sprite.tintFill).toBe(0xccffcc);
     });
 
     it('spawnBall with isMultiBall:true flags the ball as multi', () => {
@@ -1706,13 +1716,12 @@ describe('VortexPongGameScene', () => {
       expect(scene.balls[0].isMultiBall).toBe(true);
     });
 
-    it('multi-ball sprite receives setTint(CYAN=0x00ffff)', () => {
+    it('draws a multi-ball as a flat mint disc, the accent token', () => {
       scene.spawnBall(200, 200, 100, 50, { isMultiBall: true });
-      expect(scene.balls[0].sprite.setTint).toHaveBeenCalledWith(0x00ffff);
-      expect(scene.balls[0].sprite.tint).toBe(0x00ffff);
+      expect(scene.balls[0].sprite.tintFill).toBe(0x00ffaa);
     });
 
-    it('spawnMultiBalls produces tinted balls only', () => {
+    it('spawnMultiBalls produces mint balls only', () => {
       // Seed a primary ball so spawnMultiBalls adds 2 extras.
       scene.spawnBall();
       const countBefore = scene.balls.length;
@@ -1721,19 +1730,19 @@ describe('VortexPongGameScene', () => {
       expect(spawned.length).toBeGreaterThan(0);
       for (const b of spawned) {
         expect(b.isMultiBall).toBe(true);
-        expect(b.sprite.setTint).toHaveBeenCalledWith(0x00ffff);
+        expect(b.sprite.tintFill).toBe(0x00ffaa);
       }
     });
 
-    it('original primary ball keeps its green sprite after spawnMultiBalls', () => {
+    it('the main ball stays light after spawnMultiBalls', () => {
       scene.spawnBall();
       const primary = scene.balls[0];
       scene.spawnMultiBalls();
       expect(primary.isMultiBall).toBe(false);
-      expect(primary.sprite.setTint).not.toHaveBeenCalled();
+      expect(primary.sprite.tintFill).toBe(0xccffcc);
     });
 
-    it('post-goal respawn (empty balls array) spawns untinted primary ball', () => {
+    it('post-goal respawn (empty balls array) spawns a light main ball', () => {
       // Simulate a multi-ball run being cleared out.
       scene.spawnBall();
       scene.spawnMultiBalls();
@@ -1742,7 +1751,7 @@ describe('VortexPongGameScene', () => {
       scene.spawnBall();
       expect(scene.balls).toHaveLength(1);
       expect(scene.balls[0].isMultiBall).toBe(false);
-      expect(scene.balls[0].sprite.setTint).not.toHaveBeenCalled();
+      expect(scene.balls[0].sprite.tintFill).toBe(0xccffcc);
     });
 
     it('spawnMultiBalls caps at min(2, 3 - balls.length) — starts with 1, adds 2', () => {

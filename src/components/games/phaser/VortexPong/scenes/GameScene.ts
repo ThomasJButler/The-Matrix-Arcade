@@ -21,6 +21,12 @@ import {
 } from '../config';
 import { DIFFICULTY_REGISTRY_KEY } from './MenuScene';
 import { createHud, HUD_DEPTH, type PongHud } from '../hud';
+import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
+
+// the site's tokens, which this game draws in since its reskin
+const LIGHT = toNumber(TOKENS.light);
+const ACCENT = toNumber(TOKENS.accent);
+const ERROR = toNumber(TOKENS.error);
 
 // play draws over the HUD (95), the scanlines (90) and toasts (150, 151)
 const ACTION_DEPTH = 160;
@@ -33,9 +39,9 @@ interface PongBall {
   sprite: Phaser.GameObjects.Sprite;
   vx: number;
   vy: number;
-  // R84.P6 — multi-ball spawns tint CYAN so the 200-pt High Score weighting
-  // reads visually at a glance and rally replays can tell the primary ball
-  // (green) apart from multi-ball balls that award the achievement.
+  // R84.P6 — multi-balls are mint so the 200-pt High Score weighting
+  // reads visually at a glance and rally replays can tell the main ball
+  // (light) apart from multi-ball balls that award the achievement.
   isMultiBall: boolean;
 }
 
@@ -527,15 +533,11 @@ export class VortexPongGameScene extends BaseScene {
     options: { isMultiBall?: boolean } = {},
   ): void {
     const isMultiBall = options.isMultiBall === true;
-    // R84.P6 — prefer the bespoke ball_multi texture when preloaded; fall back
-    // to tinting the procedural ball sprite so the CYAN read survives even if
-    // the PNG asset is missing (headless/offline test harnesses).
     const textureKey = isMultiBall && this.textures?.exists('ball_multi') ? 'ball_multi' : 'ball';
     const sprite = this.add.sprite(x, y, textureKey);
     sprite.setDepth(ACTION_DEPTH);
-    if (isMultiBall && typeof sprite.setTint === 'function') {
-      sprite.setTint(MATRIX_COLORS.CYAN);
-    }
+    // the art is a flat dark disc, so a fill keeps its shape and lights it
+    sprite.setTintFill(isMultiBall ? ACCENT : LIGHT);
 
     if (vx === undefined || vy === undefined) {
       const angle = (Math.random() - 0.5) * 1.2;
@@ -656,7 +658,7 @@ export class VortexPongGameScene extends BaseScene {
     this.playSound(SOUND_KEYS.HIT);
     this.cameras.main.shake(GAME_CONFIG.SHAKE.AI_HIT.duration, GAME_CONFIG.SHAKE.AI_HIT.intensity);
     this.addImpactEffect(ball.sprite.x, ball.sprite.y, 8);
-    this.createPaddleHitTrail(ball.sprite.x, ball.sprite.y, MATRIX_COLORS.RED);
+    this.createPaddleHitTrail(ball.sprite.x, ball.sprite.y, ERROR);
   }
 
   // ── Scoring ───────────────���──────────────────────────────────
@@ -1077,7 +1079,7 @@ export class VortexPongGameScene extends BaseScene {
     const ring = this.acquireEffectCircle(x, y, intensity, MATRIX_COLORS.PRIMARY, 0);
     ring.setStrokeStyle(2, MATRIX_COLORS.PRIMARY, 1);
 
-    const glow = this.acquireEffectCircle(x, y, intensity * 0.5, MATRIX_COLORS.WHITE, 0.4);
+    const glow = this.acquireEffectCircle(x, y, intensity * 0.5, LIGHT, 0.4);
 
     this.impactEffects.push({ ring, glow, life: 1.0 });
   }

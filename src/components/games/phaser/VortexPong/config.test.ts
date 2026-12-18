@@ -13,6 +13,7 @@ import {
   DIFFICULTY_ORDER,
   DIFFICULTY_STORAGE_KEY,
   DIFFICULTY_TIERS,
+  POWERUP_DEFS,
   cycleDifficulty,
   readStoredDifficulty,
   writeStoredDifficulty,
@@ -139,5 +140,12 @@ describe('VortexPong difficulty helpers (R84.P3)', () => {
         window.localStorage.getItem = original;
       }
     });
+  });
+});
+
+describe('VortexPong power-up colours', () => {
+  it('names each power-up\'s HUD colour in the site\'s tokens: green, mint, amber and the pink-red', () => {
+    const colours = Object.fromEntries(Object.entries(POWERUP_DEFS).map(([type, def]) => [type, def.color]));
+    expect(colours).toEqual({ bigger_paddle: 0x00ff00, slower_ball: 0x00ffaa, score_multiplier: 0xffaa00, multi_ball: 0xff3366 });
   });
 });
