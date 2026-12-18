@@ -14,7 +14,7 @@ import {
   type ParticleData,
 } from '../config';
 import { createHud, type HudState, type MetrisHud } from '../hud';
-import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
+import { MUTED, TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
 
 // a locked cell in the top quarter of the board is a stack about to top out
 const DANGER_ROWS = 5;
@@ -141,6 +141,18 @@ export class MetrisGameScene extends BaseScene {
       .setDisplaySize(C.WIDTH, C.HEIGHT)
       .setAlpha(0.15)
       .setDepth(-2);
+  }
+
+  // plays a held free-pack strip once; undefined when this checkout has none
+  private playHeld(key: string, x: number, y: number): Phaser.GameObjects.Sprite | undefined {
+    if (!this.textures.exists(key)) return undefined;
+    if (!this.anims.exists(key)) {
+      this.anims.create({ key, frames: this.anims.generateFrameNumbers(key, { start: 0, end: 3 }), frameRate: 12 });
+    }
+    const sprite = this.add.sprite(x, y, key).setDepth(11);
+    sprite.play(key);
+    sprite.once('animationcomplete', () => sprite.destroy());
+    return sprite;
   }
 
   private createEmptyGrid(): (CellData | null)[][] {
@@ -353,6 +365,14 @@ export class MetrisGameScene extends BaseScene {
       }
     }
 
+    // after the particles, so the seeded bag sees the same draws as before
+    for (const row of linesToClear) {
+      for (let k = 0; k < C.COLS / 2; k++) {
+        this.playHeld('metris_sparks', C.GRID_X + (2 * k + 1) * C.CELL_SIZE, C.GRID_Y + row * C.CELL_SIZE + C.CELL_SIZE / 2)
+          ?.setTint(toNumber(TOKENS.light)).setDisplaySize(32, 32);
+      }
+    }
+
     const newGrid = this.grid.filter((_, i) => !linesToClear.includes(i));
     while (newGrid.length < C.ROWS) {
       newGrid.unshift(Array(C.COLS).fill(null));
@@ -562,10 +582,19 @@ export class MetrisGameScene extends BaseScene {
     }
     this.score += distance * C.HARD_DROP_POINTS_PER_CELL;
     this.currentPiece.y = ghostY;
+    this.puffSmoke(this.currentPiece);
     this.playSound(SOUND_KEYS.HIT);
     this.playSound(SOUND_KEYS.KUNG_FU_HIT);
     this.cameras.main.shake(80, 0.005);
     this.lockCurrentPiece();
+  }
+
+  // the held smoke under a hard-dropped piece; nothing without the pack
+  private puffSmoke(piece: PieceState): void {
+    const foot = piece.shape.reduce((last, row, r) => (row.some(Boolean) ? r : last), 0);
+    const x = C.GRID_X + (piece.x + piece.shape[0].length / 2) * C.CELL_SIZE;
+    const y = C.GRID_Y + (piece.y + foot + 1) * C.CELL_SIZE - 8;
+    this.playHeld('metris_smoke', x, y)?.setTint(toNumber(MUTED)).setDisplaySize(40, 40).setAlpha(0.8);
   }
 
   private holdCurrentPiece(): void {

@@ -573,6 +573,17 @@ describe('MetrisGameScene', () => {
   });
 
   describe('Hard Drop', () => {
+    it('puffs the held smoke under the piece where it lands, when the pack is here', () => {
+      const sprite: Record<string, unknown> = {};
+      for (const m of ['setDepth', 'setTint', 'setDisplaySize', 'setAlpha', 'play', 'once']) sprite[m] = vi.fn().mockReturnValue(sprite);
+      scene.add.sprite = vi.fn().mockReturnValue(sprite);
+      scene.anims = { exists: vi.fn().mockReturnValue(true) };
+      scene.textures.exists = (key: string) => key === 'metris_smoke';
+      scene.currentPiece = scene.spawnPiece('O');
+      scene.hardDrop();
+      expect(scene.add.sprite).toHaveBeenCalledWith(C.GRID_X + 5 * C.CELL_SIZE, C.GRID_Y + C.ROWS * C.CELL_SIZE - 8, 'metris_smoke');
+    });
+
     it('should drop piece to ghost position', () => {
       scene.currentPiece.type = 'O';
       scene.currentPiece.shape = TETROMINO_DEFS.O.shape.map((r: number[]) => [...r]);
@@ -899,6 +910,19 @@ describe('MetrisGameScene', () => {
       scene.drawPlayfield();
       expect(tinted()).toBe(true);
       expect(scene.gridGraphics.fillRect).toHaveBeenCalledWith(C.GRID_X, C.GRID_Y, C.COLS * C.CELL_SIZE, 5 * C.CELL_SIZE);
+    });
+
+    it('bursts the held sparks five to a cleared row when the pack is here, and keeps every particle either way', () => {
+      const sprite: Record<string, unknown> = {};
+      for (const m of ['setDepth', 'setTint', 'setDisplaySize', 'play', 'once']) sprite[m] = vi.fn().mockReturnValue(sprite);
+      scene.add.sprite = vi.fn().mockReturnValue(sprite);
+      scene.anims = { exists: vi.fn().mockReturnValue(true) };
+      scene.textures.exists = (key: string) => key === 'metris_sparks';
+      for (let c = 0; c < C.COLS; c++) scene.grid[C.ROWS - 1][c] = { type: 'T', color: 0xff00ff, glow: 0 };
+      scene.clearFullLines();
+      const y = C.GRID_Y + (C.ROWS - 1) * C.CELL_SIZE + C.CELL_SIZE / 2;
+      expect(scene.add.sprite.mock.calls.map((c: unknown[]) => [c[0], c[1], c[2]])).toEqual([320, 360, 400, 440, 480].map((x) => [x, y, 'metris_sparks']));
+      expect(scene.particles.length).toBe(C.COLS * C.PARTICLE_COUNT_PER_CELL);
     });
 
     it('lights a cleared row in the light token and fades it out over 300 ms, once', () => {
