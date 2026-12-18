@@ -6,8 +6,7 @@ import { plate } from '@/lib/phaser/ui/plate';
 import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
 import { PICKUP_NAMES, type PickupKind } from './look';
 
-// over the backdrop (-3 to -1), under every cloud (5): the clouds and the
-// player draw above the plates, so nothing ever hides them
+// over the backdrop, under the clouds (5) and the player
 const DEPTH = 4;
 
 // the top band is y0 to 30 and the highest cloud top is y60
@@ -16,8 +15,7 @@ const SCORE = { x: 6, w: 176 };
 const DISTANCE = { x: 188, w: 236 };
 const NEWS = { x: 436, w: 168 };
 const STREAK = { x: 616, w: 178 };
-// the streak bar fills up to the ten bounces the achievement asks for; a
-// bar is ten times as wide as it is tall, and ends at the plate's edge
+// the bar fills to the ten bounces the achievement asks for
 const STREAK_BAR = { h: 10, y: 31, full: 10 };
 
 const PICTURE = 16;

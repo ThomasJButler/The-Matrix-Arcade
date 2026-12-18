@@ -18,9 +18,7 @@ const CLOUD_SPRITES = [
 // free-pack art this checkout may lack; the game plays the same without
 const HELD_FILES = [{ key: 'cloud_jumper_sparks', path: 'cloud-jumper/sparks.png', frame: 48 }];
 
-// The player and the pickups are drawn here, on the tokens, at the sizes the
-// old art had (24, 24 and 16 px, drawn at 32 and 1.5 times), so each keeps
-// the hit area it had. L light, A accent, P primary.
+// old art sizes kept, so hit areas hold; L light, A accent, P primary
 const PLAYER_ART: Record<string, string[]> = {
   player_sprite_idle: ['....LLLL....', '...LLLLLL...', '...LLLLLL...', '....LLLL....', '..PAAAAAAP..', '..PAAAAAAP..', '..PAAAAAAP..', '..P.AAAA.P..', '....AAAA....', '....P..P....', '....P..P....', '...PP..PP...'],
   player_sprite_jump: ['.P..LLLL..P.', '.P.LLLLLL.P.', '.PP.LLLL.PP.', '..PAAAAAAP..', '..PAAAAAAP..', '....AAAA....', '....AAAA....', '...P....P...', '...PP..PP...', '............', '............', '............'],

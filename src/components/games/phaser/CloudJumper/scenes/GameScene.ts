@@ -40,8 +40,7 @@ interface Obstacle extends Phaser.Physics.Arcade.Sprite {
   speed: number;
 }
 
-// the lowest a cloud top sits is y360, and death is at y500: a drop past 350
-// is the last half second, and the floor line says so
+// past the lowest cloud top (y360) it is the last half second before y500
 const FALL_WARNING_Y = 350;
 
 export class CloudJumperGameScene extends BaseScene {
@@ -91,7 +90,7 @@ export class CloudJumperGameScene extends BaseScene {
 
   // UI
   private hud!: CloudJumperHud;
-  // the last landing's effects, so one touch that lasts two frames shows once
+  // a touch lasting two frames shows its effects once
   private lastLandFx = -Infinity;
 
   // Cloud generation
@@ -308,8 +307,7 @@ export class CloudJumperGameScene extends BaseScene {
    * Create UI
    */
   private createUI(): void {
-    // the two Texts here were the old SCORE and DISTANCE; the seeded clouds
-    // after them follow the same draws now
+    // two draws, as the old SCORE and DISTANCE Texts took
     this.hud = quietly(() => createHud(this), 2);
   }
 

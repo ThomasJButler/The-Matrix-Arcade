@@ -3,7 +3,7 @@ import { FakeObject, fakeScene } from '@/lib/phaser/ui/fake-scene';
 import { TOKENS } from '@/lib/phaser/ui/tokens';
 import { createHud, type HudState } from './hud';
 
-// the fake object has no setTexture, which a news line swaps its picture
+// the fake object has no setTexture, which news swaps pictures with
 (FakeObject.prototype as unknown as { setTexture: (key: string) => FakeObject }).setTexture = function (this: FakeObject, key: string) {
   this.texture = key;
   return this;
@@ -33,7 +33,7 @@ describe('Cloud Jumper HUD', () => {
   it('puts SCORE, DISTANCE and STREAK on plates in the top band, filled when made', () => {
     const { shown } = made();
     const plates = shown('NineSlice').filter((o) => o.frame === 'plate');
-    // three stat plates and the news plate, none below y30 where the clouds begin
+    // three stat plates and the news plate, all above y30
     expect(plates.map(box)).toEqual([[6, 6, 176, 23], [188, 6, 236, 23], [616, 6, 178, 23], [436, 6, 168, 23]]);
     for (const p of plates) expect(p.y + p.displayHeight).toBeLessThanOrEqual(30);
     expect(shown('Text').map((t) => t.text)).toEqual(expect.arrayContaining(['SCORE 0', 'DISTANCE 0m', 'STREAK 0']));
