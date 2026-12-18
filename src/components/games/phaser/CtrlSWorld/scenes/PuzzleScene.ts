@@ -9,6 +9,7 @@ import { CTRLS_SCENE_KEYS, STINGER_KEYS } from '../config';
 import { getPuzzleById } from '../../../../../data/puzzles';
 import type { PuzzleData } from '../types';
 import { keyHint, type KeyHint } from '../kit';
+import { stackOptions } from '../puzzleLayout';
 
 export interface PuzzleSceneData {
   puzzleId: string;
@@ -19,9 +20,11 @@ export interface PuzzleSceneData {
 const MAX_ATTEMPTS = 3;
 const OPTION_KEYS = ['A', 'B', 'C', 'D'] as const;
 const PANEL_WIDTH = 560;
-// fits the deepest puzzle (answers 254 px down) and its 108 px of rows
-const PANEL_HEIGHT = 364;
+// fits the deepest puzzle (answers 298 px down) and its 110 px of rows
+const PANEL_HEIGHT = 408;
 const INPUT_MAX = 40;
+// a wrapped option's two lines touched with none
+const OPTION_LINE_SPACING = 4;
 // R83.CTRLS.14 — crisp text resolution. See NarrativeScene for full rationale.
 const TEXT_RESOLUTION = 2;
 // where the title strip puts a line of text, from the panel's corner
@@ -216,17 +219,18 @@ export class CtrlSPuzzleScene extends BaseScene {
       this.puzzle?.optionD,
     ].filter((o): o is string => typeof o === 'string' && o.length > 0);
 
-    const lineHeight = 26;
-    options.forEach((label, i) => {
-      const text = this.add.text(x, y + i * lineHeight, this.formatOption(i, label, false), {
+    this.optionTexts = options.map((label, i) => {
+      const text = this.add.text(x, y, this.formatOption(i, label, false), {
         fontFamily: MATRIX_FONTS.PRIMARY,
         fontSize: '11px',
         color: MUTED,
         wordWrap: { width },
+        lineSpacing: OPTION_LINE_SPACING,
       });
       text.setResolution(TEXT_RESOLUTION);
-      this.optionTexts.push(text);
+      return text;
     });
+    stackOptions(this.optionTexts.map((text) => text.height)).forEach((top, i) => this.optionTexts[i].setY(y + top));
 
     this.highlightOption(0);
   }
