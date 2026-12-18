@@ -11,8 +11,8 @@ from their makers yourself. The raw packs are not in this repo.
 - **free-scrolling-city-backgrounds-pixel-art**, a free pack from CraftPix. Two Night layers,
   tinted green, as the Matrix Invaders skyline: `games/matrix-invaders/skyline.png`.
 - **Free Effects for Platformer**, a free pack from CraftPix. The Sparks and Smoke strips in
-  Matrix Invaders, CodeBreaker, Vortex Pong, Metris and Matrix Cloud: `games/*/sparks.png`
-  and `games/*/smoke.png`.
+  Matrix Invaders, CodeBreaker, Vortex Pong, Metris, Matrix Cloud and Cloud Jumper:
+  `games/*/sparks.png` and `games/*/smoke.png`.
 
 ## Code
 

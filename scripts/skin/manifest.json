@@ -165,6 +165,11 @@
       "strips": {
         "smoke": "Effects/Free Effects for Platformer/1 Smoke/1.png"
       }
+    },
+    "cloud-jumper": {
+      "strips": {
+        "sparks": "Effects/Free Effects for Platformer/3 Sparks/1.png"
+      }
     }
   }
 }
