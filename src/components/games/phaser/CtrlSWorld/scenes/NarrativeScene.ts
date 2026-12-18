@@ -4,6 +4,7 @@ import { MATRIX_COLORS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
 import { CTRLS_SCENE_KEYS, GAME_CONFIG, CHARACTERS, PORTRAIT_CONFIG, PARALLAX_CONFIG, LAYOUT, CHARACTER_TICK_MAP, NARRATOR_TICK, STINGER_KEYS, SPEAKER_SPEED_MULTIPLIERS, type CharacterDef, type SpeakerRole } from '../config';
 import { CHARACTER_PORTRAITS, buildMonogramCard } from '../asciiArt';
 import { slotImage } from '../kit';
+import { MUTED, TOKENS, toNumber } from '../../../../../lib/phaser/ui/tokens';
 import { TypewriterEngine } from '../engine/TypewriterEngine';
 import { TerminalEntryState } from '../engine/TerminalEntryState';
 import {
@@ -62,7 +63,7 @@ const TERMINAL_ENDING_HOLD_MS = 1400;
 // body green so the halo doesn't contradict the darker palette. The climax
 // (terminal-entry success lines) explicitly re-applies bloom with
 // PRIMARY_HEX for the hope-breaking moment.
-const PHOSPHOR_BLOOM_COLOR = MATRIX_COLORS.DIM_GREEN_HEX;
+const PHOSPHOR_BLOOM_COLOR = MUTED;
 const PHOSPHOR_BLOOM_BLUR = 6;        // soft halo on terminal/cursor lines
 const PHOSPHOR_BLOOM_BLUR_BODY = 4;   // subtler halo on long paragraph text
 // R83.CTRLS.22 — typewriter pacing snaps back to ~33 ms/char mean (range
@@ -190,7 +191,7 @@ const CLIMAX_ZOOM_DURATION_MS = 400;
 const GLITCH_CASCADE_BARS = 6;
 const GLITCH_CASCADE_DURATION_MS = 500;
 const GLITCH_CASCADE_BAR_ALPHA = 0.6;
-const GLITCH_CASCADE_BAR_COLOR = 0xff2040;
+const GLITCH_CASCADE_BAR_COLOR = toNumber(TOKENS.error);
 
 const MATRIX_FLICKER_GLYPHS = [
   'ﾊ', 'ﾐ', 'ﾋ', 'ｰ', 'ｳ', 'ｼ', 'ﾅ', 'ﾓ', 'ﾆ', 'ｻ', 'ﾜ', 'ﾂ', 'ｵ', 'ﾘ',
@@ -395,7 +396,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.chapterTitle = this.add.text(LAYOUT.TITLE_RIGHT_X, LAYOUT.TITLE_Y, title, {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '14px',
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
+      color: MUTED,
     });
     this.chapterTitle.setOrigin(1, 0);
     this.chapterTitle.setResolution(TEXT_RESOLUTION);
@@ -436,7 +437,7 @@ export class CtrlSNarrativeScene extends BaseScene {
         {
           fontFamily: MATRIX_FONTS.MONO,
           fontSize: ASCII_FONT_SIZE,
-          color: MATRIX_COLORS.DIM_GREEN_HEX,
+          color: MUTED,
           lineSpacing: 1,
           align: 'center',
         },
@@ -456,7 +457,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.bodyText = this.add.text(LAYOUT.BODY_TEXT_X, contentStartY, '', {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '12px',
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
+      color: MUTED,
       wordWrap: { width: LAYOUT.BODY_TEXT_WRAP_WIDTH },
       lineSpacing: 8,
     });
@@ -470,7 +471,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.cursorBlink = this.add.text(LAYOUT.BODY_TEXT_X, contentStartY, '█', {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '12px',
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
+      color: MUTED,
     });
     this.cursorBlink.setResolution(TEXT_RESOLUTION);
     this.applyPhosphorBloom(this.cursorBlink, PHOSPHOR_BLOOM_BLUR);
@@ -485,7 +486,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.promptText = this.add.text(width / 2, height - 40, 'Press SPACE or ENTER to advance', {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '10px',
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
+      color: MUTED,
     });
     this.promptText.setOrigin(0.5);
     this.promptText.setResolution(TEXT_RESOLUTION);
@@ -753,7 +754,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     const asciiText = this.add.text(LAYOUT.INLINE_ASCII_X, asciiY, art.join('\n'), {
       fontFamily: MATRIX_FONTS.MONO,
       fontSize: ASCII_FONT_SIZE,
-      color: MATRIX_COLORS.MEDIUM_GREEN_HEX,
+      color: TOKENS.primary,
       lineSpacing: 1,
       align: 'left',
     });
@@ -976,7 +977,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     const ghost = this.add.text(this.bodyText.x, this.bodyText.y, frozenText, {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '12px',
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
+      color: MUTED,
       wordWrap: { width: this.computeTextWrapWidth() },
       lineSpacing: 8,
     });
@@ -1026,7 +1027,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.terminalPromptLabel = this.add.text(this.bodyText.x, cursorY, `> ${trigger.prompt}`, {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: TERMINAL_FONT_SIZE,
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
+      color: MUTED,
       wordWrap: { width: wrapWidth },
     });
     this.terminalPromptLabel.setResolution(TEXT_RESOLUTION);
@@ -1037,7 +1038,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.terminalInputLine = this.add.text(this.bodyText.x, cursorY, this.renderTerminalInputLine(), {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: TERMINAL_FONT_SIZE,
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
+      color: MUTED,
     });
     this.terminalInputLine.setResolution(TEXT_RESOLUTION);
     this.applyPhosphorBloom(this.terminalInputLine, PHOSPHOR_BLOOM_BLUR);
@@ -1047,7 +1048,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.terminalStatusLine = this.add.text(this.bodyText.x, cursorY, this.renderTerminalStatusLine(), {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: TERMINAL_HINT_FONT_SIZE,
-      color: MATRIX_COLORS.MEDIUM_GREEN_HEX,
+      color: TOKENS.primary,
     });
     this.terminalStatusLine.setResolution(TEXT_RESOLUTION);
     this.applyPhosphorBloom(this.terminalStatusLine, PHOSPHOR_BLOOM_BLUR_BODY);
@@ -1057,7 +1058,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.terminalHintLabel = this.add.text(this.bodyText.x, cursorY, trigger.hint, {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: TERMINAL_HINT_FONT_SIZE,
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
+      color: MUTED,
       wordWrap: { width: wrapWidth },
     });
     this.terminalHintLabel.setResolution(TEXT_RESOLUTION);
@@ -1236,7 +1237,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.detachTerminalKeyListener();
     this.terminalInputLine?.setText('> ');
     this.terminalStatusLine?.setText(outcome === 'success' ? '[ committed ]' : '[ flushed ]');
-    this.terminalStatusLine?.setColor(outcome === 'success' ? MATRIX_COLORS.PRIMARY_HEX : MATRIX_COLORS.DARK_GREEN_HEX);
+    this.terminalStatusLine?.setColor(outcome === 'success' ? MATRIX_COLORS.PRIMARY_HEX : TOKENS.secondary);
     this.terminalHintLabel?.setVisible(false);
 
     const wrapWidth = this.computeTextWrapWidth();
@@ -1246,14 +1247,14 @@ export class CtrlSNarrativeScene extends BaseScene {
       const line = this.add.text(this.bodyText!.x, cursorY, text, {
         fontFamily: MATRIX_FONTS.PRIMARY,
         fontSize: TERMINAL_FONT_SIZE,
-        color: outcome === 'success' ? MATRIX_COLORS.PRIMARY_HEX : MATRIX_COLORS.DIM_GREEN_HEX,
+        color: outcome === 'success' ? MATRIX_COLORS.PRIMARY_HEX : MUTED,
         wordWrap: { width: wrapWidth },
       });
       line.setResolution(TEXT_RESOLUTION);
       this.applyPhosphorBloom(
         line,
         PHOSPHOR_BLOOM_BLUR,
-        outcome === 'success' ? MATRIX_COLORS.PRIMARY_HEX : MATRIX_COLORS.DIM_GREEN_HEX,
+        outcome === 'success' ? MATRIX_COLORS.PRIMARY_HEX : MUTED,
       );
       line.setAlpha(0);
       this.terminalEndingLines.push(line);
@@ -1345,7 +1346,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       this.choicePromptLabel = this.add.text(this.bodyText.x, cursorY, promptLine, {
         fontFamily: MATRIX_FONTS.PRIMARY,
         fontSize: CHOICE_LINE_FONT_SIZE,
-        color: MATRIX_COLORS.DIM_GREEN_HEX,
+        color: MUTED,
         wordWrap: { width: wrapWidth },
       });
       this.choicePromptLabel.setResolution(TEXT_RESOLUTION);
@@ -1391,7 +1392,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       {
         fontFamily: MATRIX_FONTS.PRIMARY,
         fontSize: CHOICE_HINT_FONT_SIZE,
-        color: MATRIX_COLORS.DARK_GREEN_HEX,
+        color: TOKENS.secondary,
       },
     );
     this.choiceHintLabel.setResolution(TEXT_RESOLUTION);
@@ -1422,7 +1423,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     const text = this.add.text(x, y, this.formatChoiceLine(choice, index, false), {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: CHOICE_LINE_FONT_SIZE,
-      color: MATRIX_COLORS.DREAD_GREEN_HEX,
+      color: MUTED,
       wordWrap: { width: wrapWidth },
     });
     text.setResolution(TEXT_RESOLUTION);
@@ -1454,7 +1455,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       // R83.CTRLS.17 — selected → dim green (body palette), unselected →
       // dread green (#007700). Two-step dim-on-dim contrast is enough to
       // read at a glance and leaves #00ff00 reserved for the climax.
-      line.setColor(selected ? MATRIX_COLORS.DIM_GREEN_HEX : MATRIX_COLORS.DREAD_GREEN_HEX);
+      line.setColor(selected ? TOKENS.light : MUTED);
     });
 
     this.playSound('menu');
@@ -1745,7 +1746,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       );
       this.portraitRedSplit.setOrigin(0.5);
       this.portraitRedSplit.setDisplaySize(size - 4, size - 4);
-      this.portraitRedSplit.setTint(0xff4040);
+      this.portraitRedSplit.setTint(toNumber(TOKENS.error));
       this.portraitRedSplit.setBlendMode(Phaser.BlendModes.ADD);
       this.portraitRedSplit.setAlpha(0.45);
       this.portraitContainer.add(this.portraitRedSplit);
@@ -1757,7 +1758,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       );
       this.portraitBlueSplit.setOrigin(0.5);
       this.portraitBlueSplit.setDisplaySize(size - 4, size - 4);
-      this.portraitBlueSplit.setTint(0x4080ff);
+      this.portraitBlueSplit.setTint(toNumber(TOKENS.accent));
       this.portraitBlueSplit.setBlendMode(Phaser.BlendModes.ADD);
       this.portraitBlueSplit.setAlpha(0.45);
       this.portraitContainer.add(this.portraitBlueSplit);
@@ -1952,12 +1953,12 @@ export class CtrlSNarrativeScene extends BaseScene {
 
   private getParticleColour(theme: ParticleTheme): string {
     switch (theme) {
-      case 'binary': return MATRIX_COLORS.DIM_GREEN_HEX;
-      case 'scanlines': return MATRIX_COLORS.DARK_GREEN_HEX;
-      case 'datastreams': return MATRIX_COLORS.MEDIUM_GREEN_HEX;
-      case 'temporal': return MATRIX_COLORS.CYAN_HEX;
-      case 'organic': return MATRIX_COLORS.FOREST_GREEN_HEX;
-      case 'rising-light': return MATRIX_COLORS.YELLOW_HEX;
+      case 'binary': return MUTED;
+      case 'scanlines': return TOKENS.secondary;
+      case 'datastreams': return TOKENS.primary;
+      case 'temporal': return TOKENS.accent;
+      case 'organic': return MUTED;
+      case 'rising-light': return TOKENS.warning;
     }
   }
 
@@ -2132,7 +2133,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       const text = this.add.text(x, y, glyph, {
         fontFamily: MATRIX_FONTS.MONO,
         fontSize: '10px',
-        color: MATRIX_COLORS.DIM_GREEN_HEX,
+        color: MUTED,
       });
       text.setOrigin(0.5);
       text.setResolution(TEXT_RESOLUTION);
@@ -2238,7 +2239,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       // green bar, which reads as overlay art.
       this.portraitGlitchGraphics.fillStyle(MATRIX_COLORS.PRIMARY, alpha);
       this.portraitGlitchGraphics.fillRect(2, bandY, size - 4, bandHeight);
-      this.portraitGlitchGraphics.fillStyle(MATRIX_COLORS.MAGENTA, alpha * 0.5);
+      this.portraitGlitchGraphics.fillStyle(toNumber(TOKENS.error), alpha * 0.5);
       this.portraitGlitchGraphics.fillRect(2, bandY + 1, size - 4, 1);
     }
 

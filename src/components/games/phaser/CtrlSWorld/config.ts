@@ -7,6 +7,7 @@
 
 import Phaser from 'phaser';
 import { MATRIX_COLORS, PHASER_RENDER_DEFAULTS } from '../../../../lib/phaser/types';
+import { MUTED, TOKENS, toNumber } from '../../../../lib/phaser/ui/tokens';
 import { CtrlSBootScene } from './scenes/BootScene';
 import { CtrlSMenuScene } from './scenes/MenuScene';
 import { CtrlSChapterHubScene } from './scenes/ChapterHubScene';
@@ -77,56 +78,56 @@ export const CHARACTERS: Record<string, CharacterDef> = {
     name: 'Aver-Ag',
     initial: 'A',
     portraitKey: 'portrait-protagonist',
-    colour: 0x00ff00,
-    colourHex: '#00ff00',
+    colour: toNumber(TOKENS.primary),
+    colourHex: TOKENS.primary,
     role: 'protagonist',
   },
   senora: {
     id: 'senora',
     name: 'Señora',
     initial: 'S',
-    colour: 0x00ccff,
-    colourHex: '#00ccff',
+    colour: toNumber(TOKENS.accent),
+    colourHex: TOKENS.accent,
     role: 'npc',
   },
   elon: {
     id: 'elon',
     name: 'Elon-gated',
     initial: 'E',
-    colour: 0xffcc00,
-    colourHex: '#ffcc00',
+    colour: toNumber(TOKENS.warning),
+    colourHex: TOKENS.warning,
     role: 'antagonist',
   },
   steve: {
     id: 'steve',
     name: 'Steve',
     initial: 'S',
-    colour: 0xff6600,
-    colourHex: '#ff6600',
+    colour: toNumber(TOKENS.error),
+    colourHex: TOKENS.error,
     role: 'antagonist',
   },
   billiam: {
     id: 'billiam',
     name: 'Billiam',
     initial: 'B',
-    colour: 0x9966ff,
-    colourHex: '#9966ff',
+    colour: toNumber(MUTED),
+    colourHex: MUTED,
     role: 'antagonist',
   },
   samuel: {
     id: 'samuel',
     name: 'Samuel',
     initial: 'S',
-    colour: 0xff3366,
-    colourHex: '#ff3366',
+    colour: toNumber(TOKENS.light),
+    colourHex: TOKENS.light,
     role: 'npc',
   },
   protector: {
     id: 'protector',
     name: 'Protector',
     initial: 'P',
-    colour: 0xff0000,
-    colourHex: '#ff0000',
+    colour: toNumber(TOKENS.error),
+    colourHex: TOKENS.error,
     role: 'antagonist',
   },
 } as const;

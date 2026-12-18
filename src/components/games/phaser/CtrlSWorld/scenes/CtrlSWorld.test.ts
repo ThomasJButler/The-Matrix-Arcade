@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { PHASER_CONFIG, CTRLS_SCENE_KEYS, CTRLS_REGISTRY_KEYS, GAME_CONFIG, CHARACTERS, PORTRAIT_CONFIG, LAYOUT, HUB_CONFIG, MUSIC_TRACKS, CHARACTER_TICK_MAP, NARRATOR_TICK, STINGER_KEYS, type ChapterStatus } from '../config';
+import { MUTED, TOKENS } from '../../../../../lib/phaser/ui/tokens';
 import { getPuzzleById } from '../../../../../data/puzzles';
 import { getChapter, getPuzzleTriggersForParagraph } from '../../../../../data/ctrlsChapters';
 import { CtrlSBootScene, BACKGROUND_ASSETS } from './BootScene';
@@ -129,7 +130,7 @@ describe('CTRL-S World Phaser — Character Registry', () => {
       expect(char.name).toBeTruthy();
       expect(char.initial).toHaveLength(1);
       expect(char.colour).toBeGreaterThan(0);
-      expect(char.colourHex).toMatch(/^#[0-9a-f]{6}$/);
+      expect(char.colourHex).toMatch(/^#[0-9a-fA-F]{6}$/);
     });
   });
 
@@ -145,9 +146,13 @@ describe('CTRL-S World Phaser — Character Registry', () => {
     expect(CHARACTERS.samuel.portraitKey).toBeUndefined();
   });
 
-  it('each character has a unique colour', () => {
-    const colours = Object.values(CHARACTERS).map((c) => c.colour);
-    expect(new Set(colours).size).toBe(colours.length);
+  it('each character speaks in a site token', () => {
+    const tokens = [...Object.values(TOKENS), MUTED].map((t) => t.toLowerCase());
+    const chars = Object.values(CHARACTERS);
+    chars.forEach((c) => expect(tokens).toContain(c.colourHex.toLowerCase()));
+    // seven speakers, six readable tokens: only steve and the protector share
+    const shared = chars.length - new Set(chars.map((c) => c.colour)).size;
+    expect(shared).toBe(1);
   });
 });
 

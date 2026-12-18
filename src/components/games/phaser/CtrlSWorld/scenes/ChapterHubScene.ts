@@ -131,7 +131,7 @@ export class CtrlSChapterHubScene extends BaseScene {
     this.headerText = this.createMatrixText(centerX, HUB_CONFIG.HEADER_Y, 'MISSION SELECT', 18);
     this.headerText.setAlpha(0);
 
-    this.subtitleText = this.createMatrixText(centerX, HUB_CONFIG.SUBTITLE_Y, 'Choose your chapter', 9, MATRIX_COLORS.DIM_GREEN_HEX);
+    this.subtitleText = this.createMatrixText(centerX, HUB_CONFIG.SUBTITLE_Y, 'Choose your chapter', 9, MUTED);
     this.subtitleText.setAlpha(0);
 
     this.connectionLines = this.add.graphics();
@@ -322,7 +322,7 @@ export class CtrlSChapterHubScene extends BaseScene {
     if (!this.connectionLines || this.tiles.length < 2) return;
     const gfx = this.connectionLines;
     gfx.clear();
-    gfx.lineStyle(1, MATRIX_COLORS.DARK_GREEN, 0.3);
+    gfx.lineStyle(1, toNumber(TOKENS.secondary), 0.3);
 
     for (let i = 0; i < this.tiles.length - 1; i++) {
       const from = this.tiles[i].container;
@@ -484,7 +484,7 @@ export class CtrlSChapterHubScene extends BaseScene {
     bg.setOrigin(0.5);
     bg.setDisplaySize(width, height);
     bg.setAlpha(0.08);
-    bg.setTint(0x003300);
+    bg.setTint(toNumber(TOKENS.secondary));
   }
 
   private launchChapter(chapterIndex: number): void {
