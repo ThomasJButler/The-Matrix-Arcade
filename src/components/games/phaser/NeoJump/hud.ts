@@ -9,7 +9,7 @@ import { GAME_CONFIG } from './config';
 // over the platforms the camera scrolls past, under nothing
 export const HUD_DEPTH = 100;
 
-// the top band is y0 to 52: height and score down the left, tanks on the right
+// the top band is y0 to 52: plates on the left, tanks on the right
 const PLATES = { alt: { x: 6, y: 4, w: 160 }, score: { x: 6, y: 29, w: 176 } };
 // a 14 px bar the kit's aspect makes 140 long; the shield bar is 100 long
 const FUEL = { x: 254, y: 6, h: 14, label: 26 };
@@ -58,7 +58,7 @@ export const pin = <T>(scene: Phaser.Scene, make: () => T): T => {
 const words = (scene: Phaser.Scene, x: number, y: number, text: string, colour: string, originX = 0): Phaser.GameObjects.Text =>
   scene.add.text(x, y, text, { fontFamily: MATRIX_FONTS.PRIMARY, fontSize: '8px', color: colour }).setOrigin(originX, 0.5).setDepth(HUD_DEPTH);
 
-// one news plate, built once: the words, their picture and the plate move together
+// one news plate, built once; words, picture and plate move as one
 const newsLine = (scene: Phaser.Scene): NeoHud['say'] => {
   const back = plate(scene, { ...NEWS, depth: HUD_DEPTH }).setVisible(false);
   const inset = insetsOf(scene, 'plate');

@@ -48,7 +48,7 @@ export class NeoJumpMenuScene extends MenuScene {
       this.add.text(centre + KEYS.gap, y, item.action, { ...style, color: TOKENS.primary }).setOrigin(0, 0.5);
     });
 
-    // the pictures are the board's own textures, so a name here is what is on it
+    // the pictures are the board's own textures, so names match play
     PLATFORM_KINDS.forEach((kind, i) => {
       const x = centre + (i - (PLATFORM_KINDS.length - 1) / 2) * LEGEND.column;
       this.add.image(x, LEGEND.y, `platform_sprite_${kind}`).setDisplaySize(LEGEND.picture.w, LEGEND.picture.h);

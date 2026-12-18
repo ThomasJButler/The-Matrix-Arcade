@@ -39,7 +39,7 @@ const makeMenu = () => {
   return { scene, said, pictures };
 };
 
-describe('NeoJumpMenuScene', () => {
+describe('Neo Jump menu', () => {
   let original: typeof BaseMenuScene.prototype.create;
 
   beforeEach(() => {

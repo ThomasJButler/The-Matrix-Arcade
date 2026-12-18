@@ -17,7 +17,7 @@ export const COLOUR = {
   muted: toNumber(MUTED),
 };
 
-// what each platform is drawn in: the menu names and the effects borrow these
+// what each platform is drawn in; the menu and the effects borrow it
 export const KIND_HEX: Record<PlatformKind, string> = {
   normal: TOKENS.primary,
   moving: TOKENS.accent,
@@ -39,8 +39,7 @@ export const BACKDROP_ALPHA = 0.14;
 
 type Pen = Phaser.GameObjects.Graphics;
 
-// a texture is drawn in the size it is shown, then squeezed into the
-// size of the old file so every scale, and with it every hit area, stays
+// drawn at the shown size, squeezed to the old file's so scales stay
 const paint = (scene: Phaser.Scene, key: string, file: [number, number], shown: [number, number], draw: (g: Pen) => void): void => {
   const g = scene.add.graphics();
   g.scaleCanvas(file[0] / shown[0], file[1] / shown[1]);
@@ -182,7 +181,7 @@ const drawShot = (g: Pen): void => {
   g.fillStyle(COLOUR.light, 1).fillCircle(4, 4, 2);
 };
 
-// the game's own art, in the tokens, under the keys the sprite mode asks for
+// the game's art in the tokens, under the keys sprite mode asks for
 export const drawArt = (scene: Phaser.Scene): void => {
   for (const pose of ['idle', 'jump', 'fall', 'shoot', 'death'] as Pose[]) {
     paint(scene, `player_sprite_${pose}`, [24, 24], [32, 40], (g) => drawPlayer(g, pose));

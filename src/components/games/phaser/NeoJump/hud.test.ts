@@ -4,7 +4,7 @@ import { createHud, HUD_DEPTH, pin, type HudState } from './hud';
 
 type Pictured = FakeObject & { setTexture?: (key: string) => FakeObject; pinned?: boolean };
 
-// the fake draws atlas frames only; the game's own textures stand in at 32 px
+// the fake draws atlas frames only; the game's textures are 32 px
 const neoScene = () => {
   const fake = fakeScene({ key: 'GameScene', width: 400, height: 600 });
   const scene = fake.scene as unknown as { children: { list: FakeObject[] }; add: Record<string, unknown> };

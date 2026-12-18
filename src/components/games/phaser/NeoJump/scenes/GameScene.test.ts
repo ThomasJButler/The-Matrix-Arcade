@@ -2596,9 +2596,7 @@ describe('NeoJumpGameScene', () => {
   });
 });
 
-/* ------------------------------------------------------------------ */
-/*  Feedback — what the player sees when something happens            */
-/* ------------------------------------------------------------------ */
+// feedback: what the player sees when something happens
 describe('NeoJumpGameScene — feedback', () => {
   type Spy = ReturnType<typeof vi.fn>;
   const spies = (scene: Record<string, unknown>) => ({
