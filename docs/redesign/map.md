@@ -155,7 +155,7 @@ Slices come from `public/assets/skin/css/`; the pipeline also writes the `border
 ## Free packs: what goes where
 Everything passes through `scripts/skin/`, which writes per-game files to `public/assets/skin/games/<id>/`.
 
-**Held for Tom:** that folder is git-ignored for now. The free packs' licence allows changing the art and using it in a web game, and asks for no credit, but one clause (2.2.1) forbids passing on modified art files in a form another person could use, and this repo is public. Until Tom decides, free-pack art is built on this machine only and is in no commit. So every game asks `textures.exists(...)` before it uses pack art and keeps today's look when the file is not there. The kit atlas is not held: its licence allows recolouring and forbids only passing the pack on as it is. The kit's two backdrops are kit art, so they go to `public/assets/skin/backdrops/`, which is committed.
+**Committed (Tom's call, 18 Dec 2026):** the small tinted, cropped files in that folder are in git and precached like the rest; the raw packs stay in `desiredassets/bought/`, never committed. The free packs' licence allows changing the art and using it in a web game, and asks for no credit, but one clause (2.2.1) forbids passing on modified art files in a form another person could use, and this repo is public: `CREDITS.md` names the packs and says the art is licensed to this project and is not free to reuse. Every game still asks `textures.exists(...)` before it uses pack art and keeps its drawn look when a file is not there. The kit atlas is not held: its licence allows recolouring and forbids only passing the pack on as it is. The kit's two backdrops are kit art, so they go to `public/assets/skin/backdrops/`, which is committed.
 
 | pack | used in | how (tint, size) | not used, and why |
 |---|---|---|---|
@@ -641,7 +641,7 @@ A glitch is any of these:
 **Weight changes**
 - `public/assets/audio/music/thelastmystery.wav` (42 MB, loaded by no code) moves to `desiredassets/global/audio/`. It leaves `dist/`; it was never precached (audio is outside the glob).
 - Precache gains `ui.png`, `ui.json` and the CSS slices. Budget: `ui.png` at most 220 KB (the pipeline prints its size and fails above that), CSS slices at most 150 KB.
-- Per-game skin files sit in `public/assets/skin/games/` and are excluded with `globIgnores`, so they load when their game opens.
+- Per-game skin files sit in `public/assets/skin/games/` and are precached with the rest (about 28 KB); the `globIgnores` entry went when they were committed.
 - Loaded-but-unused textures stop loading in each game's turn (listed per game). The largest is Metris, about 245 KB.
 - Not decided, Tom's to take: `public/assets/ui/icons` (6.7 MB, used by no code) matches the precache glob.
 
@@ -694,7 +694,7 @@ One change. Bun installs and runs scripts; node stays underneath Vitest, Playwri
 25. Landing grid cards (`panel.grid`), then the agent-driven QA pass.
 
 ## Traps
-- **`.gitignore:13` ignores `*.png`.** Negate `public/assets/skin/ui.png`, `css/` and `backdrops/` or the atlas and slices never reach git; leave `public/assets/skin/games/` ignored (held for Tom). The 199 tracked PNGs were force-added.
+- **`.gitignore:13` ignores `*.png`.** Negate `public/assets/skin/ui.png`, `css/` and `backdrops/` or the atlas and slices never reach git; negate `public/assets/skin/games/*/*.png` too (committed since 18 Dec). The 199 tracked PNGs were force-added.
 - **`.gitignore:37` ignores `/e2e`.** New spec files need `git add -f` (AGENTS.md:241).
 - **`.gitignore:27-28, :34, :36` list `package.json` and `package-lock.json`**, yet both are tracked. `bun.lock` is not ignored.
 - **11 games override `loadCommonAssets()` without `super`.** The atlas must load in `BootScene.preload()` itself.
@@ -709,7 +709,7 @@ One change. Bun installs and runs scripts; node stays underneath Vitest, Playwri
 - **`waitForGameOver` matches the literal `GameOverScene`**, not CtrlS's own keys.
 - **`MATRIX_COLORS` is shared by all games** and holds pure cyan #00ffff, yellow #ffff00 and red #ff0000, not the site's tokens. The one palette is the site's tokens (`src/styles/theme.css`). Change colours at the shared screens' call sites and in each game at its turn; the constants themselves change last, after the eleven, so no untouched game shifts.
 - **The primary button is bright lime**: its label must be dark.
-- **The precache glob takes every PNG and JSON in `public/`** up to 5 MiB. Per-game skin files need `globIgnores`.
+- **The precache glob takes every PNG and JSON in `public/`** up to 5 MiB. A file that should load only when its game opens needs `globIgnores`.
 - **FIT letterboxes non-16:9 canvases** (560x700, 400x600, 800x700, 800x640, 640x400). The portal frame sits round the bezel, not the canvas.
 - **Moving the wav does not shrink the repo**: it stays in git history.
 - **`bun test` is not `bun run test`.**
@@ -732,7 +732,7 @@ One change. Bun installs and runs scripts; node stays underneath Vitest, Playwri
 5. One shared UI layer, asked by part name, NineSlice on WebGL, plain rectangles on Canvas, loaded in `BootScene.preload()`.
 6. Stand-ins for what the kit lacks: header strip for toasts and plates, cropped energy bar for timers, boss bar from the hack bar in red, heat bar for 5 or fewer pips.
 7. The site wears the kit through CSS `border-image`; phones and tablets see only the desktop-required card.
-8. Free packs only where they fit: city layers, the kit's two backdrops, Sparks, Smoke, Card, Money, tesla trap, antagonists in side-view games. Free-pack art stays out of git until you say (see "Free packs").
+8. Free packs only where they fit: city layers, the kit's two backdrops, Sparks, Smoke, Card, Money, tesla trap, antagonists in side-view games. Free-pack art: you said commit it (see "Free packs").
 9. Matrix Invaders goes first, end to end, with a kit HUD, icons, sparks, smoke and a skyline.
 10. Order: foundations, Invaders and portal, Tom looks, then the eleven, CtrlSWorld last.
 11. Four new test folders read the one games table; new pictures allow 1%; baselines on this Mac.

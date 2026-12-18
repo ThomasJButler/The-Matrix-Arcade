@@ -5,7 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import path from 'path'
 import fs from 'fs'
 
-// held free-pack art is git-ignored, so list what this checkout has
+// free-pack art is loaded only if it is on disk, so list what is there
 const heldDir = path.resolve(__dirname, 'public/assets/skin/games')
 const heldArt = fs.existsSync(heldDir)
   ? fs.readdirSync(heldDir, { recursive: true }).map((file) => String(file).split(path.sep).join('/')).filter((file) => file.endsWith('.png'))
@@ -72,8 +72,6 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webp,gif,woff,woff2,ttf,eot,json}'],
-        // per-game skin files load when their game opens
-        globIgnores: ['**/assets/skin/games/**'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MiB - increased for Phaser bundle
         runtimeCaching: [
           {

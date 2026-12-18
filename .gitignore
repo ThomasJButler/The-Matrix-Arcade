@@ -55,9 +55,8 @@ futurepr*plan.md
 # bought and downloaded art: licences forbid passing the raw files on
 desiredassets/bought/
 
-# the built skin: the kit atlas, slices and backdrops are committed
+# the built skin: kit atlas, slices, backdrops and free-pack cuts are committed
 !public/assets/skin/ui.png
 !public/assets/skin/css/*.png
 !public/assets/skin/backdrops/*.png
-# free-pack art stays on this machine until I decide (map, "Free packs")
-public/assets/skin/games/
+!public/assets/skin/games/*/*.png

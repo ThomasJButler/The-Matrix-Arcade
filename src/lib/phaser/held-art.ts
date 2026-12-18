@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 
-// held free-pack art is git-ignored; vite.config.ts lists what is on disk
+// free-pack art; vite.config.ts lists what is on disk
 declare const __HELD_ART__: readonly string[];
 
 export const HELD_ART: readonly string[] = typeof __HELD_ART__ === 'undefined' ? [] : __HELD_ART__;
