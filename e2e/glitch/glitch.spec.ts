@@ -317,3 +317,40 @@ test('Metris: a 7-digit score fits its plate, the previews clear the plates, and
   for (const p of parts.filter((q) => q.part !== 'panel.screen')) expect(apart(p.bounds, BOARD), `${p.part} ${p.name} against the board`).toBe(true);
   expect(partFaults(parts, { w: 800, h: 450 }), 'HUD parts against each other').toEqual([]);
 });
+
+// the map's checks for Snake: a 5-digit score fits, seven power-ups end inside the column
+const SNAKE_BOARD = { x: 164, y: 24, w: 352, h: 352 };
+
+test('Snake: a 5-digit score fits its plate, all seven power-ups stay in the right column and news stays off the board', async ({ page }) => {
+  test.setTimeout(60_000);
+  const snake = GAMES.find((g) => g.id === 'snake-classic')!;
+  await openPortal(page, snake);
+  await reachPlay(page, snake);
+  // the widest numbers, every power-up running at once and the longest news line
+  await page.evaluate(() => {
+    const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
+    const scene = game.scene.getScene('GameScene') as {
+      score: number;
+      highScore: number;
+      foodEaten: number;
+      collectPowerUp: (t: string) => void;
+      hud: { ate: (points: number, bonus: boolean, streak: number) => void };
+    };
+    scene.score = 99_999;
+    scene.highScore = 99_999;
+    scene.foodEaten = 999;
+    for (const type of ['speed', 'double', 'shield', 'ghost', 'reverse', 'hyper', 'glitch']) scene.collectPowerUp(type);
+    scene.hud.ate(20, true, 5);
+  });
+  await page.waitForTimeout(300);
+  const parts = await page.evaluate(() => (
+    ((window as unknown as { __UI_ELEMENTS__?: Part[] }).__UI_ELEMENTS__ ?? []).filter((e) => e.scene === 'GameScene')
+  ));
+  expect(parts.filter((p) => p.part === 'bar.energy'), 'the speed bar and seven timers').toHaveLength(8);
+  const apart = (a: Part['bounds'], b: Part['bounds']) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  for (const p of parts) expect(apart(p.bounds, SNAKE_BOARD), `${p.part} ${p.name} against the board`).toBe(true);
+  const timers = parts.filter((p) => p.part === 'bar.energy' && p.bounds.x >= 516);
+  for (const p of timers) expect(p.bounds.y + p.bounds.h, 'a timer ends above the bottom of its column').toBeLessThanOrEqual(310);
+  expect(partFaults(parts, { w: 640, h: 400 }), 'HUD parts against each other').toEqual([]);
+  expect(await faultsNow(page, 'play', true), 'play against the palette').toEqual([]);
+});
