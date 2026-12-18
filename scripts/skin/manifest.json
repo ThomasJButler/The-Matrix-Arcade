@@ -48,11 +48,13 @@
     },
     {
       "name": "plate", "unit": 0.4, "stretch": "three", "insets": { "left": 76, "right": 56 }, "css": true,
-      "file": "02_Panels/svg/panel_header_sub_m.svg"
+      "file": "02_Panels/svg/panel_header_sub_m.svg",
+      "edits": [["<rect x=\"368\" y=\"22\" width=\"26\" height=\"6\"", "<rect x=\"368\" y=\"22\" width=\"0\" height=\"6\""]]
     },
     {
       "name": "strip", "unit": 0.4, "stretch": "three", "insets": { "left": 76, "right": 56 }, "css": true,
-      "file": "02_Panels/svg/panel_header_bar_l.svg"
+      "file": "02_Panels/svg/panel_header_bar_l.svg",
+      "edits": [["<rect x=\"668\" y=\"22\" width=\"26\" height=\"6\"", "<rect x=\"668\" y=\"22\" width=\"0\" height=\"6\""]]
     },
     {
       "name": "bar.health", "unit": 0.4, "stretch": "fixed",

@@ -38,7 +38,7 @@ const checkOutputs = () => {
 const states = (part) =>
   part.states
     ? Object.entries(part.states).map(([state, s]) => ({ frame: `${part.name}.${state}`, state, ...s }))
-    : [{ frame: part.name, file: part.file }]
+    : [{ frame: part.name, file: part.file, edits: part.edits }]
 
 const readSvg = (kitDir, part, s, tokens) => {
   const label = `${part.name}: ${s.file}`
