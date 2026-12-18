@@ -10,8 +10,6 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { PHASER_CONFIG, CTRLS_SCENE_KEYS, CTRLS_REGISTRY_KEYS, GAME_CONFIG, CHARACTERS, PORTRAIT_CONFIG, LAYOUT, HUB_CONFIG, MUSIC_TRACKS, CHARACTER_TICK_MAP, NARRATOR_TICK, STINGER_KEYS, type ChapterStatus } from '../config';
 import { getPuzzleById } from '../../../../../data/puzzles';
 import { getChapter, getPuzzleTriggersForParagraph } from '../../../../../data/ctrlsChapters';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { CtrlSBootScene, BACKGROUND_ASSETS } from './BootScene';
 import { CtrlSMenuScene } from './MenuScene';
 import { CtrlSChapterHubScene, computeChapterProgress } from './ChapterHubScene';
@@ -654,12 +652,13 @@ describe('CTRL-S World Phaser — Character SFX', () => {
 
 describe('BootScene — what it asks the loader for', () => {
   // the portraits, icons and three backdrops were never in public/, so every
-  // boot logged ten failed loads; the glitch and smoke lists carried them
-  it('asks only for backdrops that are on disk', () => {
-    expect(BACKGROUND_ASSETS.map((a) => a.key)).toEqual(['bg-digital-construct', 'bg-dystopian-streets', 'bg-new-dawn']);
-    for (const asset of BACKGROUND_ASSETS) {
-      expect(existsSync(join(process.cwd(), 'public', asset.path)), asset.path).toBe(true);
-    }
+  // boot logged ten failed loads; the smoke run checks the three left are there
+  it('asks only for the three backdrops that were ever in public/', () => {
+    expect(BACKGROUND_ASSETS.map((a) => [a.key, a.path])).toEqual([
+      ['bg-digital-construct', 'assets/ctrl-s/backgrounds/digital-construct.png'],
+      ['bg-dystopian-streets', 'assets/ctrl-s/backgrounds/dystopian-streets.png'],
+      ['bg-new-dawn', 'assets/ctrl-s/backgrounds/new-dawn.png'],
+    ]);
   });
 });
 
