@@ -9,18 +9,5 @@ export interface KnownGlitch {
   reason: string;
 }
 
-const missing = (key: string): string => `console error: Failed to process file: %s "%s" image ${key}`;
-const CTRL_S_MISSING = [
-  'portrait-protagonist', 'portrait-protagonist-action', 'portrait-protagonist-attack', 'portrait-protagonist-idle2',
-  'bg-cyberpunk-city', 'bg-cyberpunk-city-mid', 'bg-hub-node', 'icon-checkmark', 'icon-star', 'icon-network-node',
-];
-
 // a line goes at its game's turn; the glitch run fails on a stale line
-export const KNOWN_GLITCHES: KnownGlitch[] = [
-  ...CTRL_S_MISSING.map((key): KnownGlitch => ({
-    game: 'ctrl-s-world',
-    state: 'any',
-    fault: missing(key),
-    reason: 'CtrlSWorld loads art that is not in public/; the map drops these loads at its turn',
-  })),
-];
+export const KNOWN_GLITCHES: KnownGlitch[] = [];
