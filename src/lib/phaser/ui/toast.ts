@@ -13,11 +13,15 @@ export interface ToastOptions {
   ms?: number;
   x?: number;
   y?: number;
+  // news that can't wait: the toast showing goes and the queue is dropped
+  cut?: boolean;
 }
 
 interface Line {
   showing: boolean;
   waiting: ToastOptions[];
+  // takes the toast showing down before its ms are up
+  end?: () => void;
 }
 
 // one toast at a time per scene, so nothing stacks
@@ -45,13 +49,20 @@ const show = (scene: Phaser.Scene, line: Line): void => {
   const badge = look ? scene.add.image(start + 8, y, look[0], look[1]).setDisplaySize(16, 16).setDepth(151) : undefined;
   text.setX(start + lead + text.width / 2);
   const entry = track(scene, { name: o.text, part: 'plate', bounds: { x, y: top, w, h }, textWidth: lead + text.width, innerWidth: w - i.left - i.right });
-  scene.time.delayedCall(o.ms ?? 2000, () => {
+  const done = (): void => {
     back.destroy();
     text.destroy();
     badge?.destroy();
     untrack(entry);
+  };
+  const timer = scene.time.delayedCall(o.ms ?? 2000, () => {
+    done();
     show(scene, line);
   });
+  line.end = () => {
+    timer.remove();
+    done();
+  };
 };
 
 export const toast = (scene: Phaser.Scene, o: ToastOptions): void => {
@@ -61,6 +72,11 @@ export const toast = (scene: Phaser.Scene, o: ToastOptions): void => {
     lines.set(scene, line);
     // BaseScene.shutdown() never runs, and a restart reuses this scene
     scene.events.once('shutdown', () => lines.delete(scene));
+  }
+  if (o.cut && line.showing) {
+    line.waiting = [];
+    line.end?.();
+    line.showing = false;
   }
   line.waiting.push(o);
   if (!line.showing) show(scene, line);

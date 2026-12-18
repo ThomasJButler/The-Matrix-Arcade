@@ -78,4 +78,18 @@ describe('toast', () => {
     expect(laser.x - laser.displayWidth / 2).toBeGreaterThan(back.x);
     expect(laser.x + laser.displayWidth / 2).toBeLessThan(text.x - text.displayWidth / 2);
   });
+
+  it('cuts in when asked: the toast showing goes now, the queue is dropped, and the cut one has its full ms', () => {
+    const { scene, shown, advance } = fakeScene();
+    toast(scene, { text: 'PRESS B', ms: 1800 });
+    toast(scene, { text: 'HIT THE PORTAL' });
+    advance(500);
+    toast(scene, { text: 'LEVEL 1 COMPLETE', ms: 2000, cut: true });
+    expect(shown('Text').map((t) => t.text)).toEqual(['LEVEL 1 COMPLETE']);
+    expect(shown('NineSlice')).toHaveLength(1);
+    advance(1999);
+    expect(shown('Text').map((t) => t.text)).toEqual(['LEVEL 1 COMPLETE']);
+    advance(1);
+    expect(shown('Text')).toEqual([]);
+  });
 });
