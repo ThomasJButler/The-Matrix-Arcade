@@ -2070,8 +2070,7 @@ describe('SnakeGameScene', () => {
   // Two legs: (1) regression guard proving the apple's 0.75 × CELL_SIZE
   // footprint fits inside the play area on all four cell edges post-R84.S1
   // wall-shift (GRID_OFFSET_Y 20 → 40), (2) wiring + config sanity for the
-  // new eat-ring pulse + amped particle burst + widened chromatic split +
-  // score-popup scale-pop.
+  // new eat-ring pulse + amped particle burst + widened chromatic split.
 
   describe('R84.S6 — Food pickup juice amplification', () => {
     describe('config sanity', () => {
@@ -2095,15 +2094,6 @@ describe('SnakeGameScene', () => {
 
       it('should set CHROMATIC_OFFSET_PX > 3 so R84.S6 widens the pre-S6 split', () => {
         expect(FOOD_PICKUP_JUICE.CHROMATIC_OFFSET_PX).toBeGreaterThan(3);
-      });
-
-      it('should set SCORE_POPUP_SCALE_FROM < SCORE_POPUP_SCALE_TO so the text grows', () => {
-        expect(FOOD_PICKUP_JUICE.SCORE_POPUP_SCALE_FROM)
-          .toBeLessThan(FOOD_PICKUP_JUICE.SCORE_POPUP_SCALE_TO);
-      });
-
-      it('should end score-popup scale at 1 so it matches the static text size', () => {
-        expect(FOOD_PICKUP_JUICE.SCORE_POPUP_SCALE_TO).toBe(1);
       });
     });
 

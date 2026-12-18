@@ -233,11 +233,6 @@ export const DEATH_CINEMATIC = {
 //   - CHROMATIC_OFFSET 3 → 5 px — the prior offset was barely perceptible
 //     at 640×400 scale; ±5 makes the red/cyan split legible as a discrete
 //     pickup flash frame.
-//   - SCORE_POPUP scale pop 0.5 → 1 via Back.easeOut over 220 ms — the
-//     "+10" now has a visible impact frame before the 500 ms rise/fade.
-//     End-state is scale=1 (same as old static text) so no reduced-motion
-//     gate needed — the start-state is only held for a fraction of the
-//     rise duration.
 //
 // All additions stay in MATRIX_COLORS.PRIMARY so the green pickup language
 // remains consistent with the existing eat-particle-burst + chromatic flash.
@@ -250,9 +245,6 @@ export const FOOD_PICKUP_JUICE = {
   EAT_RING_DEPTH: 4,
   BURST_COUNT: 10,
   CHROMATIC_OFFSET_PX: 5,
-  SCORE_POPUP_SCALE_FROM: 0.5,
-  SCORE_POPUP_SCALE_TO: 1,
-  SCORE_POPUP_SCALE_DURATION_MS: 220,
 } as const;
 
 // R84.S8 — Food / power-up sprite polish. Two issues surfaced during the
