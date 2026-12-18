@@ -214,6 +214,11 @@ main:has(.ipod-body--playing) {
   contain: layout style paint;
 }
 
+/* the frame's lines fit in 14px; the game covers its dark inner margin */
+.ipod-screen.skin-panel-screen {
+  border-width: 14px;
+}
+
 /* Glass reflection — subtle highlight curving across the top of the bezel.
    Sits inside `.ipod-screen` (clipped by overflow: hidden) and atop game
    content thanks to default stacking. `pointer-events: none` lets clicks
@@ -328,18 +333,29 @@ main:has(.ipod-body--playing) {
   padding: 0.75rem;
   width: fit-content;
   max-width: 100%;
-  /* R82.13 post-playtest 2026-04-19 (final tighten): 10rem reserve leaves
-     enough slack that the flex-centred iPod has visually balanced top/bottom
-     gaps. Previous 7rem had the body slightly oversize — because the header
-     (~4rem) is taller than the footer (~2rem), flex-centring within
-     `main` sat the iPod visually low, giving Tom a bigger top gap than
-     bottom. Extra 3rem of reserve gets redistributed evenly by the flex
-     centring, producing the symmetric gap Tom asked for. */
+  /* room for the header and footer, with even gaps above and below */
   max-height: calc(100vh - 10rem);
   display: flex;
   flex-direction: column;
   /* the body less its screen: padding, border, frame, gap and strip */
-  --portal-chrome: calc(1.5rem + 2px + 60px + 0.5rem + 36px);
+  --portal-chrome: calc(1.5rem + 2px + 28px + 0.5rem + 36px);
+}
+
+/* a wide screen is height-bound, so the game takes the spare padding */
+@media (min-width: 1024px) {
+  main:has(.ipod-body--playing) > div {
+    padding: 0.5rem;
+  }
+
+  .game-portal-wrapper:has(> .ipod-body--playing) {
+    padding: 0;
+  }
+
+  .ipod-body--playing {
+    padding: 0.5rem;
+    max-height: calc(100vh - 8rem);
+    --portal-chrome: calc(1rem + 2px + 28px + 0.5rem + 36px);
+  }
 }
 
 /* the screen is width-bound under 768, so it gets every pixel there is */
@@ -350,7 +366,7 @@ main:has(.ipod-body--playing) {
 
   .ipod-body--playing {
     padding: 0.5rem;
-    --portal-chrome: calc(1rem + 2px + 60px + 0.5rem + 25.2px);
+    --portal-chrome: calc(1rem + 2px + 28px + 0.5rem + 25.2px);
   }
 }
 
@@ -374,7 +390,7 @@ main:has(.ipod-body--playing) {
 
 @media (min-width: 1024px) {
   .ipod-screen--playing {
-    height: min(78vh, calc(100vh - 10rem - var(--portal-chrome)));
+    height: min(78vh, calc(100vh - 8rem - var(--portal-chrome)));
   }
 }
 

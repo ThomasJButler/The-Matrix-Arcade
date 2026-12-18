@@ -35,6 +35,16 @@ test.describe('The whole canvas shows', () => {
       });
     }
   }
+
+  // the kit frame once cost the game 120 px here, unnoticed
+  test('vortex-pong at 1280x800: the canvas is at least 1020 px wide', async ({ arcadePage }) => {
+    await navigateToGame(arcadePage, 'vortex-pong');
+    await startGame(arcadePage);
+    await arcadePage.waitForSelector('.ipod-dashbar');
+    await arcadePage.waitForTimeout(1_500);
+    const width = await arcadePage.evaluate(() => document.querySelector('.ipod-screen canvas')!.getBoundingClientRect().width);
+    expect(width).toBeGreaterThanOrEqual(1020);
+  });
 });
 
 test.describe('Portal view', () => {
