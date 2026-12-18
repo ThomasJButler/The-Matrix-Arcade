@@ -3,6 +3,7 @@ import { BaseScene } from '../../../../../lib/phaser/scenes/BaseScene';
 import { MATRIX_COLORS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
 import { CTRLS_SCENE_KEYS, GAME_CONFIG, CHARACTERS, PORTRAIT_CONFIG, PARALLAX_CONFIG, LAYOUT, CHARACTER_TICK_MAP, NARRATOR_TICK, STINGER_KEYS, SPEAKER_SPEED_MULTIPLIERS, type CharacterDef, type SpeakerRole } from '../config';
 import { CHARACTER_PORTRAITS, buildMonogramCard } from '../asciiArt';
+import { slotImage } from '../kit';
 import { TypewriterEngine } from '../engine/TypewriterEngine';
 import { TerminalEntryState } from '../engine/TerminalEntryState';
 import {
@@ -247,7 +248,6 @@ export class CtrlSNarrativeScene extends BaseScene {
   private portraitContainer?: Phaser.GameObjects.Container;
   private portraitImage?: Phaser.GameObjects.Image;
   private portraitMonogram?: Phaser.GameObjects.Text;
-  private portraitBorder?: Phaser.GameObjects.Graphics;
   private portraitName?: Phaser.GameObjects.Text;
   private currentSpeakerId?: string;
   private bgImage?: Phaser.GameObjects.Image;
@@ -1699,7 +1699,6 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.portraitContainer.removeAll(true);
     this.portraitImage = undefined;
     this.portraitMonogram = undefined;
-    this.portraitBorder = undefined;
     this.portraitName = undefined;
     // R83.CTRLS.17 — distortion layer refs must clear alongside the base
     // portrait so a swap doesn't leave glitch bands painting the old
@@ -1709,12 +1708,15 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.portraitGlitchGraphics = undefined;
     this.portraitGlitchTimer = 0;
 
-    this.portraitBorder = this.add.graphics();
-    this.portraitBorder.lineStyle(2, character.colour, 0.8);
-    this.portraitBorder.fillStyle(MATRIX_COLORS.BACKGROUND, 0.9);
-    this.portraitBorder.fillRect(0, 0, size, size);
-    this.portraitBorder.strokeRect(0, 0, size, size);
-    this.portraitContainer.add(this.portraitBorder);
+    // the kit's slot holds the portrait; the speaker's colour stays on the monogram and name
+    slotImage(this, {
+      state: 'normal',
+      x: size / 2,
+      y: size / 2,
+      size,
+      parent: this.portraitContainer,
+      name: `portrait ${character.name}`,
+    });
 
     if (character.portraitKey && this.textures.exists(character.portraitKey)) {
       // R83.CTRLS.14 — explicit origin(0.5) documents intent (Phaser's default
@@ -2390,7 +2392,6 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.portraitContainer = undefined;
     this.portraitImage = undefined;
     this.portraitMonogram = undefined;
-    this.portraitBorder = undefined;
     this.portraitName = undefined;
     this.currentSpeakerId = undefined;
     this.waitingForPuzzle = false;
