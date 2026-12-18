@@ -20,7 +20,7 @@ const coveredPoints = (page: import('@playwright/test').Page) => page.evaluate((
 });
 
 const widths: Array<[number, number]> = [[1280, 800], [768, 1024], [375, 667]];
-const shapes: GameId[] = ['snake-classic', 'neo-jump'];
+const shapes: GameId[] = ['snake-classic', 'neo-jump', 'matrix-frogger'];
 
 test.describe('The whole canvas shows', () => {
   for (const [width, height] of widths) {
