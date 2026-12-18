@@ -23,13 +23,7 @@ export const KNOWN_GLITCHES: KnownGlitch[] = [
     fault: missing(key),
     reason: 'CtrlSWorld loads art that is not in public/; the map drops these loads at its turn',
   })),
-  {
-    game: 'neo-jump',
-    state: 'menu',
-    fault: 'text over text in MenuScene: "↑ / W" and "JETPACK"',
-    reason: 'the controls list prints the arrow key against its action (Tom saw it); its turn fixes the menu',
-  },
-  ...(['matrix-frogger', 'neo-jump'] as const).map((game): KnownGlitch => ({
+  ...(['matrix-frogger'] as const).map((game): KnownGlitch => ({
     game,
     state: 'menu',
     fault: 'colours outside the palette in MenuScene',

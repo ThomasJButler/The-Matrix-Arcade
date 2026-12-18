@@ -440,3 +440,44 @@ test('Cloud Jumper: a 5-digit score and a 6-digit distance fit, and the HUD stay
   expect(partFaults(parts, { w: 800, h: 450 }), 'HUD parts against each other').toEqual([]);
   expect(await faultsNow(page, 'play', true), 'play against the palette').toEqual([]);
 });
+
+// the map's checks for Neo Jump: plates and bars apart on a 400 px canvas, news inside it
+test('Neo Jump: the widest height and score fit their plates, the tanks keep clear, and news stays inside the canvas', async ({ page }) => {
+  test.setTimeout(60_000);
+  const neo = GAMES.find((g) => g.id === 'neo-jump')!;
+  await openPortal(page, neo);
+  await reachPlay(page, neo);
+  // the widest numbers, a shield running and the longest news line up
+  await page.evaluate(() => {
+    const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
+    const scene = game.scene.getScene('GameScene') as {
+      lastMaxAltitude: number;
+      score: number;
+      handleCollectiblePickup: (c: unknown) => void;
+      hud: { say: (text: string) => void };
+      checkGameOver: () => void;
+      handleEnemyCollision: () => void;
+    };
+    // nothing kills Neo while the numbers are read
+    scene.checkGameOver = () => {};
+    scene.handleEnemyCollision = () => {};
+    scene.lastMaxAltitude = 99_999;
+    scene.score = 999_999;
+    scene.handleCollectiblePickup({ collectibleType: 'shield', destroy: () => {}, x: 200, y: 300 });
+    scene.hud.say('SPACE SHOOT P PAUSE');
+  });
+  await page.waitForTimeout(300);
+  const parts = await page.evaluate(() => (
+    ((window as unknown as { __UI_ELEMENTS__?: Part[] }).__UI_ELEMENTS__ ?? []).filter((e) => e.scene === 'GameScene')
+  ));
+  for (const name of ['ALT', 'SCORE']) {
+    const plate = parts.find((p) => p.name === name)!;
+    expect(plate.textWidth, `${name} inside the slashes`).toBeLessThanOrEqual(plate.innerWidth);
+  }
+  expect(parts.filter((p) => p.part === 'bar.energy'), 'the fuel and shield tanks').toHaveLength(2);
+  for (const p of parts) {
+    expect(p.bounds.x >= 0 && p.bounds.y >= 0 && p.bounds.x + p.bounds.w <= 400, `${p.part} ${p.name} inside the canvas`).toBe(true);
+  }
+  expect(partFaults(parts, { w: 400, h: 600 }), 'HUD parts against each other').toEqual([]);
+  expect(await faultsNow(page, 'play', true), 'play against the palette').toEqual([]);
+});
