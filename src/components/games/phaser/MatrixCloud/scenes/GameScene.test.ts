@@ -54,6 +54,7 @@ function createMockText() {
     setOrigin: vi.fn().mockReturnThis(),
     setDepth: vi.fn().mockReturnThis(),
     setVisible: vi.fn().mockReturnThis(),
+    setPosition: vi.fn().mockReturnThis(),
     destroy: vi.fn(),
     x: 0,
     y: 0,
@@ -150,7 +151,7 @@ function createTestScene(): any {
     sprite: vi.fn().mockImplementation((x: number, y: number) => createMockSprite(x, y)),
     text: vi.fn().mockReturnValue(createMockText()),
     circle: vi.fn().mockImplementation((x: number, y: number, r: number) => ({
-      x, y, radius: r, setDepth: vi.fn().mockReturnThis(), destroy: vi.fn(),
+      x, y, radius: r, setDepth: vi.fn().mockReturnThis(), setStrokeStyle: vi.fn().mockReturnThis(), destroy: vi.fn(),
     })),
     image: vi.fn().mockImplementation((x: number, y: number) => createMockSprite(x, y)),
   };
@@ -185,6 +186,10 @@ beforeEach(() => {
   scene.levelText = createMockText();
   scene.comboText = createMockText();
   scene.livesText = createMockText();
+  scene.hud = { update: vi.fn(), warnBoss: vi.fn(), showBoss: vi.fn(), setBoss: vi.fn(), hideBoss: vi.fn() };
+  scene.notice = createMockText();
+  scene.marks = createMockGraphics();
+  scene.textures = { exists: vi.fn().mockReturnValue(false) };
   scene.matrixRainGroup = { getChildren: () => [] };
   scene.spaceKey = { isDown: false };
   scene.enterKey = { isDown: false };
@@ -1202,21 +1207,22 @@ describe('MatrixCloudGameScene', () => {
       expect(scene.player.clearTint).toHaveBeenCalled();
     });
 
-    it('tints red when damaged in sprite mode', () => {
+    it('tints the error red when damaged in sprite mode', () => {
       scene.game.registry.get = vi.fn().mockReturnValue(true);
       scene.player = createMockSprite(C.PLAYER_X, C.HEIGHT * 0.4);
       scene.isInvulnerable = true;
       call(scene, 'updatePlayerTexture');
-      expect(scene.player.setTint).toHaveBeenCalledWith(0xff4444);
+      expect(scene.player.setTint).toHaveBeenCalledWith(0xff3366);
     });
 
-    it('tints magenta when shielded in sprite mode', () => {
+    it('keeps its own colours when shielded in sprite mode, the ring shows the shield', () => {
       scene.game.registry.get = vi.fn().mockReturnValue(true);
       scene.player = createMockSprite(C.PLAYER_X, C.HEIGHT * 0.4);
       scene.isInvulnerable = false;
       scene.shieldActive = true;
       call(scene, 'updatePlayerTexture');
-      expect(scene.player.setTint).toHaveBeenCalledWith(0xff00ff);
+      expect(scene.player.setTint).not.toHaveBeenCalled();
+      expect(scene.player.clearTint).toHaveBeenCalled();
     });
   });
 
@@ -1779,8 +1785,8 @@ describe('MatrixCloudGameScene', () => {
         expect(s(scene, 'parallaxFar')).toBeNull();
       });
 
-      it('creates a tinted TileSprite at FAR depth when bg_city exists', () => {
-        scene.textures = { exists: vi.fn().mockReturnValue(true) };
+      it('stands one row of tinted skyline on the ground at FAR depth when bg_city exists', () => {
+        scene.textures = { exists: vi.fn().mockReturnValue(true), get: () => ({ getSourceImage: () => ({ height: 256 }) }) };
         const mockTile: any = {
           setAlpha: vi.fn().mockReturnThis(),
           setDepth: vi.fn().mockReturnThis(),
@@ -1792,9 +1798,9 @@ describe('MatrixCloudGameScene', () => {
         call(scene, 'createParallaxFarLayer');
         expect(scene.add.tileSprite).toHaveBeenCalledWith(
           GAME_CONFIG.WIDTH / 2,
-          GAME_CONFIG.HEIGHT / 2,
+          GAME_CONFIG.HEIGHT - GAME_CONFIG.GROUND_HEIGHT - 128,
           GAME_CONFIG.WIDTH,
-          GAME_CONFIG.HEIGHT,
+          256,
           'bg_city',
         );
         expect(mockTile.setAlpha).toHaveBeenCalledWith(PARALLAX.FAR.ALPHA);
@@ -2554,17 +2560,13 @@ describe('MatrixCloudGameScene', () => {
     });
 
     describe('Integration — ephemeral popups destroyed immediately under reduced motion', () => {
-      it('onLevelUp destroys the level text immediately', () => {
-        // The mocked createMatrixText returns a fresh text mock each
-        // call; we capture the one vended during onLevelUp and assert its
-        // destroy fired synchronously via the safeEphemeralPopup
-        // onComplete path (no 1500ms wait needed).
+      it('onLevelUp hides the level notice immediately', () => {
+        // the notice is one Text built with the HUD, so under reduced
+        // motion the popup's onComplete hides it at once, never tweened
         mockReducedMotion(true);
-        const text = { destroy: vi.fn(), y: 100 };
-        scene.createMatrixText = vi.fn().mockReturnValue(text);
         call(scene, 'onLevelUp', 1);
         expect(scene.tweens.add).not.toHaveBeenCalled();
-        expect(text.destroy).toHaveBeenCalledTimes(1);
+        expect(scene.notice.setVisible).toHaveBeenLastCalledWith(false);
       });
 
       it('showShieldBreakEffect destroys the ring immediately', () => {
@@ -2576,34 +2578,30 @@ describe('MatrixCloudGameScene', () => {
         expect(ring.destroy).toHaveBeenCalledTimes(1);
       });
 
-      it('startBossBattle destroys the boss-name banner immediately + snaps boss.x to the final position', () => {
-        // Double pin: (a) boss-name popup collapses to an immediate
-        // destroy; (b) the boss-entrance sweep's inline guard snaps
-        // this.boss.x to WIDTH*0.75 rather than tweening over 1500ms.
-        // Future regressions that drop the inline guard would fail (b);
-        // regressions that drop the popup wrapper would fail (a).
+      it('startBossBattle snaps boss.x to the final position and names the boss in the HUD', () => {
+        // the boss's name now sits on the HUD's warning plate rather than
+        // a centre banner; the entrance sweep's inline guard still snaps
+        // this.boss.x to WIDTH*0.75 rather than tweening over 1500ms
         mockReducedMotion(true);
-        const bannerText = { destroy: vi.fn(), y: 200 };
-        scene.createMatrixText = vi.fn().mockReturnValue(bannerText);
         call(scene, 'startBossBattle', 'agent_smith');
         expect(scene.tweens.add).not.toHaveBeenCalled();
-        expect(bannerText.destroy).toHaveBeenCalledTimes(1);
+        expect(scene.hud.warnBoss).toHaveBeenCalledWith('agent_smith');
         expect(scene.boss.x).toBe(C.WIDTH * 0.75);
       });
 
-      it('startBossBattle tweens both boss-entrance sweep AND boss-name banner when motion allowed', () => {
+      it('startBossBattle tweens the boss-entrance sweep when motion allowed, and shows its bar once it lands', () => {
         mockReducedMotion(false);
-        const bannerText = { destroy: vi.fn(), y: 200 };
-        scene.createMatrixText = vi.fn().mockReturnValue(bannerText);
         call(scene, 'startBossBattle', 'agent_smith');
-        // Two tween.add calls: boss sweep + boss-name banner.
-        expect(scene.tweens.add).toHaveBeenCalledTimes(2);
-        expect(bannerText.destroy).not.toHaveBeenCalled();
+        expect(scene.tweens.add).toHaveBeenCalledTimes(1);
+        const [ms, land] = scene.time.delayedCall.mock.calls.at(-1);
+        expect(ms).toBe(1500);
+        land();
+        expect(scene.hud.showBoss).toHaveBeenCalledTimes(1);
       });
 
       it('defeatBoss destroys the reward text immediately', () => {
         mockReducedMotion(true);
-        const rewardText = { destroy: vi.fn(), y: 200 };
+        const rewardText = { destroy: vi.fn(), setDepth: vi.fn().mockReturnThis(), y: 200 };
         scene.createMatrixText = vi.fn().mockReturnValue(rewardText);
         scene.boss = {
           sprite: { destroy: vi.fn() },

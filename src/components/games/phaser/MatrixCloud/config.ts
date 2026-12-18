@@ -55,8 +55,6 @@ export interface FieldPowerUp {
 
 export interface BossState {
   sprite: Phaser.GameObjects.Sprite;
-  healthBar: Phaser.GameObjects.Graphics;
-  healthBg: Phaser.GameObjects.Graphics;
   type: BossType;
   health: number;
   maxHealth: number;
@@ -132,10 +130,10 @@ export const BOSS_LEVELS: Record<number, BossType> = {
 };
 
 export const POWERUP_DEFS: Record<PowerUpType, { color: number; label: string }> = {
-  shield: { color: 0xff00ff, label: 'SHIELD' },
-  timeSlow: { color: 0xffff00, label: 'SLOW' },
-  extraLife: { color: 0xff0000, label: '+LIFE' },
-  doublePoints: { color: 0x00ffff, label: '2X' },
+  shield: { color: 0x00ffaa, label: 'SHIELD' },
+  timeSlow: { color: 0xffaa00, label: 'SLOW' },
+  extraLife: { color: 0xff3366, label: '+LIFE' },
+  doublePoints: { color: 0xccffcc, label: '2X' },
 };
 
 // R84.B3: SLOW_MODE — single-source-of-truth for how the slow power-up
@@ -155,10 +153,10 @@ export const POWERUP_DEFS: Record<PowerUpType, { color: number; label: string }>
 //       peak height stays invariant — gaps remain equally navigable — but
 //       the bird now drifts through them rather than dropping through.
 //
-//   (b) Yellow trail breadcrumbs behind the bird while slow-mode is active
+//   (b) Amber trail breadcrumbs behind the bird while slow-mode is active
 //       — an unmistakable visual state-change signal, so the player reads
 //       the dilation at a glance. Colour matches POWERUP_DEFS.timeSlow
-//       YELLOW so the HUD indicator and the trail tell the same story.
+//       amber so the HUD indicator and the trail tell the same story.
 //       Emit cadence (120 ms) + lifespan (600 ms) gives a five-particle
 //       visible tail without cluttering the small 800×450 canvas.
 // R84.B4: pipe-variant tuning. Single-source-of-truth for score gates, drift
@@ -201,17 +199,17 @@ export const PIPE_VARIANTS = {
   ZAPPER_CYCLE_MS: 2000,
   ZAPPER_ACTIVE_FRACTION: 0.4,
   ZAPPER_TELEGRAPH_MS: 300,
-  ZAPPER_FILL: 0x330000,
-  ZAPPER_STROKE: 0xff3333,
-  ZAPPER_ARC_COLOR: 0xff5555,
+  ZAPPER_FILL: 0x330a14,
+  ZAPPER_STROKE: 0xff3366,
+  ZAPPER_ARC_COLOR: 0xff3366,
   ZAPPER_ARC_ALPHA: 0.9,
   ZAPPER_ARC_SEGMENTS: 6,
   ZAPPER_ARC_JITTER: 6,
 
   BONUS_GAP_SCALE: 0.7,
   BONUS_SCORE_MULT: 3,
-  BONUS_FILL: 0x003355,
-  BONUS_STROKE: 0x00ccff,
+  BONUS_FILL: 0x003322,
+  BONUS_STROKE: 0x00ffaa,
 } as const;
 
 export const SLOW_MODE = {
@@ -219,7 +217,7 @@ export const SLOW_MODE = {
   TRAIL_PARTICLE_RADIUS: 3,
   TRAIL_PARTICLE_ALPHA: 0.7,
   TRAIL_PARTICLE_LIFESPAN_MS: 600,
-  TRAIL_COLOR: 0xffff00,
+  TRAIL_COLOR: 0xffaa00,
   TRAIL_DEPTH: 9,
 } as const;
 
@@ -239,12 +237,12 @@ export const SLOW_MODE = {
 //     reads the skyline as "way off in the distance".
 //   • MID layer is a Matrix-rain character cohort: falls vertically like the
 //     BaseScene helper, but also drifts LEFT at 0.3× = 60 px/s. Density 16,
-//     font 11 px, alpha 0.22 — meaningfully denser than FAR but dimmer and
+//     font 11 px, alpha 0.1 — meaningfully denser than FAR but dimmer and
 //     smaller than NEAR so the three layers read as depth bands.
 //   • NEAR layer is the densest rain band, closest to the gameplay plane:
 //     0.7× drift = 140 px/s (matches roughly how fast pipes move across the
 //     screen in the player's peripheral vision). Density 10, font 15 px,
-//     alpha 0.38 — larger, brighter characters that read as "right in front
+//     alpha 0.15 — larger, brighter characters that read as "right in front
 //     of me". Density is intentionally less than MID because bigger glyphs
 //     need more breathing room to avoid visual crowding.
 //   • Depth ordering 0 → 1 → 2 puts FAR behind MID behind NEAR, all beneath
@@ -261,12 +259,12 @@ export const PARALLAX = {
   FAR: {
     SCROLL_FACTOR: 0.1,
     DEPTH: 0,
-    ALPHA: 0.15,
+    ALPHA: 0.06,
   },
   MID: {
     SCROLL_FACTOR: 0.3,
     DEPTH: 1,
-    ALPHA: 0.22,
+    ALPHA: 0.1,
     DENSITY: 16,
     FONT_SIZE: 11,
     VERTICAL_SPEED_MIN: 35,
@@ -275,7 +273,7 @@ export const PARALLAX = {
   NEAR: {
     SCROLL_FACTOR: 0.7,
     DEPTH: 2,
-    ALPHA: 0.38,
+    ALPHA: 0.15,
     DENSITY: 10,
     FONT_SIZE: 15,
     VERTICAL_SPEED_MIN: 80,
