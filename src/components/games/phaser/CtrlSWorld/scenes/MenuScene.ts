@@ -4,6 +4,7 @@ import { CTRLS_SCENE_KEYS, MUSIC_TRACKS, STINGER_KEYS } from '../config';
 import { MATRIX_COLORS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
 import { button } from '../../../../../lib/phaser/ui/button';
 import { MUTED, TOKENS } from '../../../../../lib/phaser/ui/tokens';
+import { keyHint } from '../kit';
 
 const ASCII_TITLE = [
   '  ██████╗████████╗██████╗ ██╗       ███████╗',
@@ -15,7 +16,10 @@ const ASCII_TITLE = [
 ];
 
 const ENTRANCE_STAGGER = 60;
-const TITLE_LINE_HEIGHT = 16;
+const TITLE_LINE_HEIGHT = 24;
+const TITLE_FONT_PX = 18;
+// the pitch line sits this far above the start button, grouped with it
+const STATS_ABOVE_BUTTON = 52;
 // R83.CTRLS.14 — crisp text resolution. See NarrativeScene for rationale;
 // duplicated const here so MenuScene stays self-contained without cross-scene
 // imports (each CTRL-S scene imports its own config, not sibling scenes).
@@ -40,7 +44,7 @@ export class CtrlSMenuScene extends BaseScene {
     const height = Number(this.game.config.height);
     const centerX = width / 2;
 
-    const titleTopY = Math.round(height * 0.12);
+    const titleTopY = Math.round(height * 0.17);
     ASCII_TITLE.forEach((line, i) => {
       const text = this.add.text(
         Math.round(centerX),
@@ -48,7 +52,7 @@ export class CtrlSMenuScene extends BaseScene {
         line,
         {
           fontFamily: MATRIX_FONTS.MONO,
-          fontSize: '12px',
+          fontSize: `${TITLE_FONT_PX}px`,
           color: MATRIX_COLORS.PRIMARY_HEX,
           lineSpacing: 0,
         },
@@ -69,7 +73,7 @@ export class CtrlSMenuScene extends BaseScene {
       this.asciiLines.push(text);
     });
 
-    const subtitleY = titleTopY + ASCII_TITLE.length * TITLE_LINE_HEIGHT + 20;
+    const subtitleY = titleTopY + ASCII_TITLE.length * TITLE_LINE_HEIGHT + 18;
     const subtitle = this.add.text(Math.round(centerX), subtitleY, 'SAVE THE WORLD', {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '14px',
@@ -86,7 +90,7 @@ export class CtrlSMenuScene extends BaseScene {
       ease: 'Power2',
     });
 
-    const taglineY = subtitleY + 30;
+    const taglineY = subtitleY + 28;
     const tagline = this.add.text(Math.round(centerX), taglineY, 'A Hacker\'s Odyssey', {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '10px',
@@ -103,7 +107,8 @@ export class CtrlSMenuScene extends BaseScene {
       ease: 'Power2',
     });
 
-    const statsY = Math.round(height * 0.62);
+    const buttonY = height * BaseScene.MENU_START_BUTTON_Y_RATIO;
+    const statsY = Math.round(buttonY - STATS_ABOVE_BUTTON);
     const stats = this.add.text(
       Math.round(centerX),
       statsY,
@@ -125,7 +130,6 @@ export class CtrlSMenuScene extends BaseScene {
       ease: 'Power2',
     });
 
-    const buttonY = height * BaseScene.MENU_START_BUTTON_Y_RATIO;
     const button = this.createStartButton(centerX, buttonY);
     button.setAlpha(0);
     this.tweens.add({
@@ -136,22 +140,15 @@ export class CtrlSMenuScene extends BaseScene {
       ease: 'Power2',
     });
 
-    const controls = this.add.text(
-      Math.round(centerX),
-      Math.round(height * BaseScene.MENU_CONTROLS_HINT_Y_RATIO),
-      'ESC: Exit  ·  P: Pause  ·  M: Mute',
-      {
-        fontFamily: MATRIX_FONTS.PRIMARY,
-        fontSize: '8px',
-        color: MUTED,
-      },
-    );
-    controls.setOrigin(0.5);
-    controls.setResolution(TEXT_RESOLUTION);
+    const controls = keyHint(this, Math.round(centerX), Math.round(height * BaseScene.MENU_CONTROLS_HINT_Y_RATIO), [
+      ['esc', 'exit'],
+      ['p', 'pause'],
+      ['m', 'mute'],
+    ]);
     controls.setAlpha(0);
     this.tweens.add({
       targets: controls,
-      alpha: 0.3,
+      alpha: 1,
       duration: 800,
       delay: ASCII_TITLE.length * ENTRANCE_STAGGER + 1000,
       ease: 'Power2',
