@@ -29,6 +29,11 @@ const ACCENT = toNumber(TOKENS.accent);
 const ERROR = toNumber(TOKENS.error);
 
 const VORTEX_TEXTURE = 'vortex_backdrop';
+const SPARKS = 'vortex_sparks';
+// over the scanlines so they burn bright, under the ball and the toasts
+const SPARKS_DEPTH = 100;
+// the burst is 20 px of its 48 px frame, so it's doubled and set inside
+const SPARKS_INSET = 16;
 
 // play draws over the HUD (95), the scanlines (90) and toasts (150, 151)
 const ACTION_DEPTH = 160;
@@ -695,6 +700,7 @@ export class VortexPongGameScene extends BaseScene {
         this.aiScore += 1;
         this.playSound('hit');
         this.addImpactEffect(0, ball.sprite.y, 20);
+        this.goalSparks(SPARKS_INSET, ball.sprite.y);
         this.goalFlash(GAME_CONFIG.GOAL_FLASH.AI_GOAL);
         this.popScoreText(this.aiScoreText);
         this.checkMatchPointAnnouncement('opponent');
@@ -709,6 +715,7 @@ export class VortexPongGameScene extends BaseScene {
         if (this.combo >= 3 && this.scoreMultiplier === 1) this.playSound('combo');
         this.playSound('score');
         this.addImpactEffect(GAME_CONFIG.WIDTH, ball.sprite.y, 20);
+        this.goalSparks(GAME_CONFIG.WIDTH - SPARKS_INSET, ball.sprite.y);
         this.goalFlash(GAME_CONFIG.GOAL_FLASH.PLAYER_GOAL);
         this.popScoreText(this.playerScoreText);
 
@@ -999,6 +1006,19 @@ export class VortexPongGameScene extends BaseScene {
       this.spawnBall(x, y, vx, vy, { isMultiBall: true });
       this.addImpactEffect(x, y, 15);
     }
+  }
+
+  // the free pack's sparks on the goal line, when this checkout has them
+  private goalSparks(x: number, y: number): void {
+    if (!this.textures.exists(SPARKS)) return;
+    if (!this.anims.exists(SPARKS)) {
+      this.anims.create({ key: SPARKS, frames: this.anims.generateFrameNumbers(SPARKS, { start: 0, end: 3 }), frameRate: 12 });
+    }
+    const sparks = this.add.sprite(x, y, SPARKS);
+    sparks.setDepth(SPARKS_DEPTH);
+    sparks.setScale(2);
+    sparks.play(SPARKS);
+    sparks.once('animationcomplete', () => sparks.destroy());
   }
 
   // ── Impact Effects ─────────────────────────────────���─────────

@@ -183,6 +183,9 @@ function createTestScene() {
         setDepth: vi.fn(function (this: any, z: number) { this.depth = z; return this; }),
         setTint: vi.fn(function (this: any, colour: number) { this.tint = colour; return this; }),
         setTintFill: vi.fn(function (this: any, colour: number) { this.tintFill = colour; return this; }),
+        setScale: vi.fn(function (this: any) { return this; }),
+        play: vi.fn(function (this: any) { return this; }),
+        once: vi.fn(function (this: any) { return this; }),
         destroy: vi.fn(),
       };
       return s;
@@ -1784,6 +1787,30 @@ describe('VortexPongGameScene', () => {
   });
 
   // the kit HUD draws itself (hud.test.ts); here only what the scene tells it
+  describe('Goal sparks', () => {
+    const sparksAt = () => scene.add.sprite.mock.calls.filter((c: any[]) => c[2] === 'vortex_sparks').map((c: any[]) => [c[0], c[1]]);
+
+    it('bursts the free pack\'s sparks on the goal line the ball crossed, when this checkout has them', () => {
+      scene.textures.exists = vi.fn((key: string) => key === 'vortex_sparks');
+      scene.anims = { exists: vi.fn(() => false), create: vi.fn(), generateFrameNumbers: vi.fn(() => []) };
+      createBall(scene, -10, 120, -420, 0);
+      scene.checkGoals();
+      createBall(scene, GAME_CONFIG.WIDTH + 10, 300, 420, 0);
+      scene.checkGoals();
+      // 16 px in, so the whole burst shows, and at twice the pack's size
+      expect(sparksAt()).toEqual([[16, 120], [GAME_CONFIG.WIDTH - 16, 300]]);
+      const drawn = scene.add.sprite.mock.results.filter((r: any) => r.value.texture === 'vortex_sparks');
+      for (const r of drawn) expect(r.value.setScale).toHaveBeenCalledWith(2);
+    });
+
+    it('asks for no sparks without the free pack, and still rings the goal as before', () => {
+      createBall(scene, -10, 120, -420, 0);
+      scene.checkGoals();
+      expect(sparksAt()).toEqual([]);
+      expect(scene.impactEffects).toHaveLength(1);
+    });
+  });
+
   describe('What the scene tells the HUD', () => {
     it('gives the rally count on each player return and 0 when a goal ends the rally', () => {
       const paddleRight = scene.playerPaddle.x + GAME_CONFIG.PADDLE.WIDTH / 2;
