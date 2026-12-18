@@ -12,15 +12,16 @@ import { MATRIX_COLORS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
 import { CTRLS_SCENE_KEYS, CTRLS_REGISTRY_KEYS, HUB_CONFIG, MUSIC_TRACKS, STINGER_KEYS, type ChapterStatus } from '../config';
 import { getChapterTitle, getChapterPuzzleCount, TOTAL_CHAPTERS } from '../../../../../data/ctrlsChapters';
 import { CHAPTER_SIGILS, type ChapterId } from '../asciiArt';
+import { slotImage } from '../kit';
+import { bar } from '../../../../../lib/phaser/ui/bar';
+import { button } from '../../../../../lib/phaser/ui/button';
+import { panel } from '../../../../../lib/phaser/ui/panel';
+import { MUTED, PANEL_FILL, TOKENS, toNumber } from '../../../../../lib/phaser/ui/tokens';
 
 interface ChapterTile {
   index: number;
   container: Phaser.GameObjects.Container;
-  bg: Phaser.GameObjects.Graphics;
-  statusIcon: Phaser.GameObjects.Text;
-  statusLabel: Phaser.GameObjects.Text;
-  progressBar?: Phaser.GameObjects.Graphics;
-  progressFill?: Phaser.GameObjects.Graphics;
+  panel: Phaser.GameObjects.NineSlice | Phaser.GameObjects.Rectangle;
   glowTween?: Phaser.Tweens.Tween;
 }
 
@@ -79,19 +80,20 @@ export function computeChapterProgress(input: ComputeChapterProgressInput): Chap
   });
 }
 
-const STATUS_COLOURS: Record<ChapterStatus, { fill: number; border: number; text: string; label: string }> = {
-  'locked':      { fill: 0x111111, border: 0x333333, text: '#555555', label: 'LOCKED' },
-  'available':   { fill: 0x001a00, border: 0x006600, text: '#00aa00', label: 'AVAILABLE' },
-  'in-progress': { fill: 0x002200, border: 0x00cc00, text: '#00ff00', label: 'IN PROGRESS' },
-  'complete':    { fill: 0x001100, border: 0x009900, text: '#00dd00', label: 'COMPLETE' },
+// text colour, label and the slot state its status sits in; a locked tile
+// is dimmed whole, and says so in the warning colour next to the kit's lock
+const STATUS_LOOK: Record<ChapterStatus, { text: string; label: string; slot: 'normal' | 'selected' | 'locked'; glyph: string; dim: number }> = {
+  'locked':      { text: MUTED, label: 'LOCKED', slot: 'locked', glyph: '', dim: 0.55 },
+  'available':   { text: MUTED, label: 'AVAILABLE', slot: 'normal', glyph: '▸', dim: 1 },
+  'in-progress': { text: TOKENS.primary, label: 'IN PROGRESS', slot: 'selected', glyph: '◉', dim: 1 },
+  'complete':    { text: TOKENS.accent, label: 'COMPLETE', slot: 'normal', glyph: '✓', dim: 1 },
 };
 
-const STATUS_ICONS: Record<ChapterStatus, string> = {
-  'locked':      '🔒',
-  'available':   '▸',
-  'in-progress': '◉',
-  'complete':    '✓',
-};
+// the tile's panel is brightest on the chosen tile; a locked one never is
+// the badge and status slots
+const BADGE = 28;
+
+const PANEL_ALPHA = { chosen: 1, rest: 0.7, locked: 0.45 };
 
 // R83.CTRLS.14 — crisp text resolution. See NarrativeScene for full rationale;
 // duplicated per-scene so each stays self-contained. Hub tile badges sit at
@@ -188,72 +190,84 @@ export class CtrlSChapterHubScene extends BaseScene {
   ): ChapterTile {
     const container = this.add.container(x, y);
     container.setDepth(1);
-    const colours = STATUS_COLOURS[progress.status];
+    const look = STATUS_LOOK[progress.status];
+    const locked = progress.status === 'locked';
 
-    const bg = this.add.graphics();
-    this.drawTileBg(bg, w, h, colours.fill, colours.border, 0.4, 0.6);
-    bg.setName('bg');
+    // the panel is translucent, so a solid backing stops the hub's lines showing through the words
+    container.add(this.add.rectangle(0, 0, w - 8, h - 8, toNumber(PANEL_FILL), 0.92));
+    // the panel is made where it will sit on the canvas, then moved into the tile
+    const frame = panel(this, { name: 'panel.small', x: x - w / 2, y: y - h / 2, w, h });
+    frame.object.setPosition(-w / 2, -h / 2).setAlpha(locked ? PANEL_ALPHA.locked : PANEL_ALPHA.rest);
+    container.add(frame.object);
+    // everything below is placed from the panel's inner rect, relative to the tile
+    const left = frame.inner.x - x;
+    const top = frame.inner.y - y;
+    const inner = frame.inner;
 
     const badgeText = index === 0 ? 'P' : String(index);
-    const badgeBg = this.add.graphics();
-    badgeBg.fillStyle(colours.border, 0.3);
-    badgeBg.fillRoundedRect(-w / 2 + 8, -h / 2 + 8, 28, 28, 6);
-    badgeBg.lineStyle(1, colours.border, 0.8);
-    badgeBg.strokeRoundedRect(-w / 2 + 8, -h / 2 + 8, 28, 28, 6);
-
-    const badge = this.add.text(-w / 2 + 22, -h / 2 + 22, badgeText, {
+    slotImage(this, { state: 'normal', x: left + BADGE / 2, y: top + 15, size: BADGE, parent: container, name: `badge ${badgeText}` });
+    const badge = this.add.text(left + BADGE / 2, top + 15, badgeText, {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '12px',
-      color: colours.text,
+      color: look.text,
     });
     badge.setOrigin(0.5);
     badge.setResolution(TEXT_RESOLUTION);
+    badge.setAlpha(look.dim);
 
-    const title = this.add.text(-w / 2 + 44, -h / 2 + 12, getChapterTitle(index), {
+    const title = this.add.text(left + BADGE + 8, top + 3, getChapterTitle(index), {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '9px',
-      color: progress.status === 'locked' ? '#555555' : MATRIX_COLORS.PRIMARY_HEX,
-      wordWrap: { width: w - 90 },
+      color: locked ? MUTED : MATRIX_COLORS.PRIMARY_HEX,
+      wordWrap: { width: inner.w - (BADGE + 8) - (BADGE + 4) },
+      lineSpacing: 3,
     });
     title.setResolution(TEXT_RESOLUTION);
+    title.setAlpha(look.dim);
 
-    const statusIcon = this.add.text(w / 2 - 20, -h / 2 + 14, STATUS_ICONS[progress.status], {
-      fontFamily: MATRIX_FONTS.MONO,
-      fontSize: '14px',
-      color: colours.text,
-    });
-    statusIcon.setOrigin(0.5);
-    statusIcon.setResolution(TEXT_RESOLUTION);
+    // the status sits in a slot: the kit's lock when locked, a glyph otherwise
+    const statusX = left + inner.w - BADGE / 2;
+    slotImage(this, { state: look.slot, x: statusX, y: top + 15, size: BADGE, parent: container, name: `status ${progress.status}` });
+    container.add([badge, title]);
+    if (look.glyph) {
+      const glyph = this.add.text(statusX, top + 15, look.glyph, {
+        fontFamily: MATRIX_FONTS.MONO,
+        fontSize: '12px',
+        color: look.text,
+      });
+      glyph.setOrigin(0.5);
+      glyph.setResolution(TEXT_RESOLUTION);
+      container.add(glyph);
+    }
 
-    const statusLabel = this.add.text(-w / 2 + 44, -h / 2 + 34, colours.label, {
+    const statusLabel = this.add.text(left + BADGE + 8, top + 36, look.label, {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '7px',
-      color: colours.text,
+      color: locked ? TOKENS.warning : look.text,
     });
     statusLabel.setResolution(TEXT_RESOLUTION);
-    statusLabel.setAlpha(0.8);
-
-    container.add([bg, badgeBg, badge, title, statusIcon, statusLabel]);
+    statusLabel.setAlpha(locked ? look.dim : 0.9);
+    container.add(statusLabel);
 
     // R83.CTRLS.28 — chapter ASCII sigil badge on unlocked tiles.
     // Maps chapter index to its ChapterId for the CHAPTER_SIGILS lookup.
     // Locked tiles stay dark — the sigil would reveal the chapter's identity
     // before the player has earned it. Available/in-progress/complete tiles
     // get the small ASCII stamp anchored to the right side of the tile.
-    if (progress.status !== 'locked') {
+    if (!locked) {
       const CHAPTER_ID_MAP: ChapterId[] = [
         'prologue', 'chapter1', 'chapter2', 'chapter3', 'chapter4', 'chapter5',
       ];
       const chapterId = CHAPTER_ID_MAP[index];
       if (chapterId && CHAPTER_SIGILS[chapterId]) {
         const sigilText = this.add.text(
-          w / 2 - 8,
-          h / 2 - 8,
+          left + inner.w,
+          top + inner.h,
           CHAPTER_SIGILS[chapterId],
           {
             fontFamily: MATRIX_FONTS.MONO,
             fontSize: '3px',
-            color: colours.text,
+            color: look.text,
             align: 'right',
           },
         );
@@ -264,51 +278,26 @@ export class CtrlSChapterHubScene extends BaseScene {
       }
     }
 
-    let progressBar: Phaser.GameObjects.Graphics | undefined;
-    let progressFill: Phaser.GameObjects.Graphics | undefined;
-
     if (progress.puzzlesTotal > 0) {
-      const barX = -w / 2 + 44;
-      const barY = h / 2 - 28;
-
-      progressBar = this.add.graphics();
-      progressBar.fillStyle(0x111111, 0.8);
-      progressBar.fillRoundedRect(barX, barY, HUB_CONFIG.PROGRESS_BAR_W, HUB_CONFIG.PROGRESS_BAR_H, 2);
-      progressBar.lineStyle(1, colours.border, 0.3);
-      progressBar.strokeRoundedRect(barX, barY, HUB_CONFIG.PROGRESS_BAR_W, HUB_CONFIG.PROGRESS_BAR_H, 2);
-
-      progressFill = this.add.graphics();
-      const fillW = (progress.puzzlesCompleted / progress.puzzlesTotal) * HUB_CONFIG.PROGRESS_BAR_W;
-      if (fillW > 0) {
-        progressFill.fillStyle(colours.border, 0.8);
-        progressFill.fillRoundedRect(barX, barY, fillW, HUB_CONFIG.PROGRESS_BAR_H, 2);
+      const barX = left + BADGE + 8;
+      const barH = 12;
+      const barY = top + inner.h - barH - 2;
+      const countX = barX + HUB_CONFIG.PROGRESS_BAR_W + 8;
+      const countY = barY + barH / 2;
+      // a locked chapter has no progress to show, only how much is in it
+      const countText = locked ? `${progress.puzzlesTotal} PUZZLES` : `${progress.puzzlesCompleted}/${progress.puzzlesTotal}`;
+      if (!locked) {
+        bar(this, { kind: 'energy', x: barX, y: barY, h: barH, value: progress.puzzlesCompleted / progress.puzzlesTotal, parent: container });
       }
-
-      const puzzleLabel = this.add.text(
-        barX + HUB_CONFIG.PROGRESS_BAR_W + 8, barY - 1,
-        `${progress.puzzlesCompleted}/${progress.puzzlesTotal}`,
-        {
-          fontFamily: MATRIX_FONTS.PRIMARY,
-          fontSize: '7px',
-          color: colours.text,
-        },
-      );
-      puzzleLabel.setResolution(TEXT_RESOLUTION);
-      puzzleLabel.setAlpha(0.7);
-
-      container.add([progressBar, progressFill, puzzleLabel]);
-    }
-
-    if (progress.status === 'complete') {
-      const checkText = this.add.text(w / 2 - 20, h / 2 - 18, '✓', {
-        fontFamily: MATRIX_FONTS.MONO,
-        fontSize: '16px',
-        color: '#00dd00',
+      const puzzleLabel = this.add.text(locked ? barX : countX, countY, countText, {
+        fontFamily: MATRIX_FONTS.PRIMARY,
+        fontSize: '7px',
+        color: look.text,
       });
-      checkText.setOrigin(0.5);
-      checkText.setResolution(TEXT_RESOLUTION);
-      checkText.setAlpha(0.6);
-      container.add(checkText);
+      puzzleLabel.setOrigin(0, 0.5);
+      puzzleLabel.setResolution(TEXT_RESOLUTION);
+      puzzleLabel.setAlpha(locked ? look.dim : 0.8);
+      container.add(puzzleLabel);
     }
 
     const hitArea = new Phaser.Geom.Rectangle(-w / 2, -h / 2, w, h);
@@ -326,20 +315,7 @@ export class CtrlSChapterHubScene extends BaseScene {
       this.highlightTile(index);
     });
 
-    return { index, container, bg, statusIcon, statusLabel, progressBar, progressFill };
-  }
-
-  private drawTileBg(
-    gfx: Phaser.GameObjects.Graphics,
-    w: number, h: number,
-    fill: number, border: number,
-    fillAlpha: number, borderAlpha: number,
-  ): void {
-    gfx.clear();
-    gfx.fillStyle(fill, fillAlpha);
-    gfx.fillRoundedRect(-w / 2, -h / 2, w, h, 8);
-    gfx.lineStyle(2, border, borderAlpha);
-    gfx.strokeRoundedRect(-w / 2, -h / 2, w, h, 8);
+    return { index, container, panel: frame.object };
   }
 
   private drawConnectionLines(): void {
@@ -359,54 +335,23 @@ export class CtrlSChapterHubScene extends BaseScene {
   }
 
   private createStartButton(x: number, y: number): Phaser.GameObjects.Container {
-    const container = this.add.container(x, y);
-    container.setDepth(2);
-    const bw = 220;
-    const bh = HUB_CONFIG.START_BUTTON_HEIGHT;
-
-    const bg = this.add.graphics();
-    bg.fillStyle(MATRIX_COLORS.DARK_GREEN, 0.6);
-    bg.fillRoundedRect(-bw / 2, -bh / 2, bw, bh, 6);
-    bg.lineStyle(2, MATRIX_COLORS.PRIMARY, 0.7);
-    bg.strokeRoundedRect(-bw / 2, -bh / 2, bw, bh, 6);
-
-    const text = this.add.text(0, 0, 'START FROM BEGINNING', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '8px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
+    // 260 wide, not the map's 220: the kit's accent strip takes the left of the
+    // part and the 20 letters of the label would sit on it
+    const start = button(this, {
+      kind: 'secondary',
+      x,
+      y,
+      w: 260,
+      h: HUB_CONFIG.START_BUTTON_HEIGHT,
+      label: 'START FROM BEGINNING',
+      fontSize: 8,
+      onClick: () => {
+        if (this.isLaunching) return;
+        this.launchChapter(0);
+      },
     });
-    text.setOrigin(0.5);
-    text.setResolution(TEXT_RESOLUTION);
-
-    container.add([bg, text]);
-
-    const hitArea = new Phaser.Geom.Rectangle(-bw / 2, -bh / 2, bw, bh);
-    container.setInteractive(hitArea, Phaser.Geom.Rectangle.Contains);
-
-    container.on('pointerover', () => {
-      bg.clear();
-      bg.fillStyle(MATRIX_COLORS.PRIMARY, 0.2);
-      bg.fillRoundedRect(-bw / 2, -bh / 2, bw, bh, 6);
-      bg.lineStyle(3, MATRIX_COLORS.PRIMARY, 1);
-      bg.strokeRoundedRect(-bw / 2, -bh / 2, bw, bh, 6);
-      text.setColor(MATRIX_COLORS.WHITE_HEX);
-    });
-
-    container.on('pointerout', () => {
-      bg.clear();
-      bg.fillStyle(MATRIX_COLORS.DARK_GREEN, 0.6);
-      bg.fillRoundedRect(-bw / 2, -bh / 2, bw, bh, 6);
-      bg.lineStyle(2, MATRIX_COLORS.PRIMARY, 0.7);
-      bg.strokeRoundedRect(-bw / 2, -bh / 2, bw, bh, 6);
-      text.setColor(MATRIX_COLORS.PRIMARY_HEX);
-    });
-
-    container.on('pointerdown', () => {
-      if (this.isLaunching) return;
-      this.launchChapter(0);
-    });
-
-    return container;
+    start.setDepth(2);
+    return start;
   }
 
   private playEntranceAnimation(): void {
@@ -455,7 +400,6 @@ export class CtrlSChapterHubScene extends BaseScene {
   }
 
   private highlightTile(index: number): void {
-    const { TILE_W, TILE_H } = HUB_CONFIG;
     const progress = this.getChapterProgress();
 
     this.tiles.forEach((tile, i) => {
@@ -464,10 +408,10 @@ export class CtrlSChapterHubScene extends BaseScene {
         tile.glowTween = undefined;
       }
 
-      const colours = STATUS_COLOURS[progress[i].status];
+      const locked = progress[i].status === 'locked';
 
       if (i === index) {
-        this.drawTileBg(tile.bg, TILE_W, TILE_H, colours.fill, MATRIX_COLORS.PRIMARY, 0.5, 1);
+        tile.panel.setAlpha(locked ? PANEL_ALPHA.locked : PANEL_ALPHA.chosen);
 
         tile.glowTween = this.tweens.add({
           targets: tile.container,
@@ -480,7 +424,7 @@ export class CtrlSChapterHubScene extends BaseScene {
         });
       } else {
         tile.container.setScale(1);
-        this.drawTileBg(tile.bg, TILE_W, TILE_H, colours.fill, colours.border, 0.4, 0.6);
+        tile.panel.setAlpha(locked ? PANEL_ALPHA.locked : PANEL_ALPHA.rest);
       }
     });
   }
