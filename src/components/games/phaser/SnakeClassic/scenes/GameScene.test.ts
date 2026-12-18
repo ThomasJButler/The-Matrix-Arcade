@@ -3,7 +3,11 @@ import Phaser from 'phaser';
 import { SnakeGameScene } from './GameScene';
 import { GAME_CONFIG, ACHIEVEMENTS, DEATH_CINEMATIC, DREAD_BUILDUP, FOOD_PICKUP_JUICE, MATRIX_FUNKINESS, POWERUP_DEFS, GLITCH_RAIN, SPRITE_POLISH } from '../config';
 import { MATRIX_COLORS, SOUND_KEYS } from '@/lib/phaser/types';
+import { quietly } from '@/lib/phaser/ui/quiet';
 import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
+
+// the mocked Phaser has no UUID, so the seeded-draw helper is stubbed
+vi.mock('@/lib/phaser/ui/quiet', () => ({ quietly: vi.fn(<T,>(make: () => T) => make()) }));
 
 // Seed JustDown on the global Phaser mock from setup.ts so handleInput tests
 // can drive direction presses deterministically.
@@ -2263,39 +2267,6 @@ describe('SnakeGameScene', () => {
         expect(xTargets).toContain(100 + FOOD_PICKUP_JUICE.CHROMATIC_OFFSET_PX);
       });
     });
-
-    describe('createScorePopup() — scale-pop entry', () => {
-      it('should seed text at SCORE_POPUP_SCALE_FROM before the scale tween', () => {
-        const capturedTexts: any[] = [];
-        (scene as any).createMatrixText = vi.fn(() => {
-          const t = createMockText();
-          capturedTexts.push(t);
-          return t;
-        });
-        call('createScorePopup', { x: 5, y: 5 }, 10);
-        expect(capturedTexts[0].setScale).toHaveBeenCalledWith(
-          FOOD_PICKUP_JUICE.SCORE_POPUP_SCALE_FROM,
-        );
-      });
-
-      it('should register a scale tween to SCORE_POPUP_SCALE_TO with Back.easeOut', () => {
-        call('createScorePopup', { x: 5, y: 5 }, 10);
-        const tweens = ((scene as any).tweens.add as any).mock.calls.map((c: any[]) => c[0]);
-        const scaleTween = tweens.find((t: any) => t.scale === FOOD_PICKUP_JUICE.SCORE_POPUP_SCALE_TO);
-        expect(scaleTween).toBeDefined();
-        expect(scaleTween.ease).toBe('Back.easeOut');
-        expect(scaleTween.duration).toBe(FOOD_PICKUP_JUICE.SCORE_POPUP_SCALE_DURATION_MS);
-      });
-
-      it('should still register the 500 ms rise+fade tween alongside the scale-pop', () => {
-        call('createScorePopup', { x: 5, y: 5 }, 10);
-        const tweens = ((scene as any).tweens.add as any).mock.calls.map((c: any[]) => c[0]);
-        const riseTween = tweens.find((t: any) => t.alpha === 0 && t.duration === 500);
-        expect(riseTween).toBeDefined();
-        // Rises 30 px — value lives in gridToPixel's y-output minus 30.
-        expect(typeof riseTween.y).toBe('number');
-      });
-    });
   });
 
 
@@ -3042,6 +3013,18 @@ describe('SnakeGameScene feeds the HUD', () => {
     const scene = made();
     scene.collectPowerUp('hyper');
     expect(scene.hud.pickedUp).toHaveBeenCalledWith('hyper');
+  });
+
+  it('says the points on the HUD plate alone, with no Text over the board, and keeps the popup\'s one draw', () => {
+    const scene = made();
+    vi.mocked(quietly).mockClear();
+    scene.createMatrixText.mockClear();
+    scene.score = 40;
+    scene.eatFood();
+    expect(scene.hud.ate).toHaveBeenCalledWith(10, false, 1);
+    expect(scene.createMatrixText).not.toHaveBeenCalled();
+    expect(quietly).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(quietly).mock.calls[0][1]).toBe(1);
   });
 
   it('tells the HUD about a crash', () => {

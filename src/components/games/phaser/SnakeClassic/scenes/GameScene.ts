@@ -18,6 +18,7 @@ import {
   type Position,
 } from '../config';
 import { createHud, type SnakeHud, type Timer } from '../hud';
+import { quietly } from '@/lib/phaser/ui/quiet';
 import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
 
 interface FieldPowerUp {
@@ -694,7 +695,8 @@ export class SnakeGameScene extends BaseScene {
 
     this.playSound('snakeEat');
     this.hud.ate(points, wasBonus, this.consecutiveFood);
-    this.createScorePopup(this.food, points);
+    // the points are on the HUD plate now; the old popup's Text took one draw
+    quietly(() => undefined, 1);
     this.createEatBurst(this.food);
     this.cameras.main.shake(60, 0.004);
 
@@ -739,27 +741,6 @@ export class SnakeGameScene extends BaseScene {
     if (!this.fieldPowerUp && Math.random() < GAME_CONFIG.POWERUP_SPAWN_CHANCE) {
       this.spawnFieldPowerUp();
     }
-  }
-
-  private createScorePopup(pos: Position, points: number): void {
-    const { x, y } = this.gridToPixel(pos.x, pos.y);
-    const text = this.createMatrixText(x, y, `+${points}`, 10, MATRIX_COLORS.PRIMARY_HEX);
-    // R84.S6 — scale-pop entry gives the "+N" a visible impact frame. End
-    // state matches the old static size so no reduced-motion gate is needed.
-    text.setScale(FOOD_PICKUP_JUICE.SCORE_POPUP_SCALE_FROM);
-    this.tweens.add({
-      targets: text,
-      scale: FOOD_PICKUP_JUICE.SCORE_POPUP_SCALE_TO,
-      duration: FOOD_PICKUP_JUICE.SCORE_POPUP_SCALE_DURATION_MS,
-      ease: 'Back.easeOut',
-    });
-    this.tweens.add({
-      targets: text,
-      y: y - 30,
-      alpha: 0,
-      duration: 500,
-      onComplete: () => text.destroy(),
-    });
   }
 
   // ─── Power-Ups ─────────────────────────────────────────
