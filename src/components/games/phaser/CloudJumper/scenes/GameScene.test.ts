@@ -11,6 +11,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import Phaser from 'phaser';
 import { CloudJumperGameScene } from './GameScene';
 import { GAME_CONFIG, ACHIEVEMENTS } from '../config';
+import { CLOUD_TINTS } from '../look';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -66,9 +67,8 @@ function createTestScene() {
   scene.reportScore = vi.fn();
   scene.gameOver = vi.fn();
 
-  // UI text objects
-  scene.scoreText = { setText: vi.fn() };
-  scene.distanceText = { setText: vi.fn() };
+  // the HUD and its effects
+  scene.hud = { update: vi.fn(), landed: vi.fn(), pickedUp: vi.fn(), stormed: vi.fn(), closeCall: vi.fn(), died: vi.fn() };
 
   // Camera effects
   scene.cameras = { main: { shake: vi.fn(), flash: vi.fn() } };
@@ -544,19 +544,17 @@ describe('CloudJumperGameScene', () => {
   // Sprite Mode
   // -----------------------------------------------------------------------
   describe('Sprite Mode', () => {
-    it('CLOUD_TINTS has entries for all four cloud types', () => {
-      const tints = (CloudJumperGameScene as any).CLOUD_TINTS;
-      expect(tints).toEqual({
-        normal: 0xffffff,
-        moving: 0x66ffff,
-        disappearing: 0xaaaaaa,
-        storm: 0xff6666,
+    it('CLOUD_TINTS has entries for all four cloud types, one token each', () => {
+      expect(CLOUD_TINTS).toEqual({
+        normal: 0xccffcc,
+        moving: 0x00ffaa,
+        disappearing: 0xffaa00,
+        storm: 0xff3366,
       });
     });
 
-    it('normal cloud tint is white (no tint)', () => {
-      const tints = (CloudJumperGameScene as any).CLOUD_TINTS;
-      expect(tints.normal).toBe(0xffffff);
+    it('no two kinds of cloud share a tint', () => {
+      expect(new Set(Object.values(CLOUD_TINTS)).size).toBe(4);
     });
   });
 
@@ -2096,7 +2094,7 @@ describe('CloudJumperGameScene', () => {
         expect(s.cameras.main.shake).toHaveBeenCalledWith(200, 0.012);
       });
 
-      it('camera flash fires with the full 8-arg red-RGB payload (120ms / 255,0,0 / 0.25 alpha)', () => {
+      it('camera flash fires with the full 8-arg danger-colour payload (120ms / 255,51,102 / 0.25 alpha)', () => {
         // Red-RGB locks the tint direction — a future refactor using
         // green (matching the scene palette) would look like an
         // achievement unlock rather than death. 0.25 alpha is the
@@ -2105,8 +2103,8 @@ describe('CloudJumperGameScene', () => {
         expect(s.cameras.main.flash).toHaveBeenCalledWith(
           120,
           255,
-          0,
-          0,
+          51,
+          102,
           false,
           undefined,
           undefined,

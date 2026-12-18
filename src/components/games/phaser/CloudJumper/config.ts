@@ -12,6 +12,7 @@ import { CloudJumperGameScene } from './scenes/GameScene';
 import { CloudJumperGameOverScene } from './scenes/GameOverScene';
 import { HighScoreEntryScene } from '../../../../lib/phaser/scenes/HighScoreEntryScene';
 import { MATRIX_COLORS, PHASER_RENDER_DEFAULTS } from '../../../../lib/phaser/types';
+import { TOKENS, toNumber } from '../../../../lib/phaser/ui/tokens';
 
 /** Game constants */
 export const GAME_CONFIG = {
@@ -174,7 +175,7 @@ export const PHASER_CONFIG: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   width: GAME_CONFIG.WIDTH,
   height: GAME_CONFIG.HEIGHT,
-  backgroundColor: MATRIX_COLORS.NEAR_BLACK, // Dark Matrix-green sky
+  backgroundColor: toNumber(TOKENS.dark),
   physics: {
     default: 'arcade',
     arcade: {
