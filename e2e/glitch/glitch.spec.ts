@@ -291,7 +291,7 @@ test('Vortex Pong: RALLY clears the scores and the power-up row never meets the 
   expect(partFaults(parts, { w: 800, h: 450 }), 'HUD parts against each other').toEqual([]);
 });
 
-// the map's checks for Metris: plates and previews apart, news off the board
+// the map's checks for Metris: plates apart, news off the board
 const BOARD = { x: 300, y: 25, w: 200, h: 400 };
 
 test('Metris: a 7-digit score fits its plate, the previews clear the plates, and news stays off the board', async ({ page }) => {

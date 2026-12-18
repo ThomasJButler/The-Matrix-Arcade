@@ -3,7 +3,7 @@ import { SCENE_KEYS } from '@/lib/phaser/types';
 import { loadHeld } from '@/lib/phaser/held-art';
 import { TETROMINO_DEFS, TETROMINO_TYPES } from '../config';
 
-// free-pack art this checkout may not have; the game plays the same without
+// free-pack art this checkout may lack; the game plays the same without
 const HELD_FILES = [
   { key: 'metris_sparks', path: 'metris/sparks.png', frame: 48 },
   { key: 'metris_smoke', path: 'metris/smoke.png', frame: 48 },

@@ -3,7 +3,7 @@ import { MenuScene as BaseMenuScene } from '@/lib/phaser/scenes/MenuScene';
 import { fakeScene } from '@/lib/phaser/ui/fake-scene';
 import { MetrisMenuScene } from './MenuScene';
 
-// the shared menu draws the title, subtitle, START and hint; this is the rest
+// the shared menu draws title, subtitle, START and hint; the rest is here
 const menu = () => {
   vi.spyOn(BaseMenuScene.prototype, 'create').mockImplementation(() => {});
   const fake = fakeScene({ key: 'MenuScene' });

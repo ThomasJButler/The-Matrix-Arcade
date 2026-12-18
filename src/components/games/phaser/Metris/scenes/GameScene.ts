@@ -16,7 +16,7 @@ import {
 import { createHud, type HudState, type MetrisHud } from '../hud';
 import { MUTED, TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
 
-// a locked cell in the top quarter of the board is a stack about to top out
+// a locked cell in the board's top quarter: a stack about to top out
 const DANGER_ROWS = 5;
 const ROW_FADE_MS = 300;
 

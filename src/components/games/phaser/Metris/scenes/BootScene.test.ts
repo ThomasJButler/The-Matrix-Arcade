@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MetrisBootScene } from './BootScene';
 
-describe('MetrisBootScene', () => {
+describe('Metris boot', () => {
   it('loads the seven tiles and the kit\'s terminal room, and none of the old panel PNGs', () => {
     const image = vi.fn();
     const scene = { load: { image, spritesheet: vi.fn() } };

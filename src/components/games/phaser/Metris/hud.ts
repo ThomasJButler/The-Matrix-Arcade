@@ -127,7 +127,7 @@ const clearNews = (lines: number, points: number, combo: number) => {
 // the board is x300-500, y25-425; the screen's 15 px border sits round it
 const FRAME = { x: 285, y: 10, w: 230, h: 430, unit: 0.25 };
 
-// built once: a new Text draws a random id, which would move the seeded bag
+// built once: a new Text draws a random id, moving the seeded bag
 const newsLine = (scene: Phaser.Scene) => {
   const back = plate(scene, { x: LEFT - NEWS.w / 2, y: NEWS.y - 11, w: NEWS.w }).setVisible(false);
   const line = words(scene, LEFT, NEWS.y, '', 10).setOrigin(0.5).setVisible(false);
