@@ -661,8 +661,7 @@ test('Rhythm Hacker: the menu buttons keep off HOW TO PLAY, the longest track na
   expect(partFaults(play.parts, play.canvas), 'HUD parts against each other').toEqual([]);
 });
 
-// the map's checks for CTRL-S World: no failed request, the longest chapter
-// title inside its tile, every modal's text inside the dialog's inner rect
+// ctrl-s: no failed request, title in its tile, modal text in the dialog
 interface Looked {
   words: Words[];
   parts: Part[];
@@ -687,7 +686,7 @@ const lookAtScene = (page: Page, key: string): Promise<Looked> => page.evaluate(
   return { words, parts, canvas: { w: Number(game.config.width), h: Number(game.config.height) } };
 }, key);
 
-// panel.dialog's insets at the size it is drawn: l130 r70 t70 b40 kit units, halved
+// panel.dialog insets at the drawn size, in canvas pixels
 const DIALOG_INSET = { left: 65, right: 35, top: 35, bottom: 20 };
 
 const modalFaults = async (page: Page, key: string, label: string): Promise<string[]> => {
@@ -699,7 +698,7 @@ const modalFaults = async (page: Page, key: string, label: string): Promise<stri
   const faults: string[] = [];
   for (const w of seen.words) {
     const b = w.bounds;
-    // the title strip holds the header line, between the dialog's top and its inner rect
+    // the title strip holds the header, above the inner rect
     const inStrip = b.y >= d.y && b.y + b.h <= inner.y && b.x >= d.x && b.x + b.w <= d.x + d.w;
     const inside = b.x >= inner.x - 0.5 && b.y >= inner.y - 0.5 && b.x + b.w <= inner.r + 0.5 && b.y + b.h <= inner.b + 0.5;
     if (!inside && !inStrip) faults.push(`${label}: text outside the dialog's inner rect: ${oneLineOf(w.text)}`);

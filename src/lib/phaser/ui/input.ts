@@ -22,10 +22,10 @@ export interface Input {
 const HEIGHT = 32;
 const FRAME_H = 52;
 
-// the answer box: a typed line inside the kit's field, lit while it has focus
+// a typed line in the kit's field, lit while it has focus
 export const input = (scene: Phaser.Scene, o: InputOptions): Input => {
   const h = o.h ?? HEIGHT;
-  // the part is drawn at h tall, so its caps scale with it and nothing is stretched
+  // drawn h tall, so the caps scale with it and nothing stretches
   const scale = h / FRAME_H;
   const canvas = isCanvas(scene);
   const depth = o.depth ?? 0;
