@@ -87,6 +87,8 @@ function createTestScene() {
   scene.stopBackgroundMusic = vi.fn();
 
   // Phaser camera
+  scene.textures = { exists: vi.fn(() => false) };
+
   scene.cameras = {
     main: { shake: vi.fn(), flash: vi.fn(), setBackgroundColor: vi.fn() },
   };
@@ -161,11 +163,14 @@ function createTestScene() {
       };
       return r;
     }),
-    image: vi.fn().mockImplementation((x: number, y: number) => ({
-      x, y,
+    image: vi.fn().mockImplementation((x: number, y: number, texture?: string) => ({
+      x, y, texture, rotation: 0,
       setDisplaySize: vi.fn(),
       setDepth: vi.fn(function (this: any, z: number) { this.depth = z; return this; }),
-      setAlpha: vi.fn(),
+      setAlpha: vi.fn(function (this: any, a: number) { this.alpha = a; return this; }),
+      setScale: vi.fn(function (this: any, sx: number, sy?: number) {
+        this.scaleX = sx; this.scaleY = sy ?? sx; return this;
+      }),
       destroy: vi.fn(),
     })),
     // R84.P6 — sprite mock tracks `setTint` + `tint` so multi-ball cyan-tint
@@ -1412,17 +1417,26 @@ describe('VortexPongGameScene', () => {
     });
 
     describe('createVortexBackdrop', () => {
-      it('creates a graphics layer at depth -20 centred on the canvas', () => {
+      it('draws the rings once into a texture and shows it as one image at depth -20, centred', () => {
         scene.createVortexBackdrop();
-        expect(scene.vortexBackdrop).toBeDefined();
+        const baker = scene.add.graphics.mock.results[0].value;
+        expect(baker.generateTexture).toHaveBeenCalledOnce();
+        expect(baker.destroy).toHaveBeenCalledOnce();
+        expect(scene.vortexBackdrop.texture).toBe(baker.generateTexture.mock.calls[0][0]);
         expect(scene.vortexBackdrop.depth).toBe(-20);
         expect(scene.vortexBackdrop.x).toBe(GAME_CONFIG.WIDTH / 2);
         expect(scene.vortexBackdrop.y).toBe(GAME_CONFIG.HEIGHT / 2);
       });
 
-      it('applies the configured base alpha', () => {
+      it('bakes the base alpha into every ring, so it looks as bright as when each ring blended on its own', () => {
         scene.createVortexBackdrop();
-        expect(scene.vortexBackdrop.alpha).toBeCloseTo(GAME_CONFIG.ATMOSPHERE.VORTEX.BASE_ALPHA);
+        const vx = GAME_CONFIG.ATMOSPHERE.VORTEX;
+        const alphas = scene.add.graphics.mock.results[0].value.fillStyle.mock.calls.map((c: number[]) => c[1]);
+        // the near-black base at 0.6, then the outermost and innermost rings
+        expect(alphas[0]).toBeCloseTo(0.6 * vx.BASE_ALPHA);
+        expect(alphas[1]).toBeCloseTo(vx.RING_OUTER_ALPHA * vx.BASE_ALPHA);
+        expect(alphas[alphas.length - 1]).toBeCloseTo(vx.RING_INNER_ALPHA * vx.BASE_ALPHA);
+        expect(scene.vortexBackdrop.alpha ?? 1).toBe(1);
       });
 
       it('paints base disc plus RING_COUNT+1 rings so every radius step is drawn', () => {
@@ -1430,7 +1444,7 @@ describe('VortexPongGameScene', () => {
         // Base disc is 1 fillCircle; loop from RING_COUNT..0 inclusive adds
         // another RING_COUNT + 1, total = RING_COUNT + 2.
         const expected = GAME_CONFIG.ATMOSPHERE.VORTEX.RING_COUNT + 2;
-        expect(scene.vortexBackdrop.fillCircle).toHaveBeenCalledTimes(expected);
+        expect(scene.add.graphics.mock.results[0].value.fillCircle).toHaveBeenCalledTimes(expected);
       });
 
       it('stretches the disc elliptically via setScale', () => {

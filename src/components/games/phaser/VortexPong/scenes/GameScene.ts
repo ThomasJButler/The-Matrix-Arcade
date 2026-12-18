@@ -28,6 +28,8 @@ const LIGHT = toNumber(TOKENS.light);
 const ACCENT = toNumber(TOKENS.accent);
 const ERROR = toNumber(TOKENS.error);
 
+const VORTEX_TEXTURE = 'vortex_backdrop';
+
 // play draws over the HUD (95), the scanlines (90) and toasts (150, 151)
 const ACTION_DEPTH = 160;
 
@@ -133,7 +135,7 @@ export class VortexPongGameScene extends BaseScene {
   private effectCirclePool: Phaser.GameObjects.Arc[] = [];
 
   // R84.P4 — atmosphere layers (see ATMOSPHERE block in config.ts for why).
-  private vortexBackdrop?: Phaser.GameObjects.Graphics;
+  private vortexBackdrop?: Phaser.GameObjects.Image;
   private scanlineOverlay?: Phaser.GameObjects.Graphics;
   private playerPaddleGlow?: Phaser.GameObjects.Rectangle;
   private aiPaddleGlow?: Phaser.GameObjects.Rectangle;
@@ -1253,30 +1255,35 @@ export class VortexPongGameScene extends BaseScene {
     const w = GAME_CONFIG.WIDTH;
     const h = GAME_CONFIG.HEIGHT;
     const vx = GAME_CONFIG.ATMOSPHERE.VORTEX;
+    // a Graphics redraws all ten discs every frame; baked, it's one quad
+    const base = Math.ceil(vx.OUTER_RADIUS * 1.15);
 
-    const g = this.add.graphics();
-    g.setPosition(w / 2, h / 2);
-    g.setDepth(-20);
-    g.setAlpha(vx.BASE_ALPHA);
+    if (!this.textures.exists(VORTEX_TEXTURE)) {
+      const g = this.add.graphics();
+      // NEAR_BLACK base disc slightly larger than the rotation footprint so
+      // the corners never reveal the bare 0x000000 canvas background when the
+      // ellipse sweeps round.
+      // each ring used to blend on its own at BASE_ALPHA, so it's baked in
+      g.fillStyle(MATRIX_COLORS.NEAR_BLACK, 0.6 * vx.BASE_ALPHA);
+      g.fillCircle(base, base, base);
 
-    // NEAR_BLACK base disc slightly larger than the rotation footprint so
-    // the corners never reveal the bare 0x000000 canvas background when the
-    // ellipse sweeps round.
-    g.fillStyle(MATRIX_COLORS.NEAR_BLACK, 0.6);
-    g.fillCircle(0, 0, vx.OUTER_RADIUS * 1.15);
-
-    // Outer → inner: each smaller ring is brighter so the visible annulus
-    // between two successive radii steps up in intensity toward the centre.
-    for (let i = vx.RING_COUNT; i >= 0; i--) {
-      const t = i / vx.RING_COUNT; // 1 = outermost, 0 = innermost
-      const radius = vx.INNER_RADIUS + (vx.OUTER_RADIUS - vx.INNER_RADIUS) * t;
-      const alpha = vx.RING_OUTER_ALPHA + (vx.RING_INNER_ALPHA - vx.RING_OUTER_ALPHA) * (1 - t);
-      g.fillStyle(MATRIX_COLORS.DARK_GREEN, alpha);
-      g.fillCircle(0, 0, radius);
+      // Outer → inner: each smaller ring is brighter so the visible annulus
+      // between two successive radii steps up in intensity toward the centre.
+      for (let i = vx.RING_COUNT; i >= 0; i--) {
+        const t = i / vx.RING_COUNT; // 1 = outermost, 0 = innermost
+        const radius = vx.INNER_RADIUS + (vx.OUTER_RADIUS - vx.INNER_RADIUS) * t;
+        const alpha = vx.RING_OUTER_ALPHA + (vx.RING_INNER_ALPHA - vx.RING_OUTER_ALPHA) * (1 - t);
+        g.fillStyle(MATRIX_COLORS.DARK_GREEN, alpha * vx.BASE_ALPHA);
+        g.fillCircle(base, base, radius);
+      }
+      g.generateTexture(VORTEX_TEXTURE, base * 2, base * 2);
+      g.destroy();
     }
 
-    g.setScale(vx.ASPECT_X, vx.ASPECT_Y);
-    this.vortexBackdrop = g;
+    const image = this.add.image(w / 2, h / 2, VORTEX_TEXTURE);
+    image.setDepth(-20);
+    image.setScale(vx.ASPECT_X, vx.ASPECT_Y);
+    this.vortexBackdrop = image;
   }
 
   private updateVortexRotation(dt: number): void {
