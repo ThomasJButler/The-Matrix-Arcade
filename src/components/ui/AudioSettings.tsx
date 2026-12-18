@@ -136,7 +136,7 @@ export const AudioSettings: React.FC<AudioSettingsProps> = ({
             initial={{ scale: 0.8, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.8, opacity: 0 }}
-            className="kit-dialog skin-panel-dialog p-3 max-w-md w-full font-mono"
+            className="kit-dialog skin-panel-dialog p-3 max-w-md w-full max-h-full overflow-y-auto font-mono"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"

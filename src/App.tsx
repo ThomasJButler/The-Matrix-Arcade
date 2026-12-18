@@ -547,7 +547,7 @@ function App() {
       <header
         className="relative border-b border-green-500/50 p-2 lg:p-3 overflow-hidden backdrop-blur-sm"
       >
-        <div className="max-w-7xl mx-auto flex items-center justify-between relative z-10">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-y-2 relative z-10">
           <div className="flex items-center gap-4">
             <div className="relative group">
               <Monitor className="w-8 h-8 relative z-10" />
@@ -560,7 +560,7 @@ function App() {
               rel="noopener noreferrer"
               className="flex items-center gap-2 text-sm hover:text-green-400 transition-colors group"
             >
-              <h1 className="text-xl lg:text-2xl font-bold tracking-wider group-hover:text-green-400 transition-colors phosphor-glow" style={{ fontFamily: 'var(--matrix-font-title)' }}>
+              <h1 className="text-lg sm:text-xl lg:text-2xl whitespace-nowrap font-bold tracking-wider group-hover:text-green-400 transition-colors phosphor-glow" style={{ fontFamily: 'var(--matrix-font-title)' }}>
                 THE MATRIX ARCADE
               </h1>
               <p className="text-xs text-green-400 tracking-widest hidden sm:block">

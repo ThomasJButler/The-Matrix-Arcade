@@ -1850,6 +1850,11 @@ main:has(.ipod-body--playing) {
   outline-offset: 3px;
 }
 
+/* the install offer waits out a game, so it never covers the controls */
+body[data-portal-is-playing='true'] .pwa-install-prompt {
+  display: none;
+}
+
 /* kit toasts: the plate heads them at its own height, the words below */
 .kit-toast {
   width: min(360px, calc(100vw - 2rem));

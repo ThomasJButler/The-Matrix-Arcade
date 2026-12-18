@@ -75,3 +75,47 @@ test.describe('Portal view', () => {
     await expect(arcadePage).toHaveScreenshot('portal-in-play.png', STILL);
   });
 });
+
+const box = async (page: import('@playwright/test').Page, selector: string) => (await page.locator(selector).first().boundingBox())!;
+const meets = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test.describe('Small screens', () => {
+  for (const [width, height] of [[768, 1024], [375, 667]] as const) {
+    test(`${width}x${height}: the install pop-up never sits on the dashbar`, async ({ arcadePage }) => {
+      await arcadePage.setViewportSize({ width, height });
+      await navigateToGame(arcadePage, 'vortex-pong');
+      await startGame(arcadePage);
+      await arcadePage.waitForSelector('.ipod-dashbar');
+      await arcadePage.evaluate(() => {
+        const e = new Event('beforeinstallprompt');
+        Object.assign(e, { prompt: async () => {}, userChoice: Promise.resolve({ outcome: 'dismissed' }) });
+        window.dispatchEvent(e);
+      });
+      await arcadePage.waitForTimeout(2_800);
+      const prompt = arcadePage.getByText('INSTALL MATRIX ARCADE');
+      if (!(await prompt.isVisible())) return;
+      expect(meets(await box(arcadePage, '.kit-toast'), await box(arcadePage, '.ipod-dashbar'))).toBe(false);
+    });
+  }
+
+  test('375x667: the audio settings dialog fits the window', async ({ arcadePage }) => {
+    await arcadePage.setViewportSize({ width: 375, height: 667 });
+    await navigateToGame(arcadePage, 'vortex-pong');
+    await arcadePage.locator('button[aria-label="Audio Settings"]').click();
+    const dialog = await box(arcadePage, '[role="dialog"]');
+    expect([dialog.y >= 0, dialog.y + dialog.height <= 667]).toEqual([true, true]);
+  });
+
+  test('375x667: the header title stays on one line, clear of the buttons', async ({ arcadePage }) => {
+    await arcadePage.setViewportSize({ width: 375, height: 667 });
+    await navigateToGame(arcadePage, 'vortex-pong');
+    const title = await box(arcadePage, 'header h1');
+    expect(title.height).toBeLessThan(40);
+    for (const button of await arcadePage.locator('header').first().locator('button').all()) {
+      const b = (await button.boundingBox())!;
+      expect(meets(title, b), await button.getAttribute('aria-label') ?? 'Games').toBe(false);
+      expect(b.x + b.width).toBeLessThanOrEqual(375);
+    }
+  });
+});

@@ -79,7 +79,7 @@ export const PWAInstallPrompt: React.FC = () => {
   return (
     <AnimatePresence>
       <motion.div
-        className="fixed bottom-8 left-8 z-50"
+        className="pwa-install-prompt fixed bottom-8 left-8 z-50"
         initial={{ x: -400, opacity: 0 }}
         animate={{ x: 0, opacity: 1 }}
         exit={{ x: -400, opacity: 0 }}
