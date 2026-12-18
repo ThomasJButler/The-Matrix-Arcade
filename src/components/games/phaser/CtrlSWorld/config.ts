@@ -177,67 +177,38 @@ export const PORTRAIT_CONFIG = {
   PANEL_PADDING: 10,
   NAME_OFFSET_Y: 8,
   FADE_DURATION: 300,
-  // R83.CTRLS.18 — kept for back-compat with the legacy single-pane layout
-  // tests; the new two-pane LAYOUT block below is the source of truth for
-  // narrative scene positioning. Body text now permanently lives in the
-  // right pane and no longer tweens around the portrait, so this value is
-  // no longer used at runtime.
+  // unused at runtime, kept for the legacy layout tests; LAYOUT places it all
   TEXT_INDENT: 130,
 } as const;
 
-// R83.CTRLS.25 — funky asymmetric layout. Tom's Round 2 verdict rejected the
-// rigid 40/60 two-pane split from .18 in favour of a dynamic composition that
-// implies diagonal visual flow through element placement (portrait low-left,
-// title + text high-right, ambient scatter between).
+// The reader is one centred column, a little above the canvas middle, so the
+// passage is the first thing the eye lands on. Tom moved it there on
+// 18 Dec 2026, replacing the off-centre layout of R83.CTRLS.25.
 //
-// Anchor summary (canvas 800×600, MARGIN_X 40):
-//   • TITLE_RIGHT_X    = 740            text right-edge, origin (1, 0)
-//     TITLE_Y          = 24
-//   • BODY_TEXT_X      = 300            37.5 % of canvas — top-right column
-//     BODY_TEXT_Y      = 70             sits below the title band
-//     BODY_TEXT_WRAP   = 440            55 % canvas width; right edge ≈ 740
-//   • PORTRAIT_ZONE    x ∈ [120, 200]   0.15–0.25 × canvas width
-//                      y ∈ [330, 390]   0.55–0.65 × canvas height
-//     PORTRAIT_DEFAULT = (160, 360)     fallback centre when chapter seed is absent
-//   • CHAPTER_SIGIL    = (120, 170)     top-left zone — above the portrait
-//   • INLINE_ASCII     = (80, 240)      left edge, between sigil and portrait
-//
-// Ambient glyph atmosphere: 10 katakana/digit glyphs (range 8–14) scattered at
-// 0.10–0.30 alpha with slow Y-drift (5–18 px/s). Biased away from the portrait
-// and text zones so they read as background chatter, never competing with the
-// narrative column.
-//
-// L-bracket zone borders at 30 % alpha, 1-px stroke in MATRIX_COLORS.PRIMARY:
-// three corners hug the title band, the text column bottom, and the portrait
-// zone so the composition reads as deliberate terminal chrome rather than
-// free-floating elements. Full rectangles would feel boxy; 24-px arms imply
-// the frame without caging content.
-//
-// Per-chapter seeded jitter: NarrativeScene feeds `chapterIndex` into
-// `Phaser.Math.RandomDataGenerator` so chapter 0 always lands at the same
-// jittered centre — and chapters 0 / 2 / 4 read visually distinct on replay
-// without anything drifting outside its safe zone.
+// Each passage is measured before it types and placed once: the chapter
+// sigil (on a chapter's first passage) above it, inline ASCII art below it,
+// the whole stack centred on BLOCK_CENTRE_Y. The title is centred above, the
+// speaker's portrait sits in the left margin on the same centre line, and the
+// key hint sits at PROMPT_Y below. Glyphs and particles stay out of the
+// passage and are dimmer than it.
 export const LAYOUT = {
-  // Title zone
-  TITLE_RIGHT_X: 740,
-  TITLE_Y: 24,
-  // Body text zone (top-right column)
-  BODY_TEXT_X: 300,
-  BODY_TEXT_Y: 70,
-  BODY_TEXT_WRAP_WIDTH: 440,
-  BODY_TEXT_RIGHT_X: 740,
-  // Portrait zone (middle-left / lower-third)
-  PORTRAIT_ZONE_X_MIN: 120,
-  PORTRAIT_ZONE_X_MAX: 200,
-  PORTRAIT_ZONE_Y_MIN: 330,
-  PORTRAIT_ZONE_Y_MAX: 390,
-  PORTRAIT_DEFAULT_X: 160,
-  PORTRAIT_DEFAULT_Y: 360,
-  // Left column atmosphere — chapter sigil + inline ASCII anchors
-  CHAPTER_SIGIL_X: 120,
-  CHAPTER_SIGIL_Y: 170,
-  INLINE_ASCII_X: 80,
-  INLINE_ASCII_Y: 240,
+  TITLE_X: 400,
+  TITLE_Y: 48,
+  TITLE_FONT_PX: 12,
+  // the story column, centred: 33 characters of 16 px a line
+  BODY_TEXT_X: 136,
+  BODY_TEXT_WIDTH: 528,
+  BODY_FONT_PX: 16,
+  BODY_LINE_SPACING: 10,
+  // a passage centres on this line, a little above the canvas middle
+  BLOCK_CENTRE_Y: 276,
+  BLOCK_GAP: 20,
+  // the title band ends above this
+  BLOCK_TOP_MIN: 88,
+  // the speaker sits in the left margin, level with the passage
+  PORTRAIT_X: 68,
+  PORTRAIT_Y: 276,
+  PROMPT_Y: 560,
   // Ambient glyph scatter
   ATMOSPHERE_GLYPH_COUNT_MIN: 8,
   ATMOSPHERE_GLYPH_COUNT_MAX: 14,
@@ -245,7 +216,7 @@ export const LAYOUT = {
   ATMOSPHERE_GLYPH_ALPHA_MAX: 0.3,
   ATMOSPHERE_GLYPH_DRIFT_MIN: 5,
   ATMOSPHERE_GLYPH_DRIFT_MAX: 18,
-  // L-bracket zone borders
+  // corner brackets round the reading area
   BORDER_ALPHA: 0.3,
   BORDER_BRACKET_LENGTH: 24,
   BORDER_STROKE_WIDTH: 1,
