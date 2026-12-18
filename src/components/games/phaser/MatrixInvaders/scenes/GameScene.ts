@@ -689,11 +689,8 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.playSound(SOUND_KEYS.SCORE);
     this.cameras.main.shake(50, 0.003);
 
-    this.spawnBurst(x, y, def.color);
-    // R85.I7: Matrix-green halo on every kill — brands kills with the series
-    // palette rather than the per-enemy tint (which can be red/yellow/cyan).
-    // Decays via the existing particles[] loop so no new lifecycle code.
-    this.spawnKillFlash(x, y);
+    // the R85.I7 halo comes only with the squares; over sparks it boxed them
+    if (!this.spawnBurst(x, y, def.color)) this.spawnKillFlash(x, y);
     // R85.I7: every Nth kill in a combo chain fires a subtle green camera
     // flash. combo is post-increment above, so `combo % N === 0` triggers
     // on 5th/10th/15th/… kill without needing a separate counter. Shaping
@@ -1138,10 +1135,11 @@ export class MatrixInvadersGameScene extends BaseScene {
     return sprite;
   }
 
-  // the sparks when the free pack is here, today's squares when not
-  private spawnBurst(x: number, y: number, color: number, count?: number): void {
-    if (this.playHeld('invaders_sparks', x, y)) return;
+  // the sparks when the free pack is here (true), the squares when not
+  private spawnBurst(x: number, y: number, color: number, count?: number): boolean {
+    if (this.playHeld('invaders_sparks', x, y)) return true;
     this.spawnExplosion(x, y, color, count);
+    return false;
   }
 
   private spawnExplosion(x: number, y: number, color: number, count: number = GAME_CONFIG.PARTICLE_COUNT): void {

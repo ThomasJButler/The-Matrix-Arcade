@@ -770,8 +770,8 @@ describe('MatrixInvadersGameScene', () => {
       const sparks = scene.add.sprite.mock.calls.filter((c: unknown[]) => c[2] === 'invaders_sparks');
       expect(sparks).toEqual([[200, 100, 'invaders_sparks']]);
       expect(scene.add.sprite.mock.results.at(-1).value.play).toHaveBeenCalledWith('invaders_sparks');
-      // the one square left is the green kill flash
-      expect(scene.add.rectangle).toHaveBeenCalledTimes(1);
+      // the kill flash's fading square read as a dark box round the sparks
+      expect(scene.add.rectangle).not.toHaveBeenCalled();
     });
 
     it('adds score with combo multiplier', () => {
@@ -2020,7 +2020,7 @@ describe('MatrixInvadersGameScene', () => {
   //
   // Tom's playtest: *"Needs more Matrix-style jazz / atmosphere"*. The
   // implementation bumps rain density 10 → 30, paints a CRT scanline
-  // overlay, spawns a Matrix-green kill flash on every enemy death, and
+  // overlay, spawns a Matrix-green kill flash on each kill without sparks, and
   // fires a subtle green camera pulse every Nth combo kill. These tests
   // lock the knobs that balance "visible atmosphere" against "legible
   // gameplay" — if a future change drops rain density below 20 or pushes

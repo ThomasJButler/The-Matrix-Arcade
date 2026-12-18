@@ -1803,6 +1803,15 @@ describe('VortexPongGameScene', () => {
       for (const r of drawn) expect(r.value.setScale).toHaveBeenCalledWith(2);
     });
 
+    it('lets the sparks stand alone on a goal, without the ring whose fading glow sat under them as a grey disc', () => {
+      scene.textures.exists = vi.fn((key: string) => key === 'vortex_sparks');
+      scene.anims = { exists: vi.fn(() => false), create: vi.fn(), generateFrameNumbers: vi.fn(() => []) };
+      createBall(scene, -10, 120, -420, 0);
+      scene.checkGoals();
+      expect(sparksAt()).toEqual([[16, 120]]);
+      expect(scene.impactEffects).toHaveLength(0);
+    });
+
     it('asks for no sparks without the free pack, and still rings the goal as before', () => {
       createBall(scene, -10, 120, -420, 0);
       scene.checkGoals();

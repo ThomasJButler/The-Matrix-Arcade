@@ -699,8 +699,7 @@ export class VortexPongGameScene extends BaseScene {
         // at game-over (see computeHighScore) rather than doubling goals.
         this.aiScore += 1;
         this.playSound('hit');
-        this.addImpactEffect(0, ball.sprite.y, 20);
-        this.goalSparks(SPARKS_INSET, ball.sprite.y);
+        if (!this.goalSparks(SPARKS_INSET, ball.sprite.y)) this.addImpactEffect(0, ball.sprite.y, 20);
         this.goalFlash(GAME_CONFIG.GOAL_FLASH.AI_GOAL);
         this.popScoreText(this.aiScoreText);
         this.checkMatchPointAnnouncement('opponent');
@@ -714,8 +713,7 @@ export class VortexPongGameScene extends BaseScene {
         // via longest_rally × 10.
         if (this.combo >= 3 && this.scoreMultiplier === 1) this.playSound('combo');
         this.playSound('score');
-        this.addImpactEffect(GAME_CONFIG.WIDTH, ball.sprite.y, 20);
-        this.goalSparks(GAME_CONFIG.WIDTH - SPARKS_INSET, ball.sprite.y);
+        if (!this.goalSparks(GAME_CONFIG.WIDTH - SPARKS_INSET, ball.sprite.y)) this.addImpactEffect(GAME_CONFIG.WIDTH, ball.sprite.y, 20);
         this.goalFlash(GAME_CONFIG.GOAL_FLASH.PLAYER_GOAL);
         this.popScoreText(this.playerScoreText);
 
@@ -1008,9 +1006,9 @@ export class VortexPongGameScene extends BaseScene {
     }
   }
 
-  // the free pack's sparks on the goal line, when this checkout has them
-  private goalSparks(x: number, y: number): void {
-    if (!this.textures.exists(SPARKS)) return;
+  // the pack's sparks on the goal line; true stops the ring's grey disc
+  private goalSparks(x: number, y: number): boolean {
+    if (!this.textures.exists(SPARKS)) return false;
     if (!this.anims.exists(SPARKS)) {
       this.anims.create({ key: SPARKS, frames: this.anims.generateFrameNumbers(SPARKS, { start: 0, end: 3 }), frameRate: 12 });
     }
@@ -1019,6 +1017,7 @@ export class VortexPongGameScene extends BaseScene {
     sparks.setScale(2);
     sparks.play(SPARKS);
     sparks.once('animationcomplete', () => sparks.destroy());
+    return true;
   }
 
   // ── Impact Effects ─────────────────────────────────���─────────
