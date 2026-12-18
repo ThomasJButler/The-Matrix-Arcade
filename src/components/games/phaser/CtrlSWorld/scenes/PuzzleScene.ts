@@ -3,13 +3,14 @@ import { BaseScene } from '../../../../../lib/phaser/scenes/BaseScene';
 import { MATRIX_COLORS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
 import { input, type Input } from '../../../../../lib/phaser/ui/input';
 import { panel } from '../../../../../lib/phaser/ui/panel';
+import { insetsOf } from '../../../../../lib/phaser/ui/parts';
 import { plate, type Plate } from '../../../../../lib/phaser/ui/plate';
 import { MUTED, TOKENS } from '../../../../../lib/phaser/ui/tokens';
 import { CTRLS_SCENE_KEYS, STINGER_KEYS } from '../config';
 import { getPuzzleById } from '../../../../../data/puzzles';
 import type { PuzzleData } from '../types';
 import { keyHint, type KeyHint } from '../kit';
-import { stackOptions } from '../puzzleLayout';
+import { placePuzzleDialog, stackOptions } from '../puzzleLayout';
 
 export interface PuzzleSceneData {
   puzzleId: string;
@@ -20,8 +21,11 @@ export interface PuzzleSceneData {
 const MAX_ATTEMPTS = 3;
 const OPTION_KEYS = ['A', 'B', 'C', 'D'] as const;
 const PANEL_WIDTH = 560;
-// fits the deepest puzzle (answers 298 px down) and its 110 px of rows
-const PANEL_HEIGHT = 408;
+const DIALOG = 'panel.dialog';
+// the words are made first, to be measured, so the dialog goes under them
+const PANEL_DEPTH = -1;
+const BACKDROP_DEPTH = -2;
+const ANSWER_BOX_H = 32;
 const INPUT_MAX = 40;
 // a wrapped option's two lines touched with none
 const OPTION_LINE_SPACING = 4;
@@ -99,29 +103,56 @@ export class CtrlSPuzzleScene extends BaseScene {
     const width = Number(this.game.config.width);
     const height = Number(this.game.config.height);
     const panelX = (width - PANEL_WIDTH) / 2;
-    const panelY = (height - PANEL_HEIGHT) / 2;
 
-    // Dim backdrop + panel frame
     const backdrop = this.add.graphics();
     backdrop.fillStyle(MATRIX_COLORS.BACKGROUND, 0.85);
     backdrop.fillRect(0, 0, width, height);
+    backdrop.setDepth(BACKDROP_DEPTH);
 
-    // the inner rect is the content area; the title strip holds the header
-    const dialog = panel(this, { name: 'panel.dialog', x: panelX, y: panelY, w: PANEL_WIDTH, h: PANEL_HEIGHT });
     // the left inset is the wider one, so both sides use it
-    const margin = dialog.inner.x - panelX;
-    const inner = { ...dialog.inner, w: PANEL_WIDTH - 2 * margin };
-    const innerBottom = inner.y + inner.h;
+    const insets = insetsOf(this, DIALOG);
+    const contentX = panelX + insets.left;
+    const contentW = PANEL_WIDTH - 2 * insets.left;
 
     this.playSound(STINGER_KEYS.PUZZLE_APPEAR);
 
-    const contentX = inner.x;
-    const contentTop = inner.y;
+    // the words go in from the dialog's own top; it is placed once they end
+    let down = insets.top + (this.puzzle.timeLimit ? TIMER_ROW : 0);
+    if (this.puzzle.context) {
+      this.contextText = this.add.text(contentX, down, this.puzzle.context, {
+        fontFamily: MATRIX_FONTS.MONO,
+        fontSize: '11px',
+        color: MUTED,
+        wordWrap: { width: contentW },
+        lineSpacing: 2,
+      });
+      this.contextText.setResolution(TEXT_RESOLUTION);
+      down += this.contextText.height + 16;
+    }
 
-    // R83.CTRLS.14 — setResolution(2) on every text object in the puzzle
-    // modal. Puzzle text is the second-highest density block after the hub
-    // grid; small fonts (7-12px) render visibly crisper with the 2× canvas.
-    const header = this.add.text(panelX + TITLE_STRIP_X, panelY + TITLE_STRIP_Y, `PUZZLE — ${this.puzzle.difficulty.toUpperCase()}`, {
+    this.questionText = this.add.text(contentX, down, this.puzzle.question, {
+      fontFamily: MATRIX_FONTS.PRIMARY,
+      fontSize: '12px',
+      color: MATRIX_COLORS.PRIMARY_HEX,
+      wordWrap: { width: contentW },
+      lineSpacing: 4,
+    });
+    this.questionText.setResolution(TEXT_RESOLUTION);
+
+    const answersTop = down + this.questionText.height + 18;
+    const answersEnd = this.isMultipleChoice()
+      ? this.renderOptions(contentX, answersTop, contentW)
+      : answersTop + ANSWER_BOX_H;
+
+    const place = placePuzzleDialog(answersEnd, height);
+    panel(this, { name: DIALOG, x: panelX, y: place.top, w: PANEL_WIDTH, h: place.height, depth: PANEL_DEPTH });
+    [this.contextText, this.questionText, ...this.optionTexts].forEach((text) => text?.setY(text.y + place.top));
+    if (!this.isMultipleChoice()) {
+      this.answerBox = input(this, { x: contentX, y: place.top + answersTop, w: contentW, h: ANSWER_BOX_H });
+    }
+
+    // every text here is drawn at 2x, so its 7-12px fonts stay crisp
+    const header = this.add.text(panelX + TITLE_STRIP_X, place.top + TITLE_STRIP_Y, `PUZZLE — ${this.puzzle.difficulty.toUpperCase()}`, {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '10px',
       color: MATRIX_COLORS.PRIMARY_HEX,
@@ -131,43 +162,11 @@ export class CtrlSPuzzleScene extends BaseScene {
 
     // the clock sits on a plate in the first row, under the title strip
     if (this.puzzle.timeLimit) {
-      this.timerPlate = plate(this, { x: inner.x + inner.w - TIMER_PLATE_W, y: contentTop, w: TIMER_PLATE_W, label: 'TIME', colour: TOKENS.accent });
+      this.timerPlate = plate(this, { x: contentX + contentW - TIMER_PLATE_W, y: place.top + insets.top, w: TIMER_PLATE_W, label: 'TIME', colour: TOKENS.accent });
       this.updateTimerDisplay();
     }
 
-    const contextTop = this.puzzle.timeLimit ? contentTop + TIMER_ROW : contentTop;
-    if (this.puzzle.context) {
-      this.contextText = this.add.text(contentX, contextTop, this.puzzle.context, {
-        fontFamily: MATRIX_FONTS.MONO,
-        fontSize: '11px',
-        color: MUTED,
-        wordWrap: { width: inner.w },
-        lineSpacing: 2,
-      });
-      this.contextText.setResolution(TEXT_RESOLUTION);
-    }
-
-    const questionY = this.contextText
-      ? this.contextText.y + this.contextText.height + 16
-      : contextTop;
-
-    this.questionText = this.add.text(contentX, questionY, this.puzzle.question, {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '12px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-      wordWrap: { width: inner.w },
-      lineSpacing: 4,
-    });
-    this.questionText.setResolution(TEXT_RESOLUTION);
-
-    const afterQuestionY = this.questionText.y + this.questionText.height + 18;
-    if (this.isMultipleChoice()) {
-      this.renderOptions(contentX, afterQuestionY, inner.w);
-    } else {
-      this.renderInput(contentX, afterQuestionY, inner.w);
-    }
-
-    this.attemptsText = this.add.text(contentX, innerBottom - 64, '', {
+    this.attemptsText = this.add.text(contentX, place.attemptsY, '', {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '9px',
       color: MUTED,
@@ -175,17 +174,17 @@ export class CtrlSPuzzleScene extends BaseScene {
     this.attemptsText.setResolution(TEXT_RESOLUTION);
     this.updateAttemptsDisplay();
 
-    this.hintText = this.add.text(contentX, innerBottom - 48, '', {
+    this.hintText = this.add.text(contentX, place.hintY, '', {
       fontFamily: MATRIX_FONTS.MONO,
       fontSize: '10px',
       color: TOKENS.warning,
-      wordWrap: { width: inner.w },
+      wordWrap: { width: contentW },
     });
     this.hintText.setResolution(TEXT_RESOLUTION);
 
-    keyHint(this, inner.x + inner.w / 2, innerBottom - 8, this.helpKeys());
+    keyHint(this, contentX + contentW / 2, place.keysY, this.helpKeys());
 
-    this.resultText = this.add.text(inner.x + inner.w / 2, panelY + PANEL_HEIGHT / 2, '', {
+    this.resultText = this.add.text(contentX + contentW / 2, place.top + place.height / 2, '', {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: `${RESULT_FONT_PX}px`,
       color: MATRIX_COLORS.PRIMARY_HEX,
@@ -211,7 +210,8 @@ export class CtrlSPuzzleScene extends BaseScene {
     return !!(this.puzzle?.optionA && this.puzzle?.optionB);
   }
 
-  private renderOptions(x: number, y: number, width: number): void {
+  // returns where the last option ends
+  private renderOptions(x: number, y: number, width: number): number {
     const options = [
       this.puzzle?.optionA,
       this.puzzle?.optionB,
@@ -233,6 +233,8 @@ export class CtrlSPuzzleScene extends BaseScene {
     stackOptions(this.optionTexts.map((text) => text.height)).forEach((top, i) => this.optionTexts[i].setY(y + top));
 
     this.highlightOption(0);
+    const last = this.optionTexts[this.optionTexts.length - 1];
+    return last ? last.y + last.height : y;
   }
 
   private formatOption(index: number, label: string, selected: boolean): string {
@@ -261,10 +263,6 @@ export class CtrlSPuzzleScene extends BaseScene {
       case 3: return this.puzzle?.optionD ?? '';
       default: return '';
     }
-  }
-
-  private renderInput(x: number, y: number, width: number): void {
-    this.answerBox = input(this, { x, y, w: width });
   }
 
   private updateInputDisplay(): void {
