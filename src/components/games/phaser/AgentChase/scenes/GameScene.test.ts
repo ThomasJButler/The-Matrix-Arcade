@@ -109,11 +109,23 @@ function createTestScene() {
   scene.reportScore = vi.fn();
   scene.gameOver = vi.fn();
 
-  // --- UI text objects ---
-  scene.scoreText = { setText: vi.fn(), setColor: vi.fn(), destroy: vi.fn() };
-  scene.livesText = { setText: vi.fn(), destroy: vi.fn() };
-  scene.levelText = { setText: vi.fn(), destroy: vi.fn() };
-  scene.mapText = { setText: vi.fn(), destroy: vi.fn() };
+  // --- the HUD, whose plates and effects the scene only tells what happened ---
+  scene.hud = {
+    update: vi.fn(),
+    ateDot: vi.fn(),
+    atePellet: vi.fn(),
+    ateAgent: vi.fn(),
+    ateFruit: vi.fn(),
+    ateBulletDot: vi.fn(),
+    cleared: vi.fn(),
+    mapped: vi.fn(),
+    caught: vi.fn(),
+  };
+  scene.player = { x: 100, y: 200 };
+  scene.frightenedTotal = 0;
+  scene.agents = { getChildren: () => [] };
+  scene.bulletTimeActive = false;
+  scene.bulletTimeTimer = 0;
 
   // --- Layout tracking ---
   scene.currentLayout = getLayoutForLevel(1);
@@ -129,7 +141,7 @@ function createTestScene() {
   // Completion assertions (restartLevel called once, level incremented, etc)
   // keep passing. Tests that need to verify deferral override this with a
   // capture-callback pattern.
-  scene.time = { delayedCall: vi.fn((_ms: number, cb: () => void) => cb()) };
+  scene.time = { now: 0, delayedCall: vi.fn((_ms: number, cb: () => void) => cb()) };
 
   // --- Sub-methods that dive into Phaser internals ---
   scene.resetPositions = vi.fn();
@@ -195,6 +207,66 @@ describe('AgentChaseGameScene', () => {
   /* ---------------------------------------------------------------- */
   /*  Dot collection                                                   */
   /* ---------------------------------------------------------------- */
+
+  describe('Canvas and HUD feed', () => {
+    it('is 560 by 700: a band above the maze, 31 rows of 20, a band below', () => {
+      expect(GAME_CONFIG.WIDTH).toBe(560);
+      expect(GAME_CONFIG.HEIGHT).toBe(700);
+      expect(GAME_CONFIG.HEIGHT).toBe(40 + GAME_CONFIG.MAZE_ROWS * GAME_CONFIG.TILE_SIZE + 40);
+    });
+
+    it('draws every layout with 31 rows, so the last row (y640 to 660) is on screen', () => {
+      for (const layout of MAP_LAYOUTS) expect(layout.grid).toHaveLength(31);
+      expect(40 + 31 * GAME_CONFIG.TILE_SIZE).toBeLessThanOrEqual(GAME_CONFIG.HEIGHT);
+    });
+
+    it('gives the HUD no power timer until an agent is frightened', () => {
+      scene.time.now = 1000;
+      const state = scene.hudState();
+      expect(state.power).toBeUndefined();
+      expect(state.bullet).toBeUndefined();
+    });
+
+    it('drains the power timer by the pellet\'s own duration and warns for the last 3 s', () => {
+      scene.time.now = 1000;
+      scene.frightenedTotal = 8000;
+      const a = makeMockAgent('frightened');
+      a.frightenedEndTime = 1000 + 6000;
+      scene.agents = { getChildren: () => [a, makeMockAgent('chase')] };
+      expect(scene.hudState().power).toEqual({ left: 0.75, ms: 6000, ending: false });
+      a.frightenedEndTime = 1000 + GAME_CONFIG.AGENTS.FRIGHTENED_WARNING;
+      expect(scene.hudState().power.ending).toBe(true);
+      a.frightenedEndTime = 500;
+      expect(scene.hudState().power).toEqual({ left: 0, ms: 0, ending: true });
+    });
+
+    it('drains the bullet-time timer over its 2000 ms and warns for the last 600 ms', () => {
+      scene.bulletTimeActive = true;
+      scene.bulletTimeTimer = 1000;
+      expect(scene.hudState().bullet).toEqual({ left: 0.5, ms: 1000, ending: false });
+      scene.bulletTimeTimer = 600;
+      expect(scene.hudState().bullet?.ending).toBe(true);
+    });
+
+    it('tells the HUD about a dot, a pellet and a caught player where they happen', () => {
+      scene.collectDot({ ...makeMockSprite(), x: 30, y: 50 });
+      expect(scene.hud.ateDot).toHaveBeenCalledWith(30, 50);
+      scene.agents = { getChildren: () => [] };
+      scene.collectPowerPellet({ ...makeMockSprite(), x: 70, y: 90 });
+      expect(scene.hud.atePellet).toHaveBeenCalledWith(70, 90);
+      scene.isInvulnerable = false;
+      scene.playerDeath();
+      expect(scene.hud.caught).toHaveBeenCalledWith(100, 200, 2);
+    });
+
+    it('tells the HUD which agent was eaten, for how many points, and in what chain', () => {
+      const a = makeMockAgent('frightened');
+      scene.handleAgentCollision(a);
+      expect(scene.hud.ateAgent).toHaveBeenCalledWith(100, 100, 200, 1, 'smith');
+      scene.handleAgentCollision(makeMockAgent('frightened'));
+      expect(scene.hud.ateAgent).toHaveBeenLastCalledWith(100, 100, 400, 2, 'smith');
+    });
+  });
 
   describe('Dot Collection', () => {
     it('should award 10 points per dot', () => {
@@ -835,25 +907,13 @@ describe('AgentChaseGameScene', () => {
       expect(scene.unlockAchievement).not.toHaveBeenCalled();
     });
 
-    it('should update score text', () => {
+    it('should hand the HUD the score, lives and level', () => {
       scene.score = 500;
-      scene.updateUI();
-
-      expect(scene.scoreText.setText).toHaveBeenCalledWith('SCORE: 500');
-    });
-
-    it('should update lives text', () => {
       scene.lives = 2;
-      scene.updateUI();
-
-      expect(scene.livesText.setText).toHaveBeenCalledWith('LIVES: 2');
-    });
-
-    it('should update level text', () => {
       scene.level = 3;
       scene.updateUI();
 
-      expect(scene.levelText.setText).toHaveBeenCalledWith('LEVEL: 3');
+      expect(scene.hud.update).toHaveBeenCalledWith(expect.objectContaining({ score: 500, lives: 2, level: 3 }));
     });
   });
 
@@ -897,9 +957,9 @@ describe('AgentChaseGameScene', () => {
       expect(scene.mazesPlayed.size).toBe(1);
     });
 
-    it('should update mapText in updateUI', () => {
+    it('should hand the HUD the map name in updateUI', () => {
       scene.updateUI();
-      expect(scene.mapText.setText).toHaveBeenCalledWith('MAP: CLASSIC');
+      expect(scene.hud.update).toHaveBeenCalledWith(expect.objectContaining({ map: 'CLASSIC' }));
     });
 
     it('should cycle to ARENA for level 2', () => {
@@ -941,12 +1001,7 @@ describe('AgentChaseGameScene', () => {
 
       scene.checkLevelComplete();
 
-      expect(scene.add.text).toHaveBeenCalledWith(
-        expect.any(Number),
-        expect.any(Number),
-        'MAP: ARENA',
-        expect.any(Object)
-      );
+      expect(scene.hud.mapped).toHaveBeenCalledWith('ARENA');
     });
 
     it('should NOT show announcement when layout stays the same', () => {
@@ -1858,26 +1913,10 @@ describe('AgentChaseGameScene', () => {
         );
       });
 
-      it('paints the "LEVEL N CLEAR" banner with N = pre-increment level', () => {
-        scene.level = 3; // will increment to 4; banner reports "LEVEL 3 CLEAR"
+      it('tells the HUD "LEVEL N CLEAR" with N = pre-increment level, at the player', () => {
+        scene.level = 3; // will increment to 4; the HUD reports level 3 clear
         scene.checkLevelComplete();
-        const textCalls = (scene.add.text as ReturnType<typeof vi.fn>).mock.calls;
-        const bannerCall = textCalls.find((c) => String(c[2]).includes('CLEAR'));
-        expect(bannerCall).toBeDefined();
-        expect(bannerCall![2]).toBe('LEVEL 3 CLEAR');
-      });
-
-      it('banner tween arms with fade + rise + scale over LEVEL_CLEAR_DELAY_MS', () => {
-        scene.checkLevelComplete();
-        const tweenCalls = (scene.tweens.add as ReturnType<typeof vi.fn>).mock.calls;
-        // One of the tweens is the LEVEL CLEAR banner (alpha=0 + scale=1.5 + duration matches)
-        const bannerTween = tweenCalls.find(
-          (c) =>
-            c[0]?.alpha === 0 &&
-            c[0]?.scale === 1.5 &&
-            c[0]?.duration === GAME_CONFIG.LEVEL_CLEAR_DELAY_MS
-        );
-        expect(bannerTween).toBeDefined();
+        expect(scene.hud.cleared).toHaveBeenCalledWith(3, 100, 200);
       });
     });
 
@@ -2279,8 +2318,8 @@ describe('AgentChaseGameScene', () => {
         expect(clearIdx).toBeLessThan(deferIdx);
       });
 
-      it('increments `this.level++` BEFORE `this.showLevelClearBanner()`', () => {
-        // `showLevelClearBanner` paints `LEVEL ${this.level - 1} CLEAR` — so
+      it('increments `this.level++` BEFORE `this.hud.cleared(`', () => {
+        // `hud.cleared` is told `this.level - 1` — so
         // it must fire AFTER the increment. Swapping the order would show
         // "LEVEL 0 CLEAR" on the first clear. The existing behaviour test
         // (line ~1862) catches this today, but a helper-rename refactor
@@ -2289,7 +2328,7 @@ describe('AgentChaseGameScene', () => {
         // noticing. Positional source lock is the durable guard.
         const body = extractTriggerLevelClearBody(readSceneSource());
         const incIdx = body.indexOf('this.level++');
-        const bannerIdx = body.indexOf('this.showLevelClearBanner()');
+        const bannerIdx = body.indexOf('this.hud.cleared(');
         expect(incIdx).toBeGreaterThanOrEqual(0);
         expect(bannerIdx).toBeGreaterThanOrEqual(0);
         expect(incIdx).toBeLessThan(bannerIdx);
@@ -2327,7 +2366,7 @@ describe('AgentChaseGameScene', () => {
         expect(restartIdx).toBeLessThan(unlatchIdx);
       });
 
-      it('calls `this.showMapAnnouncement(` BEFORE `this.restartLevel(` (map banner on transition frame, not rebuilt frame)', () => {
+      it('calls `this.hud.mapped(` BEFORE `this.restartLevel(` (map banner on transition frame, not rebuilt frame)', () => {
         // Header comment: "Trailing MAP announcement lands with the rebuilt
         // maze, not the empty frame post-clear" — i.e. the announcement
         // must be scheduled (via showMapAnnouncement which adds a tween)
@@ -2336,7 +2375,7 @@ describe('AgentChaseGameScene', () => {
         // the map name on an already-updated grid, making the transition
         // feel like two distinct events rather than one cue.
         const body = extractDeferredCallbackBody(readSceneSource());
-        const announceIdx = body.indexOf('this.showMapAnnouncement(');
+        const announceIdx = body.indexOf('this.hud.mapped(');
         const restartIdx = body.indexOf('this.restartLevel(');
         expect(announceIdx).toBeGreaterThanOrEqual(0);
         expect(restartIdx).toBeGreaterThanOrEqual(0);

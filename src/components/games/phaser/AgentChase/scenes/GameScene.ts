@@ -1,7 +1,14 @@
 import Phaser from 'phaser';
 import { BaseScene } from '../../../../../lib/phaser/scenes/BaseScene';
-import { SCENE_KEYS, MATRIX_COLORS, MATRIX_FONTS, SOUND_KEYS, REGISTRY_KEYS } from '../../../../../lib/phaser/types';
+import { SCENE_KEYS, SOUND_KEYS, REGISTRY_KEYS } from '../../../../../lib/phaser/types';
+import { TOKENS, toNumber } from '../../../../../lib/phaser/ui/tokens';
 import { GAME_CONFIG, ACHIEVEMENTS, MAP_LAYOUTS, getLayoutForLevel, MapLayout } from '../config';
+import { createHud, type AgentChaseHud, type HudState, type Timer } from '../hud';
+import { LOOK, wallKey, wallMask } from '../look';
+import { quietly } from '../quiet';
+
+// the last of a bullet-time freeze blinks, as the last of a power does
+const BULLET_WARNING_MS = 600;
 
 /** Direction vectors */
 const DIRECTIONS = {
@@ -77,10 +84,9 @@ export class AgentChaseGameScene extends BaseScene {
   private nextBulletTimeSpawn = 0;
 
   // UI
-  private scoreText!: Phaser.GameObjects.Text;
-  private livesText!: Phaser.GameObjects.Text;
-  private levelText!: Phaser.GameObjects.Text;
-  private mapText!: Phaser.GameObjects.Text;
+  private hud!: AgentChaseHud;
+  // how long the last power pellet frightens for, so its bar can drain
+  private frightenedTotal = 0;
 
   // Mode timing
   private scatterMode = true;
@@ -253,7 +259,7 @@ export class AgentChaseGameScene extends BaseScene {
 
         switch (tile) {
           case '1': // Wall
-            this.walls.create(x, y, 'wall');
+            this.walls.create(x, y, wallKey(wallMask(this.currentLayout.grid, row, col)));
             break;
           case '2': // Dot
             this.dots.create(x, y, 'dot');
@@ -337,43 +343,9 @@ export class AgentChaseGameScene extends BaseScene {
     });
   }
 
-  /**
-   * Defensively destroys any prior text objects to prevent duplicates
-   * if the scene's create() is called without a full shutdown cycle.
-   */
+  // the HUD makes its Texts once; quietly() takes the old four's draws
   private createUI(): void {
-    this.scoreText?.destroy();
-    this.livesText?.destroy();
-    this.levelText?.destroy();
-    this.mapText?.destroy();
-
-    this.scoreText = this.add.text(10, 10, 'SCORE: 0', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '14px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    this.scoreText.setDepth(100);
-
-    this.livesText = this.add.text(200, 10, `LIVES: ${this.lives}`, {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '14px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    this.livesText.setDepth(100);
-
-    this.levelText = this.add.text(400, 10, `LEVEL: ${this.level}`, {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '14px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    this.levelText.setDepth(100);
-
-    this.mapText = this.add.text(10, GAME_CONFIG.HEIGHT - 20, `MAP: ${this.currentLayout.name}`, {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '10px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    this.mapText.setDepth(100);
+    this.hud = quietly(() => createHud(this, this.agents.getLength()), 4);
   }
 
   private setupInput(): void {
@@ -531,6 +503,7 @@ export class AgentChaseGameScene extends BaseScene {
     // the update-loop `isLevelingUp` guard alone won't stop a stale overlap
     // from ticking dotsCollected past totalDots mid-banner.
     if (this.isLevelingUp) return;
+    this.hud.ateDot(dot.x, dot.y);
     dot.destroy();
     this.score += GAME_CONFIG.SCORING.DOT;
     this.dotsCollected++;
@@ -545,6 +518,7 @@ export class AgentChaseGameScene extends BaseScene {
 
   private collectPowerPellet(pellet: Phaser.Physics.Arcade.Sprite): void {
     if (this.isLevelingUp) return;
+    this.hud.atePellet(pellet.x, pellet.y);
     pellet.destroy();
     this.score += GAME_CONFIG.SCORING.POWER_PELLET;
     this.dotsCollected++;
@@ -556,6 +530,7 @@ export class AgentChaseGameScene extends BaseScene {
       GAME_CONFIG.AGENTS.FRIGHTENED_DURATION - (this.level - 1) * 500
     );
     const frightenedEndTime = this.time.now + frightenedDuration;
+    this.frightenedTotal = frightenedDuration;
 
     this.agents.getChildren().forEach((obj) => {
       const agent = obj as Agent;
@@ -582,6 +557,7 @@ export class AgentChaseGameScene extends BaseScene {
       this.ghostsEatenThisPellet++;
       const points = GAME_CONFIG.SCORING.GHOST_BASE * Math.pow(2, this.ghostsEatenThisPellet - 1);
       this.score += points;
+      this.hud.ateAgent(agent.x, agent.y, points, this.ghostsEatenThisPellet, agent.agentType);
       this.playSound('ghostEat');
 
       this.unlockAchievement(ACHIEVEMENTS.FIRST_GHOST);
@@ -607,10 +583,12 @@ export class AgentChaseGameScene extends BaseScene {
     this.diedThisLevel = true;
     this.playSound('hit');
     this.cameras.main.shake(150, 0.008);
+    this.hud.caught(this.player.x, this.player.y, this.lives);
 
     if (this.lives <= 0) {
       this.playSound(SOUND_KEYS.GAME_OVER);
-      this.cameras.main.flash(120, 255, 0, 0, false, undefined, undefined, 0.25);
+      // the danger colour, #FF3366
+      this.cameras.main.flash(120, 255, 51, 102, false, undefined, undefined, 0.25);
       if (this.score > this.highScore) this.highScore = this.score;
       this.reportScore(this.score, this.highScore);
 
@@ -740,7 +718,7 @@ export class AgentChaseGameScene extends BaseScene {
     this.playSound('levelUp');
     this.cameras.main.flash(150, 0, 255, 0, false, undefined, undefined, 0.15);
 
-    this.showLevelClearBanner();
+    this.hud.cleared(this.level - 1, this.player.x, this.player.y);
 
     // Decide next layout + stamp maze-cycle achievements while state is still
     // the pre-rebuild snapshot.
@@ -757,66 +735,10 @@ export class AgentChaseGameScene extends BaseScene {
     // frame post-clear.
     this.time.delayedCall(GAME_CONFIG.LEVEL_CLEAR_DELAY_MS, () => {
       if (layoutChanged) {
-        this.showMapAnnouncement(newLayout.name);
+        this.hud.mapped(newLayout.name);
       }
       this.restartLevel(newLayout, layoutChanged);
       this.isLevelingUp = false;
-    });
-  }
-
-  /**
-   * R87.AC1: LEVEL N CLEAR banner — mirrors Frogger F1's showLevelUpText.
-   * Tween is scale-up + rise + fade so it reads at a glance without
-   * occluding the maze for too long.
-   */
-  private showLevelClearBanner(): void {
-    const banner = this.add.text(
-      GAME_CONFIG.WIDTH / 2,
-      GAME_CONFIG.HEIGHT / 2,
-      `LEVEL ${this.level - 1} CLEAR`,
-      {
-        fontFamily: MATRIX_FONTS.PRIMARY,
-        fontSize: '24px',
-        color: MATRIX_COLORS.CYAN_HEX,
-      }
-    );
-    banner.setOrigin(0.5);
-    banner.setDepth(200);
-
-    this.tweens.add({
-      targets: banner,
-      alpha: 0,
-      y: GAME_CONFIG.HEIGHT / 2 - 40,
-      scale: 1.5,
-      duration: GAME_CONFIG.LEVEL_CLEAR_DELAY_MS,
-      ease: 'Quad.easeOut',
-      onComplete: () => banner.destroy(),
-    });
-  }
-
-  /**
-   * MAP: NAME secondary banner — only shown when the layout actually
-   * cycles to a new map. Extracted from the old inline `checkLevelComplete`
-   * block so `triggerLevelClear` stays readable.
-   */
-  private showMapAnnouncement(mapName: string): void {
-    const announcement = this.add.text(
-      GAME_CONFIG.WIDTH / 2,
-      GAME_CONFIG.HEIGHT / 2,
-      `MAP: ${mapName}`,
-      {
-        fontFamily: MATRIX_FONTS.PRIMARY,
-        fontSize: '18px',
-        color: MATRIX_COLORS.PRIMARY_HEX,
-      }
-    );
-    announcement.setOrigin(0.5);
-    announcement.setDepth(200);
-    this.tweens.add({
-      targets: announcement,
-      alpha: 0,
-      duration: 2000,
-      onComplete: () => announcement.destroy(),
     });
   }
 
@@ -924,6 +846,7 @@ export class AgentChaseGameScene extends BaseScene {
 
     const fruitIndex = Math.min(this.level - 1, 5);
     this.score += GAME_CONFIG.SCORING.FRUIT[fruitIndex];
+    this.hud.ateFruit(this.fruit.x, this.fruit.y, GAME_CONFIG.SCORING.FRUIT[fruitIndex]);
     this.playSound('score');
     this.unlockAchievement(ACHIEVEMENTS.COLLECT_FRUIT);
 
@@ -977,8 +900,7 @@ export class AgentChaseGameScene extends BaseScene {
     const x = offsetX + spot.x * GAME_CONFIG.TILE_SIZE + GAME_CONFIG.TILE_SIZE / 2;
     const y = offsetY + spot.y * GAME_CONFIG.TILE_SIZE + GAME_CONFIG.TILE_SIZE / 2;
 
-    const dot = this.bulletTimeDots.create(x, y, 'dot') as Phaser.Physics.Arcade.Sprite;
-    dot.setTint(MATRIX_COLORS.CYAN);
+    const dot = this.bulletTimeDots.create(x, y, 'bullet_dot') as Phaser.Physics.Arcade.Sprite;
     dot.setDepth(6);
 
     // Pulsing animation
@@ -1001,6 +923,7 @@ export class AgentChaseGameScene extends BaseScene {
 
   private collectBulletTimeDot(dot: Phaser.Physics.Arcade.Sprite): void {
     if (this.isLevelingUp) return;
+    this.hud.ateBulletDot(dot.x, dot.y);
     dot.destroy();
     this.score += GAME_CONFIG.SCORING.BULLET_TIME_DOT;
     this.playSound('powerup');
@@ -1009,11 +932,11 @@ export class AgentChaseGameScene extends BaseScene {
     this.bulletTimeActive = true;
     this.bulletTimeTimer = GAME_CONFIG.BULLET_TIME.FREEZE_DURATION;
 
-    // Cyan screen overlay
+    // a pale wash over the maze only, under the HUD bands
     this.bulletTimeOverlay?.destroy();
     this.bulletTimeOverlay = this.add.graphics();
-    this.bulletTimeOverlay.fillStyle(MATRIX_COLORS.CYAN, 0.08);
-    this.bulletTimeOverlay.fillRect(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
+    this.bulletTimeOverlay.fillStyle(toNumber(LOOK.bullet), 0.07);
+    this.bulletTimeOverlay.fillRect(0, 40, GAME_CONFIG.WIDTH, GAME_CONFIG.MAZE_ROWS * GAME_CONFIG.TILE_SIZE);
     this.bulletTimeOverlay.setDepth(50);
   }
 
@@ -1080,8 +1003,8 @@ export class AgentChaseGameScene extends BaseScene {
 
       // Freeze agents during bullet-time (but still allow returning agents to move)
       if (this.bulletTimeActive && agent.state !== 'returning') {
-        // Tint frozen agents cyan to show they are affected
-        agent.setTint(MATRIX_COLORS.CYAN);
+        // frozen agents wear the pale bullet-time tint, and a ring from the HUD
+        agent.setTint(toNumber(TOKENS.light));
         return;
       } else if (!this.bulletTimeActive) {
         agent.clearTint();
@@ -1326,14 +1249,39 @@ export class AgentChaseGameScene extends BaseScene {
   }
 
   private updateUI(): void {
-    this.scoreText.setText(`SCORE: ${this.score}`);
-    this.livesText.setText(`LIVES: ${this.lives}`);
-    this.levelText.setText(`LEVEL: ${this.level}`);
-    this.mapText.setText(`MAP: ${this.currentLayout.name}`);
+    this.hud.update(this.hudState());
 
     if (this.score >= 10000) {
       this.unlockAchievement(ACHIEVEMENTS.SCORE_10000);
     }
+  }
+
+  // what the HUD shows this frame, read off the game and never written
+  private hudState(): HudState {
+    const agents = this.agents.getChildren() as Agent[];
+    const now = this.time.now;
+    const scared = agents.filter((a) => a.state === 'frightened');
+    let power: Timer | undefined;
+    if (scared.length > 0 && this.frightenedTotal > 0) {
+      const ms = Math.max(0, Math.max(...scared.map((a) => a.frightenedEndTime)) - now);
+      power = { left: Math.min(1, ms / this.frightenedTotal), ms, ending: ms <= GAME_CONFIG.AGENTS.FRIGHTENED_WARNING };
+    }
+    let bullet: Timer | undefined;
+    if (this.bulletTimeActive) {
+      const ms = Math.max(0, this.bulletTimeTimer);
+      bullet = { left: Math.min(1, ms / GAME_CONFIG.BULLET_TIME.FREEZE_DURATION), ms, ending: ms <= BULLET_WARNING_MS };
+    }
+    return {
+      score: this.score,
+      lives: this.lives,
+      level: this.level,
+      map: this.currentLayout.name,
+      time: now,
+      power,
+      bullet,
+      agents: agents.map((a) => ({ x: a.x, y: a.y, state: a.state, released: a.isReleased })),
+      player: { x: this.player.x, y: this.player.y },
+    };
   }
 
   shutdown(): void {
@@ -1361,11 +1309,6 @@ export class AgentChaseGameScene extends BaseScene {
       this.fruit = undefined;
     }
 
-    // Destroy UI elements
-    this.scoreText.destroy();
-    this.livesText.destroy();
-    this.levelText.destroy();
-    this.mapText.destroy();
     super.shutdown();
   }
 }

@@ -17,7 +17,8 @@ import { HighScoreEntryScene } from '../../../../lib/phaser/scenes/HighScoreEntr
 /** Game constants */
 export const GAME_CONFIG = {
   WIDTH: 560,
-  HEIGHT: 620,
+  // 40 for the top band, 31 rows of 20, then 40 for the bottom band
+  HEIGHT: 700,
   TILE_SIZE: 20,
   MAZE_COLS: 28,
   MAZE_ROWS: 31,
