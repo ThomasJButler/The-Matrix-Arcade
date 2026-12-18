@@ -66,4 +66,13 @@ describe('plate', () => {
     plate(scene, { x: 6, y: 3, w: 160, label: 'BOSS' }).setAlpha(0.7);
     expect(made.map((o) => o.alpha)).toEqual([0.7, 0.7]);
   });
+
+  it('changes the colour of its line after it is made, so a danger can turn it red', () => {
+    const { scene, shown } = fakeScene();
+    const clock = plate(scene, { x: 6, y: 3, w: 160, label: 'TIME', value: '0:09' });
+    clock.setColour('#FF3366');
+    expect(shown('Text')[0].colour).toBe('#FF3366');
+    clock.setColour('#00FF00');
+    expect(shown('Text')[0].colour).toBe('#00FF00');
+  });
 });

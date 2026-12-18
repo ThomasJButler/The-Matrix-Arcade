@@ -23,6 +23,7 @@ export interface Plate {
   setLabel: (label: string) => Plate;
   setVisible: (on: boolean) => Plate;
   setAlpha: (alpha: number) => Plate;
+  setColour: (colour: string) => Plate;
 }
 
 export const plate = (scene: Phaser.Scene, o: PlateOptions): Plate => {
@@ -50,6 +51,7 @@ export const plate = (scene: Phaser.Scene, o: PlateOptions): Plate => {
     setLabel: (l) => { label = l; write(); return handle; },
     setVisible: (on) => { back.setVisible(on); text.setVisible(on); return handle; },
     setAlpha: (alpha) => { back.setAlpha(alpha); text.setAlpha(alpha); return handle; },
+    setColour: (colour) => { text.setColor(colour); return handle; },
   };
   return handle;
 };
