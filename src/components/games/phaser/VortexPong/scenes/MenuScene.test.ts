@@ -190,7 +190,7 @@ describe('VortexPongMenuScene layout', () => {
     // the button's label sits in its container, at the container's centre
     expect(shown('Text').filter((t) => t.text === '< NORMAL >')).toHaveLength(1);
     const lines = words;
-    // the shared subtitle is 12 px at 0.4h (y180); a heading under it read as a second subtitle
+    // the shared subtitle is 12 px at 0.4h (y180), so the lines sit below
     expect(lines[0].y - lines[0].fontSize / 2).toBeGreaterThanOrEqual(180 + 6 + 20);
     for (let i = 1; i < lines.length; i++) {
       expect(lines[i].y - lines[i].fontSize / 2).toBeGreaterThanOrEqual(lines[i - 1].y + lines[i - 1].fontSize / 2 + 4);

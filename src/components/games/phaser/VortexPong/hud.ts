@@ -11,8 +11,7 @@ import { POWERUP_DEFS, POWERUP_LEGEND, type PowerUpType } from './config';
 // above the scanlines (90); the ball, paddles and pickups draw over it
 export const HUD_DEPTH = 95;
 
-// the bottom-left row: a slot, then its timer bar, 140 px apart;
-// the map's 8 px bar read as a line, so it is 10
+// a slot then its timer bar, 140 px apart; the map's 8 px read as a line
 const ROW = { x: 12, y: 418, slot: 24, picture: 18, gap: 4, bar: 10, stride: 140 };
 
 // the last 2 of a power-up's 10 s blink about twice a second

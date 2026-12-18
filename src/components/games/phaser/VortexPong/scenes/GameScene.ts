@@ -1287,8 +1287,7 @@ export class VortexPongGameScene extends BaseScene {
       g.fillStyle(MATRIX_COLORS.NEAR_BLACK, 0.6 * vx.BASE_ALPHA);
       g.fillCircle(base, base, base);
 
-      // Outer → inner: each smaller ring is brighter so the visible annulus
-      // between two successive radii steps up in intensity toward the centre.
+      // outer to inner, each smaller ring brighter, so the bands step up
       for (let i = vx.RING_COUNT; i >= 0; i--) {
         const t = i / vx.RING_COUNT; // 1 = outermost, 0 = innermost
         const radius = vx.INNER_RADIUS + (vx.OUTER_RADIUS - vx.INNER_RADIUS) * t;
