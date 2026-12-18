@@ -13,6 +13,7 @@ export interface PlateOptions {
   value?: string | number;
   align?: 'left' | 'center' | 'right';
   depth?: number;
+  colour?: string;
 }
 
 const line = (label?: string, value?: string | number): string => [label, value].filter((part) => part !== undefined).join(' ');
@@ -21,6 +22,7 @@ export interface Plate {
   setValue: (value: string | number) => Plate;
   setLabel: (label: string) => Plate;
   setVisible: (on: boolean) => Plate;
+  setAlpha: (alpha: number) => Plate;
 }
 
 export const plate = (scene: Phaser.Scene, o: PlateOptions): Plate => {
@@ -34,7 +36,7 @@ export const plate = (scene: Phaser.Scene, o: PlateOptions): Plate => {
   const text = scene.add.text(at[0], o.y + h / 2, line(label, value), {
     fontFamily: MATRIX_FONTS.PRIMARY,
     fontSize: '10px',
-    color: TOKENS.primary,
+    color: o.colour ?? TOKENS.primary,
   }).setOrigin(at[1], 0.5);
   back.setDepth(o.depth ?? 0);
   text.setDepth(o.depth ?? 0);
@@ -47,6 +49,7 @@ export const plate = (scene: Phaser.Scene, o: PlateOptions): Plate => {
     setValue: (v) => { value = v; write(); return handle; },
     setLabel: (l) => { label = l; write(); return handle; },
     setVisible: (on) => { back.setVisible(on); text.setVisible(on); return handle; },
+    setAlpha: (alpha) => { back.setAlpha(alpha); text.setAlpha(alpha); return handle; },
   };
   return handle;
 };

@@ -54,4 +54,16 @@ describe('plate', () => {
     plate(scene, { x: 6, y: 3, w: 160, label: 'COMBO', value: 0 }).setVisible(false);
     expect(made.map((o) => o.visible)).toEqual([false, false]);
   });
+
+  it('writes its line in the colour it is given, so a warning can be red', () => {
+    const { scene, shown } = fakeScene();
+    plate(scene, { x: 6, y: 3, w: 160, label: 'BOSS', colour: '#FF3366' });
+    expect(shown('Text')[0].colour).toBe('#FF3366');
+  });
+
+  it('fades everything it drew together on setAlpha', () => {
+    const { scene, made } = fakeScene();
+    plate(scene, { x: 6, y: 3, w: 160, label: 'BOSS' }).setAlpha(0.7);
+    expect(made.map((o) => o.alpha)).toEqual([0.7, 0.7]);
+  });
 });
