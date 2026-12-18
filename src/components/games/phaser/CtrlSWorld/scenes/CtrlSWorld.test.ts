@@ -10,7 +10,9 @@ import { describe, it, expect } from 'vitest';
 import { PHASER_CONFIG, CTRLS_SCENE_KEYS, CTRLS_REGISTRY_KEYS, GAME_CONFIG, CHARACTERS, PORTRAIT_CONFIG, LAYOUT, HUB_CONFIG, MUSIC_TRACKS, CHARACTER_TICK_MAP, NARRATOR_TICK, STINGER_KEYS, type ChapterStatus } from '../config';
 import { getPuzzleById } from '../../../../../data/puzzles';
 import { getChapter, getPuzzleTriggersForParagraph } from '../../../../../data/ctrlsChapters';
-import { CtrlSBootScene } from './BootScene';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { CtrlSBootScene, BACKGROUND_ASSETS } from './BootScene';
 import { CtrlSMenuScene } from './MenuScene';
 import { CtrlSChapterHubScene, computeChapterProgress } from './ChapterHubScene';
 import { CtrlSNarrativeScene } from './NarrativeScene';
@@ -622,22 +624,14 @@ describe('CTRL-S World Phaser — Character SFX', () => {
   });
 });
 
-describe('BootScene — R83.CTRLS.14 image deblur pipeline', () => {
-  // R83.CTRLS.14 fix: blurry character portraits came from the global
-  // `antialias: true` / `pixelArt: false` config forcing bilinear upscaling
-  // on every texture, which softened the 24×24 pixel portraits into mush when
-  // drawn into the 66×66 portrait panel. The fix applies NEAREST filter at
-  // the texture level for portraits + icons (pixel-art-intent) while leaving
-  // backgrounds + text canvases on LINEAR so photoreal backdrops and antialiased
-  // text still look right. These invariants lock the filter-application hook
-  // in place so a future refactor that deletes the load-complete listener
-  // regresses to blurry portraits without failing silently.
-  it('exposes applyPixelArtFilter on the BootScene prototype', () => {
-    // Private method check via prototype string reflection — keeps the test
-    // resilient to TS-strict private-field access rules without needing a
-    // source-reflection dependency.
-    const proto = CtrlSBootScene.prototype as unknown as Record<string, unknown>;
-    expect(typeof proto.applyPixelArtFilter).toBe('function');
+describe('BootScene — what it asks the loader for', () => {
+  // the portraits, icons and three backdrops were never in public/, so every
+  // boot logged ten failed loads; the glitch and smoke lists carried them
+  it('asks only for backdrops that are on disk', () => {
+    expect(BACKGROUND_ASSETS.map((a) => a.key)).toEqual(['bg-digital-construct', 'bg-dystopian-streets', 'bg-new-dawn']);
+    for (const asset of BACKGROUND_ASSETS) {
+      expect(existsSync(join(process.cwd(), 'public', asset.path)), asset.path).toBe(true);
+    }
   });
 });
 
