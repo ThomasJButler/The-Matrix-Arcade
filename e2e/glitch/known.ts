@@ -24,12 +24,6 @@ export const KNOWN_GLITCHES: KnownGlitch[] = [
     reason: 'CtrlSWorld loads art that is not in public/; the map drops these loads at its turn',
   })),
   {
-    game: 'cloud-jumper',
-    state: 'any',
-    fault: missing('cloud_base'),
-    reason: 'BootScene loads a cloud_base image that is not in public/; its turn swaps the art',
-  },
-  {
     game: 'neo-jump',
     state: 'menu',
     fault: 'text over text in MenuScene: "↑ / W" and "JETPACK"',

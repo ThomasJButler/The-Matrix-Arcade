@@ -24,5 +24,4 @@ export const KNOWN_FAILURES: KnownFailure[] = [
   notOnDisk('ctrl-s-world', 'icon-checkmark', 'public/assets/ctrl-s/icons/checkmark.png'),
   notOnDisk('ctrl-s-world', 'icon-star', 'public/assets/ctrl-s/icons/star.png'),
   notOnDisk('ctrl-s-world', 'icon-network-node', 'public/assets/ctrl-s/icons/network-node.png'),
-  notOnDisk('cloud-jumper', 'cloud_base', 'public/assets/Treasure Hunters/Palm Tree Island/Sprites/Background/Big Clouds.png'),
 ];

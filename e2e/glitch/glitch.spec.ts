@@ -400,3 +400,43 @@ test('Matrix Cloud: a 6-digit score fits, the ground plates never overlap and th
   expect(partFaults(parts, { w: 800, h: 450 }), 'HUD parts against each other').toEqual([]);
   expect(await faultsNow(page, 'play', true), 'play against the palette').toEqual([]);
 });
+
+// the map's checks for Cloud Jumper: the HUD keeps to the top band, above the clouds
+const SKY = { x: 0, y: 44, w: 800, h: 406 };
+
+test('Cloud Jumper: a 5-digit score and a 6-digit distance fit, and the HUD stays in the top band', async ({ page }) => {
+  test.setTimeout(60_000);
+  const jumper = GAMES.find((g) => g.id === 'cloud-jumper')!;
+  await openPortal(page, jumper);
+  await reachPlay(page, jumper);
+  // the widest numbers, a long streak and the longest news line
+  await page.evaluate(() => {
+    const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
+    const scene = game.scene.getScene('GameScene') as {
+      score: number;
+      distance: number;
+      bounceStreak: number;
+      updateUI: () => void;
+      hud: { stormed: (x: number, y: number, lost: number) => void };
+    };
+    scene.score = 99_999;
+    scene.distance = 999_999;
+    scene.bounceStreak = 999;
+    scene.updateUI();
+    scene.hud.stormed(100, 100, 5);
+  });
+  await page.waitForTimeout(300);
+  const parts = await page.evaluate(() => (
+    ((window as unknown as { __UI_ELEMENTS__?: Part[] }).__UI_ELEMENTS__ ?? []).filter((e) => e.scene === 'GameScene')
+  ));
+  for (const name of ['SCORE', 'DISTANCE', 'STREAK']) {
+    const plate = parts.find((p) => p.name === name)!;
+    expect(plate.textWidth, `${name} inside the slashes`).toBeLessThanOrEqual(plate.innerWidth);
+  }
+  const news = parts.find((p) => p.part === 'plate' && p.name === 'plate')!;
+  expect(news.bounds.y + news.bounds.h, 'the news plate in the band').toBeLessThanOrEqual(SKY.y);
+  const apart = (a: Part['bounds'], b: Part['bounds']) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  for (const p of parts) expect(apart(p.bounds, SKY), `${p.part} ${p.name} out of the sky`).toBe(true);
+  expect(partFaults(parts, { w: 800, h: 450 }), 'HUD parts against each other').toEqual([]);
+  expect(await faultsNow(page, 'play', true), 'play against the palette').toEqual([]);
+});
