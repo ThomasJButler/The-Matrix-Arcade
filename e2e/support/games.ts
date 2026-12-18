@@ -56,11 +56,10 @@ export const GAME_FACTS: Record<RegistryId, GameFacts> = {
   },
   'matrix-cloud': {
     playScene: 'GameScene',
-    // the bird hovers until a flap: wait for the count, flap through it
+    // wait for the count to show: the focus click after this is the flap
     beginPlay: async (p) => {
       await p.keyboard.press('Enter');
       await p.waitForFunction(() => ((window as unknown as { __PHASER_GAME_STATE__?: { introLeft?: number } }).__PHASER_GAME_STATE__?.introLeft ?? 0) > 0);
-      await p.keyboard.press('Space');
     },
     play: async (p) => { await tap(p, 'Space', 250); },
   },
