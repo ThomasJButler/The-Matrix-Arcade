@@ -55,6 +55,19 @@ describe('plate', () => {
     expect(made.map((o) => o.visible)).toEqual([false, false]);
   });
 
+  it('goes for good on destroy: what it drew, and its line in the test registry', () => {
+    const w = window as Window & { __TEST__?: boolean; __UI_ELEMENTS__?: unknown[] };
+    w.__TEST__ = true;
+    w.__UI_ELEMENTS__ = [];
+    const { scene, made } = fakeScene();
+    const intro = plate(scene, { x: 260, y: 170, w: 280, label: 'TAKE CONTROL IN', value: 5 });
+    expect(w.__UI_ELEMENTS__).toHaveLength(1);
+    intro.destroy();
+    expect(made.map((o) => o.destroyed)).toEqual([true, true]);
+    expect(w.__UI_ELEMENTS__).toEqual([]);
+    delete w.__TEST__;
+  });
+
   it('writes its line in the colour it is given, so a warning can be red', () => {
     const { scene, shown } = fakeScene();
     plate(scene, { x: 6, y: 3, w: 160, label: 'BOSS', colour: '#FF3366' });

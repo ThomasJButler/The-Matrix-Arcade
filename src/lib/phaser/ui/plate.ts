@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { MATRIX_FONTS } from '../types';
 import { insetsOf, isCanvas, plainRect, slice } from './parts';
-import { track } from './registry';
+import { track, untrack } from './registry';
 import { TOKENS } from './tokens';
 
 export interface PlateOptions {
@@ -24,6 +24,7 @@ export interface Plate {
   setVisible: (on: boolean) => Plate;
   setAlpha: (alpha: number) => Plate;
   setColour: (colour: string) => Plate;
+  destroy: () => void;
 }
 
 export const plate = (scene: Phaser.Scene, o: PlateOptions): Plate => {
@@ -52,6 +53,7 @@ export const plate = (scene: Phaser.Scene, o: PlateOptions): Plate => {
     setVisible: (on) => { back.setVisible(on); text.setVisible(on); return handle; },
     setAlpha: (alpha) => { back.setAlpha(alpha); text.setAlpha(alpha); return handle; },
     setColour: (colour) => { text.setColor(colour); return handle; },
+    destroy: () => { back.destroy(); text.destroy(); untrack(entry); },
   };
   return handle;
 };
