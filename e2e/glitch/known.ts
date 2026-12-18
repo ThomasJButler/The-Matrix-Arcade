@@ -41,13 +41,7 @@ export const KNOWN_GLITCHES: KnownGlitch[] = [
     fault: 'text over text in MenuScene: "↑ / W" and "JETPACK"',
     reason: 'the controls list prints the arrow key against its action (Tom saw it); its turn fixes the menu',
   },
-  {
-    game: 'code-breaker',
-    state: 'menu',
-    fault: 'text over text in MenuScene: "Break Through the Firewall" and "HOW TO PLAY"',
-    reason: 'the subtitle sits on the HOW TO PLAY heading; its turn fixes the menu',
-  },
-  ...(['matrix-frogger', 'neo-jump', 'code-breaker'] as const).map((game): KnownGlitch => ({
+  ...(['matrix-frogger', 'neo-jump'] as const).map((game): KnownGlitch => ({
     game,
     state: 'menu',
     fault: 'colours outside the palette in MenuScene',

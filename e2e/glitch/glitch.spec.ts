@@ -223,6 +223,32 @@ test('Matrix Invaders: the top row and the boss bar keep to their bands, one toa
   expect(Math.max(most, toasts(boss.parts).length), 'toasts at once').toBeLessThanOrEqual(1);
 });
 
+// the map's own checks for CodeBreaker: one top band, the bottom band's bars apart
+const codeBreakerNow = (page: Page) => page.evaluate(() => (
+  ((window as unknown as { __UI_ELEMENTS__?: Part[] }).__UI_ELEMENTS__ ?? []).filter((e) => e.scene === 'GameScene')
+));
+
+test('CodeBreaker: the top band ends at the ceiling and the boss bar never meets the timers', async ({ page }) => {
+  test.setTimeout(60_000);
+  const breaker = GAMES.find((g) => g.id === 'code-breaker')!;
+  await openPortal(page, breaker, '&level=5');
+  await reachPlay(page, breaker);
+  await expect.poll(async () => (await codeBreakerNow(page)).some((p) => p.part === 'bar.boss'), { timeout: 10_000 }).toBe(true);
+  // the widest bottom band: every timed power-up running beside the boss bar
+  await page.evaluate(() => {
+    const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
+    const scene = game.scene.getScene('GameScene') as { activatePowerUp: (t: string) => void };
+    for (const type of ['widePaddle', 'laser', 'firewall']) scene.activatePowerUp(type);
+  });
+  await page.waitForTimeout(400);
+  const parts = await codeBreakerNow(page);
+  const top = parts.filter((p) => p.bounds.y < 225);
+  const bars = parts.filter((p) => p.part === 'bar.energy' || p.part === 'bar.boss');
+  expect(bars.filter((p) => p.part === 'bar.energy'), 'three timers and the [B] meter').toHaveLength(4);
+  for (const p of top) expect(p.bounds.y + p.bounds.h, `${p.part} ${p.name ?? ''} bottom`).toBeLessThanOrEqual(24);
+  expect(partFaults(parts, { w: 800, h: 450 }), 'HUD parts against each other').toEqual([]);
+});
+
 // the map's own checks for Vortex Pong: RALLY clear of the scores, the row clear of the toast
 const vortexNow = (page: Page) => page.evaluate(() => {
   const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
