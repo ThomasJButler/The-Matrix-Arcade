@@ -8,7 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { VortexPongGameScene } from './GameScene';
-import { GAME_CONFIG, ACHIEVEMENTS, POWERUP_LEGEND, type GoalFlashPreset } from '../config';
+import { GAME_CONFIG, ACHIEVEMENTS, type GoalFlashPreset } from '../config';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -164,7 +164,7 @@ function createTestScene() {
     image: vi.fn().mockImplementation((x: number, y: number) => ({
       x, y,
       setDisplaySize: vi.fn(),
-      setDepth: vi.fn(),
+      setDepth: vi.fn(function (this: any, z: number) { this.depth = z; return this; }),
       setAlpha: vi.fn(),
       destroy: vi.fn(),
     })),
@@ -175,6 +175,7 @@ function createTestScene() {
         x, y, texture,
         tint: 0xffffff,
         setAlpha: vi.fn(),
+        setDepth: vi.fn(function (this: any, z: number) { this.depth = z; return this; }),
         setTint: vi.fn(function (this: any, colour: number) { this.tint = colour; return this; }),
         destroy: vi.fn(),
       };
@@ -263,22 +264,13 @@ describe('VortexPongGameScene', () => {
     scene.fieldPowerUps = [];
     scene.impactEffects = [];
     scene.activePowerUps = new Map();
-    scene.powerUpIndicators = [];
     // Create mock paddles
     scene.playerPaddle = { x: GAME_CONFIG.PADDLE.OFFSET_X + GAME_CONFIG.PADDLE.WIDTH / 2, y: 225, setDisplaySize: vi.fn(), destroy: vi.fn() };
     scene.aiPaddle = { x: GAME_CONFIG.WIDTH - GAME_CONFIG.PADDLE.OFFSET_X - GAME_CONFIG.PADDLE.WIDTH / 2, y: 225, setDisplaySize: vi.fn(), destroy: vi.fn() };
     // UI mocks
     scene.playerScoreText = { setText: vi.fn(), setAlpha: vi.fn(), destroy: vi.fn() };
     scene.aiScoreText = { setText: vi.fn(), setAlpha: vi.fn(), destroy: vi.fn() };
-    scene.comboText = { setText: vi.fn(), setAlpha: vi.fn(), destroy: vi.fn() };
-    // R84.P8 — top-centre rally counter. updateRallyCounter/hideRallyCounter
-    // read setText/setAlpha; scale is stored as a mutable field for assertion.
-    scene.rallyCounterText = {
-      text: '', alpha: 0, scale: 1,
-      setText: vi.fn(function (this: any, s: string) { this.text = s; return this; }),
-      setAlpha: vi.fn(function (this: any, a: number) { this.alpha = a; return this; }),
-      destroy: vi.fn(),
-    };
+    scene.hud = { setRally: vi.fn(), setPowerUps: vi.fn(), say: vi.fn() };
     scene.centerLineGraphics = { destroy: vi.fn() };
     scene.rainGroup = undefined;
     scene.previousPlayerY = 225;
@@ -1690,246 +1682,6 @@ describe('VortexPongGameScene', () => {
   // ----------------------------------------------------------------------
   // R84.P5 — Power-up in-HUD legend
   // ----------------------------------------------------------------------
-  describe('R84.P5 — Power-up legend', () => {
-    function collectFresh(type: 'bigger_paddle' | 'slower_ball' | 'score_multiplier' | 'multi_ball') {
-      const pu = {
-        type,
-        sprite: { x: 100, y: 100, destroy: vi.fn() },
-      } as any;
-      scene.fieldPowerUps.push(pu);
-      scene.collectPowerUp(pu);
-      return pu;
-    }
-
-    describe('config sanity', () => {
-      it('POWERUP_LEGEND ships exactly 4 entries', () => {
-        expect(POWERUP_LEGEND.ENTRIES).toHaveLength(4);
-      });
-
-      it('every entry carries name + effect + duration copy', () => {
-        for (const e of POWERUP_LEGEND.ENTRIES) {
-          expect(e.name.length).toBeGreaterThan(0);
-          expect(e.effect.length).toBeGreaterThan(0);
-          expect(e.duration.length).toBeGreaterThan(0);
-        }
-      });
-
-      it('covers all four PowerUpType values', () => {
-        const types = POWERUP_LEGEND.ENTRIES.map((e) => e.type).sort();
-        expect(types).toEqual(['bigger_paddle', 'multi_ball', 'score_multiplier', 'slower_ball']);
-      });
-
-      it('display window is ~4 seconds (plan target)', () => {
-        expect(POWERUP_LEGEND.DISPLAY_MS).toBeGreaterThanOrEqual(3000);
-        expect(POWERUP_LEGEND.DISPLAY_MS).toBeLessThanOrEqual(5000);
-      });
-
-      it('inactive alpha dims but stays visible', () => {
-        expect(POWERUP_LEGEND.INACTIVE_ALPHA).toBeGreaterThan(0);
-        expect(POWERUP_LEGEND.INACTIVE_ALPHA).toBeLessThan(POWERUP_LEGEND.ACTIVE_ALPHA);
-      });
-    });
-
-    describe('showPowerUpLegend rendering', () => {
-      beforeEach(() => {
-        scene.add.text.mockClear();
-      });
-
-      it('spawns 4 text instances on pickup', () => {
-        // activatePowerUp also adds an indicator text; the legend itself owns
-        // exactly 4 rows, tracked by the `powerUpLegend` array.
-        collectFresh('bigger_paddle');
-        expect(scene.powerUpLegend).toHaveLength(4);
-      });
-
-      it('lines are centred on canvas mid-x', () => {
-        collectFresh('slower_ball');
-        const cx = GAME_CONFIG.WIDTH / 2;
-        for (const t of scene.powerUpLegend) {
-          expect(t.x).toBe(cx);
-          expect(t.originX).toBe(0.5);
-        }
-      });
-
-      it('each line uses the correct power-up colour', () => {
-        collectFresh('bigger_paddle');
-        const colours = scene.powerUpLegend.map((t: any) => t.style.color);
-        expect(colours).toEqual(['#00ff00', '#00ffff', '#ffff00', '#ff00ff']);
-      });
-
-      it('line text includes name, effect and duration', () => {
-        collectFresh('multi_ball');
-        const texts = scene.powerUpLegend.map((t: any) => t.text);
-        expect(texts[0]).toContain('BIG');
-        expect(texts[0]).toContain('PADDLE +50%');
-        expect(texts[0]).toContain('10s');
-        expect(texts[3]).toContain('MULTI');
-        expect(texts[3]).toContain('NOW');
-      });
-
-      it('stacks lines vertically at LINE_HEIGHT spacing', () => {
-        collectFresh('bigger_paddle');
-        const ys = scene.powerUpLegend.map((t: any) => t.y);
-        expect(ys[1] - ys[0]).toBe(POWERUP_LEGEND.LINE_HEIGHT);
-        expect(ys[3] - ys[0]).toBe(POWERUP_LEGEND.LINE_HEIGHT * 3);
-      });
-
-      it('baseY anchors to BASE_Y_RATIO of canvas height', () => {
-        collectFresh('bigger_paddle');
-        expect(scene.powerUpLegend[0].y).toBeCloseTo(GAME_CONFIG.HEIGHT * POWERUP_LEGEND.BASE_Y_RATIO);
-      });
-
-      it('paints every row at render depth 100 (above gameplay)', () => {
-        collectFresh('slower_ball');
-        for (const t of scene.powerUpLegend) {
-          expect(t.depth).toBe(100);
-        }
-      });
-
-      it('schedules an auto-hide timer for DISPLAY_MS', () => {
-        collectFresh('bigger_paddle');
-        // activatePowerUp also registers a POWERUP.DURATION (10000ms) expiry
-        // timer, so assert the legend's own 4000ms call is present.
-        const legendCall = scene.time.delayedCall.mock.calls.find(
-          (c: any[]) => c[0] === POWERUP_LEGEND.DISPLAY_MS,
-        );
-        expect(legendCall).toBeTruthy();
-      });
-    });
-
-    describe('active-row highlighting', () => {
-      it('tweens activated row to ACTIVE_ALPHA', () => {
-        scene.tweens.add.mockClear();
-        collectFresh('score_multiplier');
-        const tweenCalls = scene.tweens.add.mock.calls;
-        const activeTween = tweenCalls.find((c: any[]) => c[0].alpha === POWERUP_LEGEND.ACTIVE_ALPHA);
-        expect(activeTween).toBeTruthy();
-      });
-
-      it('tweens non-activated rows to INACTIVE_ALPHA', () => {
-        scene.tweens.add.mockClear();
-        collectFresh('score_multiplier');
-        const tweenCalls = scene.tweens.add.mock.calls;
-        const inactiveTweens = tweenCalls.filter((c: any[]) => c[0].alpha === POWERUP_LEGEND.INACTIVE_ALPHA);
-        expect(inactiveTweens).toHaveLength(3);
-      });
-
-      it('each pickup type highlights a different row', () => {
-        for (const type of ['bigger_paddle', 'slower_ball', 'score_multiplier', 'multi_ball'] as const) {
-          scene.clearPowerUpLegend();
-          scene.tweens.add.mockClear();
-          collectFresh(type);
-          const activeTweens = scene.tweens.add.mock.calls.filter(
-            (c: any[]) => c[0].alpha === POWERUP_LEGEND.ACTIVE_ALPHA,
-          );
-          expect(activeTweens).toHaveLength(1);
-        }
-      });
-    });
-
-    describe('repeat pickup refresh', () => {
-      it('clears previous legend before spawning new cohort', () => {
-        collectFresh('bigger_paddle');
-        const firstCohort = scene.powerUpLegend;
-        const firstDestroy = firstCohort.map((t: any) => t.destroy);
-        collectFresh('slower_ball');
-        for (const d of firstDestroy) expect(d).toHaveBeenCalled();
-        expect(scene.powerUpLegend).not.toBe(firstCohort);
-        expect(scene.powerUpLegend).toHaveLength(4);
-      });
-
-      it('cancels the prior hide timer so callbacks do not fire on dead text', () => {
-        collectFresh('bigger_paddle');
-        const firstTimer = scene.powerUpLegendHideTimer;
-        collectFresh('slower_ball');
-        expect(firstTimer.remove).toHaveBeenCalledWith(false);
-        expect(scene.powerUpLegendHideTimer).not.toBe(firstTimer);
-      });
-    });
-
-    describe('reduced-motion handling', () => {
-      const withReducedMotion = (fn: () => void) => {
-        const original = window.matchMedia;
-        // @ts-expect-error overriding for test
-        window.matchMedia = vi.fn().mockReturnValue({ matches: true });
-        try { fn(); } finally { window.matchMedia = original; }
-      };
-
-      it('skips fade-in tween and sets alpha directly', () => {
-        withReducedMotion(() => {
-          scene.tweens.add.mockClear();
-          collectFresh('bigger_paddle');
-          expect(scene.tweens.add).not.toHaveBeenCalled();
-          expect(scene.powerUpLegend[0].alpha).toBe(POWERUP_LEGEND.ACTIVE_ALPHA);
-          expect(scene.powerUpLegend[1].alpha).toBe(POWERUP_LEGEND.INACTIVE_ALPHA);
-        });
-      });
-
-      it('hidePowerUpLegend clears text immediately when reduced-motion is set', () => {
-        withReducedMotion(() => {
-          collectFresh('bigger_paddle');
-          scene.tweens.add.mockClear();
-          scene.hidePowerUpLegend();
-          expect(scene.tweens.add).not.toHaveBeenCalled();
-          expect(scene.powerUpLegend).toHaveLength(0);
-        });
-      });
-    });
-
-    describe('safety', () => {
-      it('hidePowerUpLegend is a no-op when no legend is visible', () => {
-        scene.tweens.add.mockClear();
-        scene.hidePowerUpLegend();
-        expect(scene.tweens.add).not.toHaveBeenCalled();
-      });
-
-      it('clearPowerUpLegend kills tweens + destroys all text', () => {
-        collectFresh('bigger_paddle');
-        const cohort = scene.powerUpLegend;
-        const destroyFns = cohort.map((t: any) => t.destroy);
-        scene.clearPowerUpLegend();
-        for (const d of destroyFns) expect(d).toHaveBeenCalled();
-        expect(scene.powerUpLegend).toHaveLength(0);
-        expect(scene.tweens.killTweensOf).toHaveBeenCalledWith(cohort);
-      });
-    });
-
-    // R84.P12 — coverage refresh. The legend rendering block above tests the
-    // visual contract; these tests pin the trigger path (`collectPowerUp` is
-    // what the live game invokes) and the hide-timer callback contract.
-    describe('R84.P12 — trigger + timer coverage', () => {
-      it('row order matches POWERUP_LEGEND.ENTRIES order (consistency guard)', () => {
-        // Swap in a tracking showPowerUpLegend spy so we can prove the row
-        // ordering in the rendered cohort is a 1:1 copy of the ENTRIES array.
-        collectFresh('multi_ball');
-        const rendered = scene.powerUpLegend.map((t: any) => t.text);
-        POWERUP_LEGEND.ENTRIES.forEach((entry, i) => {
-          expect(rendered[i]).toContain(entry.name);
-          expect(rendered[i]).toContain(entry.effect);
-        });
-      });
-
-      it('hide timer callback destroys cohort when fired', () => {
-        collectFresh('bigger_paddle');
-        const cohort = scene.powerUpLegend;
-        const destroyFns = cohort.map((t: any) => t.destroy);
-        const timerCb = scene.powerUpLegendHideTimer?.callback;
-        expect(typeof timerCb).toBe('function');
-        // Simulate the Phaser delayedCall firing at DISPLAY_MS.
-        timerCb();
-        // Under the default motion path, hidePowerUpLegend schedules a fade
-        // tween rather than destroying synchronously. Invoke the fade's
-        // onComplete to confirm the terminal cleanup path destroys everything.
-        const fadeCall = scene.tweens.add.mock.calls.find(
-          (c: any[]) => c[0].alpha === 0 && c[0].targets === cohort,
-        );
-        expect(fadeCall).toBeTruthy();
-        fadeCall[0].onComplete?.();
-        for (const d of destroyFns) expect(d).toHaveBeenCalled();
-      });
-    });
-  });
-
   // ----------------------------------------------------------------------
   // R84.P6 — Multi-ball visual distinction (CYAN tint)
   // ----------------------------------------------------------------------
@@ -2008,183 +1760,55 @@ describe('VortexPongGameScene', () => {
     });
   });
 
-  // ----------------------------------------------------------------------
-  // R84.P8 — Ball rally counter UI
-  // ----------------------------------------------------------------------
-  describe('R84.P8 — Rally counter UI', () => {
-    describe('config sanity', () => {
-      it('RALLY_COUNTER block is present with all pulse fields', () => {
-        const rc = GAME_CONFIG.RALLY_COUNTER;
-        expect(rc.Y).toBeGreaterThan(0);
-        expect(rc.FONT_SIZE).toBeGreaterThan(0);
-        expect(rc.COLOR).toMatch(/^#[0-9a-f]{6}$/i);
-        expect(rc.PULSE_FROM).toBeGreaterThan(rc.PULSE_TO);
-        expect(rc.PULSE_DURATION_MS).toBeGreaterThan(0);
-      });
-
-      it('counter sits above the score digits (y=30)', () => {
-        expect(GAME_CONFIG.RALLY_COUNTER.Y).toBeLessThan(30);
-      });
-
-      it('colour is the CYAN rally/multi-ball family', () => {
-        expect(GAME_CONFIG.RALLY_COUNTER.COLOR.toLowerCase()).toBe('#00ffff');
-      });
+  // the kit HUD draws itself (hud.test.ts); here only what the scene tells it
+  describe('What the scene tells the HUD', () => {
+    it('gives the rally count on each player return and 0 when a goal ends the rally', () => {
+      const paddleRight = scene.playerPaddle.x + GAME_CONFIG.PADDLE.WIDTH / 2;
+      createBall(scene, paddleRight, scene.playerPaddle.y, -420, 0);
+      scene.checkPaddleCollisions();
+      expect(scene.hud.setRally).toHaveBeenLastCalledWith(1);
+      scene.balls = [];
+      createBall(scene, GAME_CONFIG.WIDTH + 10, 225, 420, 0);
+      scene.checkGoals();
+      expect(scene.hud.setRally).toHaveBeenLastCalledWith(0);
     });
 
-    describe('updateRallyCounter', () => {
-      beforeEach(() => {
-        scene.tweens.add.mockClear();
-        scene.tweens.killTweensOf.mockClear();
-      });
-
-      it('renders "RALLY xN" for the current rallyCount', () => {
-        scene.rallyCount = 3;
-        scene.updateRallyCounter();
-        expect(scene.rallyCounterText.text).toBe('RALLY x3');
-      });
-
-      it('snaps alpha to 1 when the counter updates', () => {
-        scene.rallyCount = 1;
-        scene.updateRallyCounter();
-        expect(scene.rallyCounterText.alpha).toBe(1);
-      });
-
-      it('fires a scale-pulse tween keyed at PULSE_FROM → PULSE_TO', () => {
-        scene.rallyCount = 2;
-        scene.updateRallyCounter();
-        const rc = GAME_CONFIG.RALLY_COUNTER;
-        const pulseCall = scene.tweens.add.mock.calls.find(
-          (c: any[]) => c[0].targets === scene.rallyCounterText
-            && c[0].scale?.from === rc.PULSE_FROM
-            && c[0].scale?.to === rc.PULSE_TO,
-        );
-        expect(pulseCall).toBeTruthy();
-        expect(pulseCall[0].duration).toBe(rc.PULSE_DURATION_MS);
-        expect(pulseCall[0].ease).toBe(rc.PULSE_EASE);
-      });
-
-      it('kills any in-flight pulse before spawning a new one', () => {
-        scene.rallyCount = 1;
-        scene.updateRallyCounter();
-        scene.rallyCount = 2;
-        scene.updateRallyCounter();
-        expect(scene.tweens.killTweensOf).toHaveBeenCalledWith(scene.rallyCounterText);
-      });
-
-      it('skips the tween under prefers-reduced-motion but still updates text + alpha', () => {
-        const original = window.matchMedia;
-        // @ts-expect-error overriding for test
-        window.matchMedia = vi.fn().mockReturnValue({ matches: true });
-        try {
-          scene.rallyCount = 4;
-          scene.updateRallyCounter();
-          expect(scene.tweens.add).not.toHaveBeenCalled();
-          expect(scene.rallyCounterText.text).toBe('RALLY x4');
-          expect(scene.rallyCounterText.alpha).toBe(1);
-        } finally {
-          window.matchMedia = original;
-        }
-      });
-
-      it('is a safe no-op when rallyCounterText is not yet created', () => {
-        scene.rallyCounterText = undefined;
-        expect(() => scene.updateRallyCounter()).not.toThrow();
-      });
+    it('says what each pickup does when the ball takes it, once per pickup', () => {
+      for (const type of ['bigger_paddle', 'slower_ball', 'score_multiplier', 'multi_ball'] as const) {
+        const pu = { type, sprite: { x: 100, y: 100, destroy: vi.fn() } } as any;
+        scene.fieldPowerUps.push(pu);
+        scene.collectPowerUp(pu);
+      }
+      expect(scene.hud.say.mock.calls).toEqual([['bigger_paddle'], ['slower_ball'], ['score_multiplier'], ['multi_ball']]);
     });
 
-    describe('paddle-hit integration', () => {
-      it('player paddle hit pulses the counter with the incremented count', () => {
-        scene.tweens.add.mockClear();
-        const paddleRight = scene.playerPaddle.x + GAME_CONFIG.PADDLE.WIDTH / 2;
-        createBall(scene, paddleRight, scene.playerPaddle.y, -420, 0);
-        scene.checkPaddleCollisions();
-        expect(scene.rallyCounterText.text).toBe('RALLY x1');
-        expect(scene.rallyCounterText.alpha).toBe(1);
-      });
-
-      it('AI paddle hit does NOT touch the rally counter (rallyCount unchanged)', () => {
-        // onAIPaddleHit doesn't increment rallyCount by design, so the
-        // counter should stay at whatever the last player-hit state was.
-        scene.rallyCount = 3;
-        scene.rallyCounterText.text = 'RALLY x3';
-        const paddleLeft = scene.aiPaddle.x - GAME_CONFIG.PADDLE.WIDTH / 2;
-        createBall(scene, paddleLeft, scene.aiPaddle.y, 420, 0);
-        scene.checkPaddleCollisions();
-        expect(scene.rallyCount).toBe(3);
-        expect(scene.rallyCounterText.text).toBe('RALLY x3');
-      });
-
-      it('counter advances across successive player returns', () => {
-        for (let i = 1; i <= 3; i++) {
-          // Re-seed a ball each return (previous one was bounced back past the paddle).
-          scene.balls = [];
-          const paddleRight = scene.playerPaddle.x + GAME_CONFIG.PADDLE.WIDTH / 2;
-          createBall(scene, paddleRight, scene.playerPaddle.y, -420, 0);
-          scene.checkPaddleCollisions();
-          expect(scene.rallyCounterText.text).toBe(`RALLY x${i}`);
-        }
-      });
+    it('calls match point once for each side when it first reaches 9', () => {
+      scene.playerScore = GAME_CONFIG.WIN_SCORE - 1;
+      scene.checkMatchPointAnnouncement('player');
+      scene.checkMatchPointAnnouncement('player');
+      scene.aiScore = GAME_CONFIG.WIN_SCORE - 1;
+      scene.checkMatchPointAnnouncement('opponent');
+      expect(scene.hud.say.mock.calls).toEqual([['matchPoint'], ['aiMatchPoint']]);
     });
 
-    describe('hide on goal', () => {
-      it('player-goal resets counter text + alpha to hidden', () => {
-        scene.rallyCount = 7;
-        scene.rallyCounterText.setText('RALLY x7');
-        scene.rallyCounterText.setAlpha(1);
-        createBall(scene, GAME_CONFIG.WIDTH + 10, 225, 420, 0);
-        scene.checkGoals();
-        expect(scene.rallyCounterText.alpha).toBe(0);
-        expect(scene.rallyCounterText.text).toBe('');
-      });
-
-      it('AI-goal also resets counter text + alpha to hidden', () => {
-        scene.rallyCount = 4;
-        scene.rallyCounterText.setText('RALLY x4');
-        scene.rallyCounterText.setAlpha(1);
-        createBall(scene, -10, 225, -420, 0);
-        scene.checkGoals();
-        expect(scene.rallyCounterText.alpha).toBe(0);
-        expect(scene.rallyCounterText.text).toBe('');
-      });
-
-      it('hideRallyCounter kills any lingering pulse tween', () => {
-        scene.tweens.killTweensOf.mockClear();
-        scene.hideRallyCounter();
-        expect(scene.tweens.killTweensOf).toHaveBeenCalledWith(scene.rallyCounterText);
-      });
-
-      it('hideRallyCounter is a safe no-op when the text is not yet created', () => {
-        scene.rallyCounterText = undefined;
-        expect(() => scene.hideRallyCounter()).not.toThrow();
-      });
+    it('shows each running power-up with the share of its time left, every frame of play', () => {
+      scene.time.delayedCall = vi.fn(() => ({ destroy: vi.fn(), getProgress: () => 0.25 }));
+      scene.activatePowerUp('bigger_paddle');
+      scene.activatePowerUp('multi_ball');
+      scene.isCountingDown = false;
+      scene.update(5000, 16);
+      expect(scene.hud.setPowerUps).toHaveBeenLastCalledWith([{ type: 'bigger_paddle', left: 0.75 }], 5000);
     });
 
-    describe('createUI wiring', () => {
-      it('createUI creates the rally counter and hides it on fresh serve', () => {
-        // Use a fresh createMatrixText that yields per-call instances so we
-        // can inspect the 4th (rally) call independently from score/combo.
-        const created: any[] = [];
-        scene.createMatrixText = vi.fn().mockImplementation((x: number, y: number, content: string, size: number, colour: string) => {
-          const t: any = {
-            x, y, text: content, size, colour,
-            alpha: 1, scale: 1,
-            setText: vi.fn(function (this: any, s: string) { this.text = s; return this; }),
-            setAlpha: vi.fn(function (this: any, a: number) { this.alpha = a; return this; }),
-            destroy: vi.fn(),
-          };
-          created.push(t);
-          return t;
-        });
-        scene.createUI();
-        // 4 texts: playerScore, aiScore, combo, rally
-        expect(created).toHaveLength(4);
-        const rally = created[3];
-        expect(rally.x).toBe(GAME_CONFIG.WIDTH / 2);
-        expect(rally.y).toBe(GAME_CONFIG.RALLY_COUNTER.Y);
-        expect(rally.size).toBe(GAME_CONFIG.RALLY_COUNTER.FONT_SIZE);
-        expect(rally.colour).toBe(GAME_CONFIG.RALLY_COUNTER.COLOR);
-        expect(rally.alpha).toBe(0);
-      });
+    it('keeps the ball, both paddles and every pickup above the HUD and its toasts, so nothing covers play', () => {
+      scene.createPaddles();
+      scene.spawnBall();
+      scene.spawnBall(400, 225, 420, 0, { isMultiBall: true });
+      scene.spawnPowerUp();
+      const action = [scene.playerPaddle, scene.aiPaddle, ...scene.balls.map((b: any) => b.sprite), ...scene.fieldPowerUps.map((p: any) => p.sprite)];
+      expect(action).toHaveLength(5);
+      // the shared toast draws its plate at 150 and its words at 151
+      for (const o of action) expect(o.depth).toBeGreaterThan(151);
     });
   });
 
@@ -2516,13 +2140,10 @@ describe('VortexPongGameScene', () => {
         scene.balls = [];
         scene.fieldPowerUps = [];
         scene.impactEffects = [];
-        scene.powerUpIndicators = [];
         scene.vortexBackdrop = undefined;
         scene.scanlineOverlay = undefined;
         scene.playerPaddleGlow = undefined;
         scene.aiPaddleGlow = undefined;
-        scene.powerUpLegendHideTimer = undefined;
-        scene.powerUpLegend = [];
         // BaseScene.shutdown reads this.input.keyboard.removeAllKeys.
         scene.input.keyboard.removeAllKeys = vi.fn();
         Object.setPrototypeOf(scene, VortexPongGameScene.prototype);

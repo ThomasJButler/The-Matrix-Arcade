@@ -124,24 +124,6 @@ export const GAME_CONFIG = {
 
   MAX_IMPACT_EFFECTS: 10,
 
-  // R84.P8 — top-centre rally counter. Plan line: "Small top-centre counter,
-  // pulses per hit, resets on goal — feeds P2 High Score + is a satisfying
-  // metric." Colour matches the MULTI power-up CYAN family so the HUD reads
-  // as the "rally / multi-ball" metric cluster. Hidden (alpha 0) at
-  // rallyCount 0 so a fresh serve doesn't show "RALLY x0"; fades in the
-  // moment the first player return lands and pulses up on every subsequent
-  // player hit. Reduced-motion skips the scale pulse but the text + alpha
-  // still update so players who need the metric still see it.
-  RALLY_COUNTER: {
-    Y: 14,                         // top-centre, above the score digits at y=30
-    FONT_SIZE: 14,
-    COLOR: '#00ffff',              // MATRIX_COLORS.CYAN_HEX — rally family
-    PULSE_FROM: 1.3,
-    PULSE_TO: 1,
-    PULSE_DURATION_MS: 180,
-    PULSE_EASE: 'Back.easeOut',
-  },
-
   // R84.P4 — vortex atmosphere amp-up. Tom's testing-doc verdict: the "vortex"
   // naming implied more depth than R83.V1's paddle-hit trail alone. This block
   // drives three procedural layers stacked beneath/between the existing rain +
@@ -208,11 +190,7 @@ export const POWERUP_DEFS: Record<PowerUpType, { color: number; label: string }>
   multi_ball:       { color: 0xff00ff, label: 'MULTI' },
 };
 
-// R84.P5 — HUD legend shown for ~4s on every power-up pickup. Tom's testing
-// doc: "he didn't know what each did". The legend lists all four so a novice
-// player builds the mental model after two or three pickups. Duration values
-// are copy-frozen against `GAME_CONFIG.POWERUP.DURATION` (10s) and multi_ball
-// is flagged INSTANT because it has no expiry (see activatePowerUp switch).
+// what each power-up does, said on a toast at pickup (hud.ts)
 export interface PowerUpLegendEntry {
   type: PowerUpType;
   name: string;
@@ -220,31 +198,13 @@ export interface PowerUpLegendEntry {
   duration: string;
 }
 
-export const POWERUP_LEGEND: {
-  readonly ENTRIES: readonly PowerUpLegendEntry[];
-  readonly DISPLAY_MS: number;
-  readonly FADE_IN_MS: number;
-  readonly FADE_OUT_MS: number;
-  readonly LINE_HEIGHT: number;
-  readonly BASE_Y_RATIO: number;
-  readonly ACTIVE_ALPHA: number;
-  readonly INACTIVE_ALPHA: number;
-} = {
+export const POWERUP_LEGEND: { readonly ENTRIES: readonly PowerUpLegendEntry[] } = {
   ENTRIES: [
     { type: 'bigger_paddle',    name: 'BIG',   effect: 'PADDLE +50%',    duration: '10s' },
     { type: 'slower_ball',      name: 'SLOW',  effect: 'BALL -40%',      duration: '10s' },
     { type: 'score_multiplier', name: '2X',    effect: 'SCORE BONUS',    duration: '10s' },
     { type: 'multi_ball',       name: 'MULTI', effect: '+2 BALLS',       duration: 'NOW' },
   ],
-  DISPLAY_MS: 4000,
-  FADE_IN_MS: 200,
-  FADE_OUT_MS: 400,
-  LINE_HEIGHT: 12,
-  BASE_Y_RATIO: 0.72,     // ~324px on 450px canvas — below the arena, above
-                          // the power-up indicator stack at HEIGHT - 20.
-  ACTIVE_ALPHA: 1,
-  INACTIVE_ALPHA: 0.55,   // non-activated entries dim so the active one reads
-                          // but the player still sees the other three options.
 };
 
 // R84.P3 — AI difficulty second pass (Tom: "too easy" verdict survived R83.V1).
