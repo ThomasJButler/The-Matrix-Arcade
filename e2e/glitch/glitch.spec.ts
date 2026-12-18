@@ -354,3 +354,49 @@ test('Snake: a 5-digit score fits its plate, all seven power-ups stay in the rig
   expect(partFaults(parts, { w: 640, h: 400 }), 'HUD parts against each other').toEqual([]);
   expect(await faultsNow(page, 'play', true), 'play against the palette').toEqual([]);
 });
+
+// the map's checks for Matrix Cloud: the HUD keeps to the ground strip
+const FLIGHT = { x: 0, y: 30, w: 800, h: 380 };
+
+test('Matrix Cloud: a 6-digit score fits, the ground plates never overlap and the boss bar stays in the canvas', async ({ page }) => {
+  test.setTimeout(60_000);
+  const cloud = GAMES.find((g) => g.id === 'matrix-cloud')!;
+  await openPortal(page, cloud);
+  await reachPlay(page, cloud);
+  // the widest numbers, five lives, every power-up running and a boss in
+  await page.evaluate(() => {
+    const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
+    const scene = game.scene.getScene('GameScene') as {
+      score: number;
+      highScore: number;
+      level: number;
+      lives: number;
+      activatePowerUp: (t: string) => void;
+      startBossBattle: (t: string) => void;
+      hud: { showBoss: () => void };
+    };
+    scene.score = 999_999;
+    scene.highScore = 999_999;
+    scene.level = 15;
+    scene.lives = 5;
+    for (const type of ['shield', 'timeSlow', 'doublePoints']) scene.activatePowerUp(type);
+    scene.startBossBattle('architect');
+    // the bar waits for the 1.5 s sweep; an unflapped bird dies first
+    scene.hud.showBoss();
+  });
+  await page.waitForTimeout(300);
+  const parts = await page.evaluate(() => (
+    ((window as unknown as { __UI_ELEMENTS__?: Part[] }).__UI_ELEMENTS__ ?? []).filter((e) => e.scene === 'GameScene')
+  ));
+  for (const name of ['SCORE', 'HI', 'LV', 'BOSS']) {
+    const plate = parts.find((p) => p.name === name)!;
+    expect(plate.textWidth, `${name} inside the slashes`).toBeLessThanOrEqual(plate.innerWidth);
+  }
+  expect(parts.filter((p) => p.part === 'bar.energy'), 'the slow and 2X timers').toHaveLength(2);
+  const boss = parts.find((p) => p.part === 'bar.boss')!;
+  expect(boss.bounds.x >= 0 && boss.bounds.y >= 0 && boss.bounds.x + boss.bounds.w <= 800, 'the boss bar inside the canvas').toBe(true);
+  const apart = (a: Part['bounds'], b: Part['bounds']) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  for (const p of parts) expect(apart(p.bounds, FLIGHT), `${p.part} ${p.name} out of the flight lane`).toBe(true);
+  expect(partFaults(parts, { w: 800, h: 450 }), 'HUD parts against each other').toEqual([]);
+  expect(await faultsNow(page, 'play', true), 'play against the palette').toEqual([]);
+});
