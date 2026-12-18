@@ -14,6 +14,7 @@ import {
   type ParticleData,
 } from '../config';
 import { createHud, type HudState, type MetrisHud } from '../hud';
+import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
 
 export class MetrisGameScene extends BaseScene {
   private grid: (CellData | null)[][] = [];
@@ -77,6 +78,7 @@ export class MetrisGameScene extends BaseScene {
 
   create(): void {
     this.createMatrixBackground();
+    this.createBackdrop();
     this.matrixRainGroup = this.addMatrixRain(8);
     this.resetState();
     this.createGraphics();
@@ -124,6 +126,15 @@ export class MetrisGameScene extends BaseScene {
       this.highScore = saveData?.games?.metris?.highScore ?? 0;
       this.bulletTimeCount = (saveData?.games?.metris?.preferences?.bulletTimeCount as number) ?? 0;
     }
+  }
+
+  private createBackdrop(): void {
+    if (!this.textures.exists('bg_terminal_room')) return;
+    // the map's 0.3 fought the plates; the board stays opaque either way
+    this.add.image(C.WIDTH / 2, C.HEIGHT / 2, 'bg_terminal_room')
+      .setDisplaySize(C.WIDTH, C.HEIGHT)
+      .setAlpha(0.15)
+      .setDepth(-2);
   }
 
   private createEmptyGrid(): (CellData | null)[][] {
@@ -728,12 +739,23 @@ export class MetrisGameScene extends BaseScene {
     const g = this.gridGraphics;
     g.clear();
 
-    g.fillStyle(0x001100, 1);
-    g.fillRect(C.GRID_X, C.GRID_Y, C.COLS * C.CELL_SIZE, C.ROWS * C.CELL_SIZE);
+    const gridW = C.COLS * C.CELL_SIZE;
+    const gridH = C.ROWS * C.CELL_SIZE;
+    g.fillStyle(toNumber(TOKENS.dark), 1);
+    g.fillRect(C.GRID_X, C.GRID_Y, gridW, gridH);
 
     if (this.bulletTimeActive) {
-      g.fillStyle(MATRIX_COLORS.PRIMARY, 0.03);
-      g.fillRect(C.GRID_X, C.GRID_Y, C.COLS * C.CELL_SIZE, C.ROWS * C.CELL_SIZE);
+      g.fillStyle(toNumber(TOKENS.accent), 0.06);
+      g.fillRect(C.GRID_X, C.GRID_Y, gridW, gridH);
+    }
+
+    // under the tiles, so a line never crosses a piece
+    g.lineStyle(1, toNumber(TOKENS.secondary), 1);
+    for (let r = 0; r <= C.ROWS; r++) {
+      g.lineBetween(C.GRID_X, C.GRID_Y + r * C.CELL_SIZE, C.GRID_X + gridW, C.GRID_Y + r * C.CELL_SIZE);
+    }
+    for (let c = 0; c <= C.COLS; c++) {
+      g.lineBetween(C.GRID_X + c * C.CELL_SIZE, C.GRID_Y, C.GRID_X + c * C.CELL_SIZE, C.GRID_Y + gridH);
     }
 
     for (let r = 0; r < C.ROWS; r++) {
@@ -807,24 +829,11 @@ export class MetrisGameScene extends BaseScene {
         if (this.grid[row]?.[col]) {
           const px = C.GRID_X + col * C.CELL_SIZE;
           const py = C.GRID_Y + row * C.CELL_SIZE;
-          ov.fillStyle(MATRIX_COLORS.WHITE, glow * 0.3);
+          ov.fillStyle(toNumber(TOKENS.light), glow * 0.3);
           ov.fillRect(px + 1, py + 1, C.CELL_SIZE - 2, C.CELL_SIZE - 2);
         }
       }
     }
-
-    ov.lineStyle(1, MATRIX_COLORS.DARK_GREEN, 0.5);
-    const gridW = C.COLS * C.CELL_SIZE;
-    const gridH = C.ROWS * C.CELL_SIZE;
-    for (let r = 0; r <= C.ROWS; r++) {
-      ov.lineBetween(C.GRID_X, C.GRID_Y + r * C.CELL_SIZE, C.GRID_X + gridW, C.GRID_Y + r * C.CELL_SIZE);
-    }
-    for (let c = 0; c <= C.COLS; c++) {
-      ov.lineBetween(C.GRID_X + c * C.CELL_SIZE, C.GRID_Y, C.GRID_X + c * C.CELL_SIZE, C.GRID_Y + gridH);
-    }
-
-    ov.lineStyle(2, MATRIX_COLORS.PRIMARY, 0.6);
-    ov.strokeRect(C.GRID_X, C.GRID_Y, gridW, gridH);
   }
 
   private updateParticles(dt: number): void {

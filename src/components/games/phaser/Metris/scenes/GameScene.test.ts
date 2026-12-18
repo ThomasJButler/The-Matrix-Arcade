@@ -107,6 +107,7 @@ function createTestScene(): any {
     group: vi.fn().mockReturnValue({ getChildren: () => [], add: vi.fn() }),
   };
   scene.make = { graphics: vi.fn().mockReturnValue(createMockGraphics()) };
+  scene.textures = { exists: vi.fn().mockReturnValue(false) };
   scene.game = { registry: { get: vi.fn(), set: vi.fn() } };
   scene.registry = { get: vi.fn().mockReturnValue(null), set: vi.fn() };
   scene.scene = { start: vi.fn(), stop: vi.fn(), pause: vi.fn(), resume: vi.fn() };
@@ -857,6 +858,15 @@ describe('MetrisGameScene', () => {
       scene.softDropActive = false;
       scene.bulletTimeActive = true;
       expect(scene.getEffectiveDropSpeed()).toBeGreaterThan(C.INITIAL_DROP_SPEED);
+    });
+  });
+
+  describe('The board', () => {
+    it('draws its grid lines under the tiles, in the secondary token, so they never cross a piece', () => {
+      scene.drawPlayfield();
+      expect(scene.overlayGraphics.lineBetween).not.toHaveBeenCalled();
+      expect(scene.gridGraphics.lineBetween).toHaveBeenCalledTimes(21 + 11);
+      expect(scene.gridGraphics.lineStyle).toHaveBeenCalledWith(1, 0x003300, 1);
     });
   });
 

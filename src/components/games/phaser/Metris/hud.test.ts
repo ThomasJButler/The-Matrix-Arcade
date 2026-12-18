@@ -75,4 +75,11 @@ describe('Metris HUD', () => {
     expect(keys.map((k) => [k.y, k.colour])).toEqual([188, 200, 212, 224, 236, 248, 260].map((y) => [y, '#00FFAA']));
     expect(['MOVE', 'ROTATE', 'ROTATE BACK', 'SOFT DROP', 'HARD DROP', 'HOLD', 'BULLET TIME'].map((a) => text(a).colour)).toEqual(Array(7).fill('#6EA16E'));
   });
+
+  it('frames the board in the kit\'s screen panel, 15 px round it, behind the board', () => {
+    const { scene, shown } = fakeScene({ key: 'GameScene' });
+    createHud(scene);
+    const frame = shown('NineSlice').find((o) => o.frame === 'panel.screen')!;
+    expect([frame.x, frame.y, Math.round(frame.displayWidth), Math.round(frame.displayHeight), frame.depth]).toEqual([285, 10, 230, 430, -1]);
+  });
 });

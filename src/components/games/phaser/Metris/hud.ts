@@ -108,7 +108,11 @@ export interface MetrisHud {
   update: (state: HudState) => void;
 }
 
+// the board is x300-500, y25-425; the screen's 15 px border sits round it
+const FRAME = { x: 285, y: 10, w: 230, h: 430, unit: 0.25 };
+
 export const createHud = (scene: Phaser.Scene): MetrisHud => {
+  panel(scene, { name: 'panel.screen', ...FRAME, depth: -1 });
   const score = statPlate(scene, LEFT, ROWS[0], 'SCORE', 0);
   const level = statPlate(scene, LEFT, ROWS[1], 'LEVEL', 1);
   const lines = statPlate(scene, LEFT, ROWS[2], 'LINES', 0);
