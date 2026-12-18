@@ -1,6 +1,7 @@
 import { BootScene } from '@/lib/phaser/scenes/BootScene';
 import { SCENE_KEYS, MATRIX_COLORS } from '@/lib/phaser/types';
 import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
+import { loadHeld } from '@/lib/phaser/held-art';
 import { POWERUP_DEFS, BRICK_DEFS, GAME_CONFIG, type PowerUpType } from '../config';
 
 const WARNING = toNumber(TOKENS.warning);
@@ -23,6 +24,9 @@ const SPRITE_ASSETS: Array<{ key: string; path: string }> = [
   { key: 'powerup_emp', path: 'assets/code-breaker/powerup_emp.png' },
 ];
 
+// free-pack art this checkout may not have; the game draws its own without
+const HELD_FILES = [{ key: 'codebreaker_sparks', path: 'code-breaker/sparks.png', frame: 48 }];
+
 export class CodeBreakerBootScene extends BootScene {
   constructor() {
     super(SCENE_KEYS.BOOT, SCENE_KEYS.MENU);
@@ -32,7 +36,8 @@ export class CodeBreakerBootScene extends BootScene {
     for (const { key, path } of SPRITE_ASSETS) {
       this.load.image(key, path);
     }
-    this.load.image('frame_bg', 'assets/code-breaker/frame_bg.png');
+    this.load.image('bg_server_room', 'assets/skin/backdrops/bg_underground_server_room.png');
+    loadHeld(this, HELD_FILES);
   }
 
   create(): void {

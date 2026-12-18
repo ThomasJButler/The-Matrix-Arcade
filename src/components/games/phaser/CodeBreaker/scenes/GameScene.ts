@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { BaseScene } from '@/lib/phaser/scenes/BaseScene';
-import { SCENE_KEYS, MATRIX_COLORS, SOUND_KEYS, REGISTRY_KEYS } from '@/lib/phaser/types';
+import { SCENE_KEYS, SOUND_KEYS, REGISTRY_KEYS } from '@/lib/phaser/types';
 import {
   GAME_CONFIG,
   ACHIEVEMENTS,
@@ -110,13 +110,7 @@ export class CodeBreakerGameScene extends BaseScene {
 
   create(): void {
     this.createMatrixBackground();
-    if (this.textures.exists('frame_bg')) {
-      const bg = this.add.image(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2, 'frame_bg');
-      bg.setDisplaySize(GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
-      bg.setAlpha(0.15);
-      bg.setTint(MATRIX_COLORS.PRIMARY);
-      bg.setDepth(-1);
-    }
+    this.createBackdrop();
     this.matrixRainGroup = this.addMatrixRain(8);
     this.resetState();
     this.createPaddle();
@@ -839,6 +833,8 @@ export class CodeBreakerGameScene extends BaseScene {
           laser.sprite.x, laser.sprite.y, GAME_CONFIG.LASER_WIDTH, GAME_CONFIG.LASER_HEIGHT,
           brick.sprite.x, brick.sprite.y, brick.width, brick.height
         )) {
+          this.playHeld('codebreaker_sparks', laser.sprite.x, laser.sprite.y - GAME_CONFIG.LASER_HEIGHT / 2)
+            ?.setTint(toNumber(TOKENS.warning)).setDisplaySize(16, 16);
           this.hitBrick(bi);
           laser.sprite.destroy();
           this.lasers.splice(li, 1);
@@ -981,7 +977,7 @@ export class CodeBreakerGameScene extends BaseScene {
     // combo bleep still confirms every destruction.
     this.playBrickSfxThrottled(SOUND_KEYS.GLASS_BREAK);
     this.cameras.main.shake(50, 0.003);
-    this.spawnExplosion(x, y, BRICK_DEFS[brick.type].color);
+    this.spawnBurst(x, y, BRICK_DEFS[brick.type].color);
     brick.sprite.destroy();
     this.bricks.splice(brickIndex, 1);
 
@@ -1210,6 +1206,37 @@ export class CodeBreakerGameScene extends BaseScene {
     });
 
     this.fieldPowerUps.push({ sprite, type, vy: GAME_CONFIG.POWERUP_FALL_SPEED });
+  }
+
+  private createBackdrop(): void {
+    if (!this.textures.exists('bg_server_room')) return;
+    const bg = this.add.image(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2, 'bg_server_room');
+    bg.setDisplaySize(GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
+    // the map's 0.35 left the corridor's lit screen brighter than the ball
+    bg.setAlpha(0.25);
+    bg.setDepth(-1);
+  }
+
+  // plays a held free-pack strip once; undefined when this checkout has none
+  private playHeld(key: string, x: number, y: number): Phaser.GameObjects.Sprite | undefined {
+    if (!this.textures.exists(key)) return undefined;
+    if (!this.anims.exists(key)) {
+      this.anims.create({ key, frames: this.anims.generateFrameNumbers(key, { start: 0, end: 3 }), frameRate: 12 });
+    }
+    const sprite = this.add.sprite(x, y, key).setDepth(6);
+    sprite.play(key);
+    sprite.once('animationcomplete', () => sprite.destroy());
+    return sprite;
+  }
+
+  // the sparks in the brick's colour when the free pack is here, squares when not
+  private spawnBurst(x: number, y: number, color: number, size = 32): void {
+    const sparks = this.playHeld('codebreaker_sparks', x, y);
+    if (!sparks) {
+      this.spawnExplosion(x, y, color);
+      return;
+    }
+    sparks.setTint(color).setDisplaySize(size, size);
   }
 
   private spawnExplosion(x: number, y: number, color: number, count: number = GAME_CONFIG.PARTICLE_COUNT): void {

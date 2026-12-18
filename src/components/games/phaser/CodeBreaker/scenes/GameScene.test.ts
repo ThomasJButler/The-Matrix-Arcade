@@ -142,6 +142,8 @@ function createTestScene(): any {
   scene.exposeTestState = vi.fn();
 
   scene.cameras = { main: { shake: vi.fn(), flash: vi.fn(), setBackgroundColor: vi.fn() } };
+  scene.textures = { exists: vi.fn().mockReturnValue(false) };
+  scene.anims = { exists: vi.fn().mockReturnValue(false), create: vi.fn(), generateFrameNumbers: vi.fn().mockReturnValue([]) };
   scene.tweens = {
     add: vi.fn().mockReturnValue({ destroy: vi.fn() }),
     killTweensOf: vi.fn(),
@@ -516,6 +518,59 @@ describe('CodeBreakerGameScene', () => {
       call(scene, 'checkBallBrickCollisions');
       expect(scene.bricks).toHaveLength(1);
       expect(scene.bricks[0].health).toBe(999);
+    });
+  });
+
+  describe('Backdrop', () => {
+    it('lays the server room under the rain at 0.25, faint enough not to fight the ball', () => {
+      scene.textures.exists.mockReturnValue(true);
+      call(scene, 'createBackdrop');
+      expect(scene.add.image.mock.calls).toEqual([[C.WIDTH / 2, C.HEIGHT / 2, 'bg_server_room']]);
+      const bg = scene.add.image.mock.results[0].value;
+      expect(bg.setDisplaySize).toHaveBeenCalledWith(C.WIDTH, C.HEIGHT);
+      expect(bg.setAlpha).toHaveBeenCalledWith(0.25);
+      expect(bg.setDepth).toHaveBeenCalledWith(-1);
+    });
+  });
+
+  describe('Sparks', () => {
+    const brickAt = (type: 'code' | 'agent') => ({
+      sprite: createMockRect(200, 100, C.BRICK_WIDTH, C.BRICK_HEIGHT), type, health: 1, maxHealth: 1,
+      value: 10, row: 0, col: 0, width: C.BRICK_WIDTH, height: C.BRICK_HEIGHT,
+    });
+    const played = () => scene.add.sprite.mock.calls.filter((c: unknown[]) => c[2] === 'codebreaker_sparks');
+
+    beforeEach(() => {
+      scene.add.sprite.mockImplementation((x: number, y: number) => ({
+        ...createMockSprite(x, y), play: vi.fn().mockReturnThis(), once: vi.fn().mockReturnThis(),
+      }));
+    });
+
+    it('bursts the held sparks in the broken brick\'s own colour when this checkout has them', () => {
+      scene.textures.exists.mockImplementation((key: string) => key === 'codebreaker_sparks');
+      scene.bricks = [brickAt('agent')];
+      call(scene, 'destroyBrick', 0);
+      expect(played()).toEqual([[200, 100, 'codebreaker_sparks']]);
+      const spark = scene.add.sprite.mock.results.at(-1).value;
+      expect(spark.setTint).toHaveBeenCalledWith(BRICK_DEFS.agent.color);
+      expect(spark.play).toHaveBeenCalledWith('codebreaker_sparks');
+      expect(scene.add.rectangle).not.toHaveBeenCalled();
+    });
+
+    it('sparks small at the laser\'s tip where it strikes a brick, even one it doesn\'t break', () => {
+      scene.textures.exists.mockImplementation((key: string) => key === 'codebreaker_sparks');
+      scene.bricks = [{ ...brickAt('agent'), health: 2, maxHealth: 2 }];
+      scene.lasers = [{ sprite: createMockRect(200, 110, C.LASER_WIDTH, C.LASER_HEIGHT), vy: -C.LASER_SPEED }];
+      call(scene, 'checkLaserBrickCollisions');
+      expect(played()).toEqual([[200, 110 - C.LASER_HEIGHT / 2, 'codebreaker_sparks']]);
+      expect(scene.add.sprite.mock.results.at(-1).value.setDisplaySize).toHaveBeenCalledWith(16, 16);
+    });
+
+    it('falls back to today\'s squares without them', () => {
+      scene.bricks = [brickAt('code')];
+      call(scene, 'destroyBrick', 0);
+      expect(played()).toEqual([]);
+      expect(scene.add.rectangle).toHaveBeenCalledTimes(C.PARTICLE_COUNT);
     });
   });
 
