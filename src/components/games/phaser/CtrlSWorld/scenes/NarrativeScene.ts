@@ -597,11 +597,13 @@ export class CtrlSNarrativeScene extends BaseScene {
       w: LAYOUT.BODY_TEXT_WIDTH + KEEP_OUT_PAD * 2,
       h: place.bottom - place.top + KEEP_OUT_PAD * 2,
     };
+    this.drawBrackets();
   }
 
   // choices and the terminal hang below the passage; glyphs keep off them too
   private extendKeepOut(bottom: number): void {
     this.keepOut.h = Math.max(this.keepOut.h, bottom + KEEP_OUT_PAD - this.keepOut.y);
+    this.drawBrackets();
   }
 
   private insideKeepOut(x: number, y: number): boolean {
@@ -2139,27 +2141,33 @@ export class CtrlSNarrativeScene extends BaseScene {
 
   // two corner brackets, top left and bottom right, frame the reading area
   private createZoneBorders(): void {
-    const g = this.add.graphics();
+    this.zoneBorders = this.add.graphics();
+    this.drawBrackets();
+  }
+
+  // two corners round the passage, so the frame moves with what it holds
+  private drawBrackets(): void {
+    const g = this.zoneBorders;
+    if (!g) return;
+    g.clear();
+    if (!this.keepOut.w) return;
     const arm = LAYOUT.BORDER_BRACKET_LENGTH;
     g.lineStyle(LAYOUT.BORDER_STROKE_WIDTH, MATRIX_COLORS.PRIMARY, LAYOUT.BORDER_ALPHA);
 
-    const left = LAYOUT.BODY_TEXT_X - 24;
-    const top = LAYOUT.BLOCK_TOP_MIN - 16;
+    const { x: left, y: top, w, h } = this.keepOut;
     g.beginPath();
     g.moveTo(left, top + arm);
     g.lineTo(left, top);
     g.lineTo(left + arm, top);
     g.strokePath();
 
-    const right = LAYOUT.BODY_TEXT_X + LAYOUT.BODY_TEXT_WIDTH + 24;
-    const bottom = LAYOUT.PROMPT_Y - 24;
+    const right = left + w;
+    const bottom = top + h;
     g.beginPath();
     g.moveTo(right - arm, bottom);
     g.lineTo(right, bottom);
     g.lineTo(right, bottom - arm);
     g.strokePath();
-
-    this.zoneBorders = g;
   }
 
   /**
