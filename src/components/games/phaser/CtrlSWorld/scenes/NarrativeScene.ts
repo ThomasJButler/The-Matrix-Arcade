@@ -1709,7 +1709,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.portraitGlitchGraphics = undefined;
     this.portraitGlitchTimer = 0;
 
-    // the kit's slot holds the portrait; the speaker's colour stays on the monogram and name
+    // the kit's slot holds the portrait; monogram and name keep the colour
     slotImage(this, {
       state: 'normal',
       x: size / 2,

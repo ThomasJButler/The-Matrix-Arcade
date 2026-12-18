@@ -285,8 +285,7 @@ export const MUSIC_TRACKS = {
   CREDITS: '/assets/ctrl-s/audio/music/credits.mp3',
 } as const;
 
-// theme particles, glyphs and the portrait glitch draw from Phaser.Math.RND,
-// which the test-mode Math.random override never reaches; this game only
+// phaser's own rng ignores the Math.random override; this game only
 export const RND_SEED: string[] | undefined =
   typeof window !== 'undefined' && window.__TEST__ ? [String(window.__SEED__ ?? 42)] : undefined;
 

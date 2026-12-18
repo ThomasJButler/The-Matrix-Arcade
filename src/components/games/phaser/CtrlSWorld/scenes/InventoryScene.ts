@@ -15,7 +15,7 @@ const ROW_HEIGHT = 34;
 const SLOT_SIZE = 32;
 // the icon fills this much of its slot's width, inside the frame's rim
 const ICON_SHARE = 0.78;
-// where the dialog's title strip puts a line of text, from the panel's corner
+// where the title strip puts a line of text, from the panel's corner
 const TITLE_STRIP_X = 62;
 const TITLE_STRIP_Y = 19;
 const MAX_VISIBLE = 8;
@@ -82,8 +82,7 @@ export class CtrlSInventoryScene extends BaseScene {
     backdrop.fillRect(0, 0, width, height);
 
     const dialog = panel(this, { name: 'panel.dialog', x: this.panelX, y: this.panelY, w: PANEL_WIDTH, h: PANEL_HEIGHT });
-    // the dialog's left inset is wider than its right, so the content takes the
-    // left one on both sides and sits in the middle of the dialog
+    // the left inset is the wider one, so both sides use it
     const margin = dialog.inner.x - this.panelX;
     this.inner = { ...dialog.inner, w: PANEL_WIDTH - 2 * margin };
 
@@ -131,7 +130,7 @@ export class CtrlSInventoryScene extends BaseScene {
       .setOrigin(0.5, 0.5)
       .setResolution(TEXT_RESOLUTION);
 
-    // nothing else calls shutdown(), so without this the key handler stays on window
+    // nothing calls shutdown(), so the key handler would stay on window
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
     this.bindKeyboard();
   }
@@ -156,7 +155,7 @@ export class CtrlSInventoryScene extends BaseScene {
     this.emptyText.setResolution(TEXT_RESOLUTION);
   }
 
-  // one slot, icon and line for each visible row, made once and rewritten as the list scrolls
+  // one slot, icon and line per row, made once and rewritten on scroll
   private renderRows(): void {
     const startY = this.panelY + 52;
     const visible = this.items.slice(this.scrollOffset, this.scrollOffset + MAX_VISIBLE);

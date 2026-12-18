@@ -22,8 +22,7 @@ const PANEL_HEIGHT = 440;
 const INPUT_MAX = 40;
 // R83.CTRLS.14 — crisp text resolution. See NarrativeScene for full rationale.
 const TEXT_RESOLUTION = 2;
-// where the dialog's title strip puts a line of text, from the panel's corner:
-// right of its slashes, and halfway down the strip
+// where the title strip puts a line of text, from the panel's corner
 const TITLE_STRIP_X = 62;
 const TITLE_STRIP_Y = 19;
 const TIMER_PLATE_W = 150;
@@ -103,10 +102,9 @@ export class CtrlSPuzzleScene extends BaseScene {
     backdrop.fillStyle(MATRIX_COLORS.BACKGROUND, 0.85);
     backdrop.fillRect(0, 0, width, height);
 
-    // the dialog's inner rect is where the content goes; its title strip holds the header
+    // the inner rect is the content area; the title strip holds the header
     const dialog = panel(this, { name: 'panel.dialog', x: panelX, y: panelY, w: PANEL_WIDTH, h: PANEL_HEIGHT });
-    // the dialog's left inset is wider than its right, so the content takes the
-    // left one on both sides and sits in the middle of the dialog
+    // the left inset is the wider one, so both sides use it
     const margin = dialog.inner.x - panelX;
     const inner = { ...dialog.inner, w: PANEL_WIDTH - 2 * margin };
     const innerBottom = inner.y + inner.h;
@@ -203,7 +201,7 @@ export class CtrlSPuzzleScene extends BaseScene {
     this.resultText.setResolution(TEXT_RESOLUTION);
     this.resultText.setVisible(false);
 
-    // nothing else calls shutdown(), so without this the key handler stays on window
+    // nothing calls shutdown(), so the key handler would stay on window
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
     this.bindKeyboard();
     this.startTimer();
@@ -458,7 +456,7 @@ export class CtrlSPuzzleScene extends BaseScene {
     if (!this.resultText) return;
     this.resultText.setText(message);
     this.resultText.setColor(TOKENS.error);
-    // INCORRECT with its attempts is longer than the dialog's inner width at 18px
+    // INCORRECT plus attempts is wider than the inner rect at 18px
     this.resultText.setFontSize(WRONG_FONT_PX);
     this.resultText.setVisible(true);
     this.tweens.add({

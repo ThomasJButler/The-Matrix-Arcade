@@ -80,8 +80,7 @@ export function computeChapterProgress(input: ComputeChapterProgressInput): Chap
   });
 }
 
-// text colour, label and the slot state its status sits in; a locked tile
-// is dimmed whole, and says so in the warning colour next to the kit's lock
+// text colour, label and slot state per status; a locked tile is dimmed
 const STATUS_LOOK: Record<ChapterStatus, { text: string; label: string; slot: 'normal' | 'selected' | 'locked'; glyph: string; dim: number }> = {
   'locked':      { text: MUTED, label: 'LOCKED', slot: 'locked', glyph: '', dim: 0.55 },
   'available':   { text: MUTED, label: 'AVAILABLE', slot: 'normal', glyph: '▸', dim: 1 },
@@ -89,10 +88,10 @@ const STATUS_LOOK: Record<ChapterStatus, { text: string; label: string; slot: 'n
   'complete':    { text: TOKENS.accent, label: 'COMPLETE', slot: 'normal', glyph: '✓', dim: 1 },
 };
 
-// the tile's panel is brightest on the chosen tile; a locked one never is
 // the badge and status slots
 const BADGE = 28;
 
+// the chosen tile's panel is brightest; a locked one never is
 const PANEL_ALPHA = { chosen: 1, rest: 0.7, locked: 0.45 };
 
 // R83.CTRLS.14 — crisp text resolution. See NarrativeScene for full rationale;
@@ -193,13 +192,13 @@ export class CtrlSChapterHubScene extends BaseScene {
     const look = STATUS_LOOK[progress.status];
     const locked = progress.status === 'locked';
 
-    // the panel is translucent, so a solid backing stops the hub's lines showing through the words
+    // the panel is translucent, so a backing stops lines showing through
     container.add(this.add.rectangle(0, 0, w - 8, h - 8, toNumber(PANEL_FILL), 0.92));
-    // the panel is made where it will sit on the canvas, then moved into the tile
+    // made where it sits on the canvas, then moved into the tile
     const frame = panel(this, { name: 'panel.small', x: x - w / 2, y: y - h / 2, w, h });
     frame.object.setPosition(-w / 2, -h / 2).setAlpha(locked ? PANEL_ALPHA.locked : PANEL_ALPHA.rest);
     container.add(frame.object);
-    // everything below is placed from the panel's inner rect, relative to the tile
+    // placed from the panel's inner rect, relative to the tile
     const left = frame.inner.x - x;
     const top = frame.inner.y - y;
     const inner = frame.inner;
@@ -335,8 +334,7 @@ export class CtrlSChapterHubScene extends BaseScene {
   }
 
   private createStartButton(x: number, y: number): Phaser.GameObjects.Container {
-    // 260 wide, not the map's 220: the kit's accent strip takes the left of the
-    // part and the 20 letters of the label would sit on it
+    // 260 wide, not 220: the accent strip would sit under the label
     const start = button(this, {
       kind: 'secondary',
       x,

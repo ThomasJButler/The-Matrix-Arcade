@@ -4,7 +4,7 @@ import { CTRLS_SCENE_KEYS } from '../config';
 
 const BG_BASE = 'assets/ctrl-s/backgrounds';
 
-// only the three backdrops that are on disk; the rest were never in public/
+// only the three backdrops on disk; the rest were never in public/
 export const BACKGROUND_ASSETS: { key: string; path: string }[] = [
   { key: 'bg-digital-construct', path: `${BG_BASE}/digital-construct.png` },
   { key: 'bg-dystopian-streets', path: `${BG_BASE}/dystopian-streets.png` },

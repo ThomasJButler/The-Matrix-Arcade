@@ -14,7 +14,7 @@ export interface SlotOptions {
   parent?: Phaser.GameObjects.Container;
 }
 
-// the kit's slot frame on its own, for a number, a lock or a portrait to sit in
+// the kit's slot frame alone, for a number, a lock or a portrait
 export const slotImage = (scene: Phaser.Scene, o: SlotOptions): Phaser.GameObjects.Image => {
   const image = scene.add.image(o.x, o.y, UI_TEXTURE, `slot.${o.state}`).setDisplaySize(o.size, o.size);
   o.parent?.add(image);
@@ -26,7 +26,7 @@ export const slotImage = (scene: Phaser.Scene, o: SlotOptions): Phaser.GameObjec
     textWidth: 0,
     innerWidth: o.size,
   });
-  // a portrait is rebuilt for every speaker, so a gone slot leaves the registry
+  // a rebuilt portrait must leave the registry with its slot
   image.once('destroy', () => untrack(entry));
   return image;
 };
