@@ -1235,7 +1235,7 @@ export class CodeBreakerGameScene extends BaseScene {
     return sprite;
   }
 
-  // the sparks in the brick's colour when the free pack is here, squares when not
+  // sparks in the brick's colour with the free pack, squares without
   private spawnBurst(x: number, y: number, color: number, size = 32): void {
     const sparks = this.playHeld('codebreaker_sparks', x, y);
     if (!sparks) {
@@ -1298,7 +1298,7 @@ export class CodeBreakerGameScene extends BaseScene {
         break;
     }
 
-    // R87.K7 — say what the pickup does, so nobody has to guess
+    // R87.K7: say what the pickup does, so nobody has to guess
     this.hud.say(type);
   }
 

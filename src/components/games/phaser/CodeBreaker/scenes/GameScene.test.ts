@@ -15,7 +15,7 @@ import {
 
 const C = GAME_CONFIG;
 
-// the HUD draws with the kit, which this scene mock can't; hud.test.ts covers it
+// the HUD draws with the kit, which this mock can't; hud.test.ts has it
 vi.mock('../hud', () => ({
   createHud: vi.fn(() => ({ update: vi.fn(), say: vi.fn(), showBoss: vi.fn(), setBoss: vi.fn(), hideBoss: vi.fn() })),
 }));
@@ -2412,7 +2412,7 @@ describe('CodeBreakerGameScene', () => {
     });
   });
 
-  // R87.K7 — each pickup says what it does in the HUD's top band
+  // R87.K7: each pickup says what it does in the HUD's top band
   describe('R87.K7 — power-up news on pickup + menu legend contract', () => {
     beforeEach(() => {
       // the K1/K2 guard blocks effects under isGameOver/isLevelComplete
