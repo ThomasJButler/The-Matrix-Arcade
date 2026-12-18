@@ -481,3 +481,50 @@ test('Neo Jump: the widest height and score fit their plates, the tanks keep cle
   expect(partFaults(parts, { w: 400, h: 600 }), 'HUD parts against each other').toEqual([]);
   expect(await faultsNow(page, 'play', true), 'play against the palette').toEqual([]);
 });
+
+// the map's checks for Agent Chase: the whole maze shows and the HUD stays in its two bands
+const MAZE = { x: 0, y: 40, w: 560, h: 620 };
+
+test('Agent Chase: the last maze row is on screen, the widest numbers fit, and no HUD part touches the maze', async ({ page }) => {
+  test.setTimeout(60_000);
+  const chase = GAMES.find((g) => g.id === 'agent-chase')!;
+  await openPortal(page, chase);
+  await reachPlay(page, chase);
+  // the widest score and level, then the longest line of news
+  await page.evaluate(() => {
+    const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
+    const scene = game.scene.getScene('GameScene') as {
+      score: number;
+      level: number;
+      updateUI: () => void;
+      hud: { caught: (x: number, y: number, left: number) => void };
+    };
+    scene.score = 999_999;
+    scene.level = 99;
+    scene.updateUI();
+    scene.hud.caught(100, 100, 0);
+  });
+  await page.waitForTimeout(300);
+  const seen = await page.evaluate(() => {
+    const game = (window as unknown as { __PHASER_GAME__: { config: { width: number; height: number }; scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
+    const scene = game.scene.getScene('GameScene') as {
+      currentLayout: { grid: string[] };
+      walls: { getChildren: () => Array<{ y: number; displayHeight: number }> };
+    };
+    const bottom = Math.max(...scene.walls.getChildren().map((w) => w.y + w.displayHeight / 2));
+    const parts = ((window as unknown as { __UI_ELEMENTS__?: Part[] }).__UI_ELEMENTS__ ?? []).filter((e) => e.scene === 'GameScene');
+    return { parts, bottom, rows: scene.currentLayout.grid.length, canvas: { w: Number(game.config.width), h: Number(game.config.height) } };
+  });
+  expect(seen.canvas, 'the canvas the map asks for').toEqual({ w: 560, h: 700 });
+  expect(seen.rows, 'rows in the maze').toBe(31);
+  expect(seen.bottom, 'the bottom wall row ends on the canvas').toBeLessThanOrEqual(seen.canvas.h);
+  expect(seen.bottom, 'and at the maze bottom, y660').toBe(MAZE.y + MAZE.h);
+  for (const name of ['SCORE', 'LEVEL']) {
+    const plate = seen.parts.find((p) => p.name === name)!;
+    expect(plate.textWidth, `${name} inside the slashes`).toBeLessThanOrEqual(plate.innerWidth);
+  }
+  const apart = (a: Part['bounds'], b: Part['bounds']) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  for (const p of seen.parts) expect(apart(p.bounds, MAZE), `${p.part} ${p.name} out of the maze`).toBe(true);
+  expect(partFaults(seen.parts, seen.canvas), 'HUD parts against each other').toEqual([]);
+  expect(await faultsNow(page, 'play', true), 'play against the palette').toEqual([]);
+});
