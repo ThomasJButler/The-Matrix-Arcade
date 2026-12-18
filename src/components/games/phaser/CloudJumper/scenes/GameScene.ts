@@ -526,8 +526,7 @@ export class CloudJumperGameScene extends BaseScene {
   }
 
   private award(points: number): void {
-    // the player bounces on the first cloud through the countdown,
-    // and still touches clouds through the 600 ms fade of a death
+    // not the countdown's bounces, nor a touch in the fade of a death
     if (this.isCountingDown || this.isGameOver) return;
     this.awarded += points;
     this.score += points;
