@@ -401,7 +401,7 @@ test('Matrix Cloud: a 6-digit score fits, the ground plates never overlap and th
   expect(await faultsNow(page, 'play', true), 'play against the palette').toEqual([]);
 });
 
-// the map's checks for Cloud Jumper: the HUD keeps to the top band, above the clouds
+// the map's checks for Cloud Jumper: the HUD stays in the top band
 const SKY = { x: 0, y: 44, w: 800, h: 406 };
 
 test('Cloud Jumper: a 5-digit score and a 6-digit distance fit, and the HUD stays in the top band', async ({ page }) => {
