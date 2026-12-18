@@ -222,3 +222,45 @@ test('Matrix Invaders: the top row and the boss bar keep to their bands, one toa
   expect(partFaults(boss.parts, { w: 800, h: 450 }), 'boss bar against the plates').toEqual([]);
   expect(Math.max(most, toasts(boss.parts).length), 'toasts at once').toBeLessThanOrEqual(1);
 });
+
+// the map's own checks for Vortex Pong: RALLY clear of the scores, the row clear of the toast
+const vortexNow = (page: Page) => page.evaluate(() => {
+  const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
+  const scene = game.scene.getScene('GameScene') as Record<string, { getBounds: () => { x: number; y: number; width: number; height: number } }>;
+  const scores = ['playerScoreText', 'aiScoreText'].map((k) => {
+    const b = scene[k].getBounds();
+    return { x: b.x, y: b.y, w: b.width, h: b.height };
+  });
+  const parts = ((window as unknown as { __UI_ELEMENTS__?: Part[] }).__UI_ELEMENTS__ ?? []).filter((e) => e.scene === 'GameScene');
+  return { parts, scores };
+});
+
+test('Vortex Pong: RALLY clears the scores and the power-up row never meets the toast', async ({ page }) => {
+  test.setTimeout(60_000);
+  const pong = GAMES.find((g) => g.id === 'vortex-pong')!;
+  await openPortal(page, pong);
+  await reachPlay(page, pong);
+  // the widest rally, all three timed power-ups running and a toast up
+  await page.evaluate(() => {
+    const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
+    const scene = game.scene.getScene('GameScene') as {
+      hud: { setRally: (n: number) => void; say: (s: string) => void };
+      activatePowerUp: (t: string) => void;
+    };
+    scene.hud.setRally(99);
+    for (const type of ['bigger_paddle', 'slower_ball', 'score_multiplier']) scene.activatePowerUp(type);
+    scene.hud.say('score_multiplier');
+  });
+  await page.waitForTimeout(400);
+  const { parts, scores } = await vortexNow(page);
+  const of = (part: string) => parts.filter((p) => p.part === part);
+  const rally = parts.find((p) => p.name === 'RALLY')!;
+  const toast = parts.find((p) => p.part === 'plate' && p.name !== 'RALLY')!;
+  expect(of('slot'), 'power-up row').toHaveLength(3);
+  expect(toast, 'the pickup toast').toBeTruthy();
+
+  const apart = (a: Part['bounds'], b: Part['bounds']) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  for (const score of scores) expect(apart(rally.bounds, score), 'RALLY against a score').toBe(true);
+  for (const slot of of('slot')) expect(apart(slot.bounds, toast.bounds), 'a power-up against the toast').toBe(true);
+  expect(partFaults(parts, { w: 800, h: 450 }), 'HUD parts against each other').toEqual([]);
+});
