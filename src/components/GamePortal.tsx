@@ -1,6 +1,6 @@
 import React, { useRef, useCallback, useState, useEffect, useMemo, Suspense } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { HelpCircle, LogOut, Pause, Play, Trophy, VolumeX } from 'lucide-react';
+import { HelpCircle, LogOut, Pause, Play, SkipBack, SkipForward, Trophy, VolumeX } from 'lucide-react';
 import { GAME_TITLES } from '../lib/asciiArt';
 import { GameErrorBoundary } from './ui/GameErrorBoundary';
 import { IpodBootOverlay } from './ui/IpodBootOverlay';
@@ -89,7 +89,7 @@ export function GamePortal({
     () =>
       shouldReduceMotion
         ? { duration: 0 }
-        : { duration: 0.26, ease: [0.25, 0.1, 0.25, 1] as const },
+        : { duration: 0.22, ease: [0.25, 0.1, 0.25, 1] as const },
     [shouldReduceMotion],
   );
   const slideVariants = useMemo(
@@ -686,7 +686,7 @@ export function GamePortal({
                   )}
                 </>
               ) : (
-                <AnimatePresence mode="wait" custom={slideDirection} initial={false}>
+                <AnimatePresence custom={slideDirection} initial={false}>
                   <motion.div
                     key={selectedGame}
                     custom={slideDirection}
@@ -695,7 +695,7 @@ export function GamePortal({
                     animate="animate"
                     exit="exit"
                     transition={slideTransition}
-                    className="w-full h-full"
+                    className="absolute inset-0"
                   >
                     <img
                       src={game.preview}
@@ -704,7 +704,6 @@ export function GamePortal({
                     />
                     {/* Title overlay rides with the slide */}
                     <div className="absolute top-0 left-0 right-0 ipod-title-overlay pointer-events-none">
-                      <h2 className="sr-only">{game.title}</h2>
                       <pre
                         className="ipod-title-glyph text-green-500 font-mono text-[6px] lg:text-[8px] xl:text-[9px] leading-none text-center select-none overflow-hidden mx-auto py-1 lg:py-1.5"
                         aria-hidden="true"
@@ -720,27 +719,29 @@ export function GamePortal({
           </div>
 
           {/* Clickwheel region */}
-          <div className={`ipod-clickwheel-region ${isPlaying ? 'mt-2 lg:mt-2' : 'mt-2 lg:mt-3'}`}>
+          <div className="ipod-clickwheel-region">
             {/* Game info — hidden during play. Keyed on selectedGame so the
                 block re-mounts with its enter animation each game switch,
                 settling in sync with the sibling preview-image slide. */}
             {!isPlaying && (
-              <motion.div
-                key={selectedGame}
-                className="text-center mb-2 lg:mb-3"
-                initial={infoEnter.initial}
-                animate={infoEnter.animate}
-                transition={slideTransition}
-              >
-                {game.category && (
-                  <span className="ipod-category-badge mb-1.5">
-                    {game.category}
+              <div className="ipod-info">
+                <div className="ipod-plate skin-plate">
+                  <h2 className="ipod-plate__title">{game.title}</h2>
+                  <span className="ipod-plate__count">
+                    {String(selectedGame + 1).padStart(2, '0')} / {String(games.length).padStart(2, '0')}
                   </span>
-                )}
-                <p className="text-green-400 font-mono text-xs lg:text-sm line-clamp-2 px-2">
+                </div>
+                <motion.p
+                  key={selectedGame}
+                  className="ipod-info__text"
+                  initial={infoEnter.initial}
+                  animate={infoEnter.animate}
+                  transition={slideTransition}
+                >
+                  {game.category && <span className="ipod-info__category">{game.category}</span>}
                   {game.description}
-                </p>
-              </motion.div>
+                </motion.p>
+              </div>
             )}
 
             {/* Control surface: clickwheel (static) ↔ dashbar (in-play) */}
@@ -870,7 +871,9 @@ export function GamePortal({
                     aria-label="Previous game"
                     aria-keyshortcuts="ArrowLeft"
                   >
-                    <span>◄◄</span>
+                    <span>
+                      <SkipBack className="clickwheel-icon" aria-hidden="true" />
+                    </span>
                   </button>
 
                   <button
@@ -882,7 +885,9 @@ export function GamePortal({
                     aria-label="Next game"
                     aria-keyshortcuts="ArrowRight"
                   >
-                    <span>►►</span>
+                    <span>
+                      <SkipForward className="clickwheel-icon" aria-hidden="true" />
+                    </span>
                   </button>
 
                   <button
@@ -922,13 +927,13 @@ export function GamePortal({
                   Number keys 1 through {Math.min(9, games.length)} jump to that game.
                   Home returns to the first game, End jumps to the last.
                 </span>
-                <div
-                  className="ipod-wheel-hints mt-2 text-xs lg:text-sm text-green-400/60 text-center space-y-0.5 font-mono"
-                  aria-hidden="true"
-                >
-                  <p className="text-green-500/70">&larr;&rarr; NAVIGATE &bull; &uarr; MENU &bull; &darr; SCORES &bull; ENTER PLAY &bull; ESC EXIT</p>
-                  <p className="text-green-500/50">1-{Math.min(9, games.length)} JUMP &bull; HOME/END &bull; SWIPE WHEEL &bull; I/H/A Keys</p>
-                </div>
+                <ul className="ipod-keys" aria-hidden="true">
+                  <li><kbd>&larr;</kbd><kbd>&rarr;</kbd>GAMES</li>
+                  <li><kbd>&uarr;</kbd>MENU</li>
+                  <li><kbd>&darr;</kbd>SCORES</li>
+                  <li><kbd>ENTER</kbd>PLAY</li>
+                  <li><kbd>1-{Math.min(9, games.length)}</kbd>JUMP</li>
+                </ul>
               </>
             )}
           </div>

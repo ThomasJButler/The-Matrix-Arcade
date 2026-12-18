@@ -242,8 +242,8 @@ describe('App Component', () => {
   it('shows correct keyboard hints', () => {
     render(<App />);
     
-    expect(screen.getByText('←→ NAVIGATE • ↑ MENU • ↓ SCORES • ENTER PLAY • ESC EXIT')).toBeInTheDocument();
-    expect(screen.getByText(/1-9 JUMP.*HOME\/END.*SWIPE WHEEL.*I\/H\/A Keys/)).toBeInTheDocument();
+    const keys = Array.from(document.querySelectorAll('.ipod-keys li')).map((li) => li.textContent);
+    expect(keys).toEqual(['←→GAMES', '↑MENU', '↓SCORES', 'ENTERPLAY', '1-9JUMP']);
   });
 
   it('renders footer with correct version', () => {

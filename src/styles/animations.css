@@ -134,17 +134,13 @@
 
 /* ===== iPod Classic Device Shell ===== */
 .ipod-body {
-  background: linear-gradient(
-    160deg,
-    #0e2e0e 0%,
-    #061e06 15%,
-    #021a02 40%,
-    #001400 60%,
-    #021a02 80%,
-    #0e2e0e 100%
-  );
+  /* lit from above, as the kit's panels are */
+  background:
+    radial-gradient(130% 55% at 50% 0%, var(--matrix-secondary) 0%, transparent 70%),
+    radial-gradient(90% 40% at 50% 100%, rgba(0, 51, 0, 0.55) 0%, transparent 75%),
+    var(--matrix-dark);
   border-radius: 1.75rem;
-  padding: 1rem;
+  padding: 0.875rem;
   box-shadow:
     0 0 40px rgba(0, 255, 0, 0.12),
     0 12px 40px rgba(0, 0, 0, 0.7),
@@ -152,7 +148,8 @@
     inset 0 1px 0 rgba(0, 255, 0, 0.12),
     inset 0 -1px 0 rgba(0, 0, 0, 0.5),
     inset 0 60px 60px -40px rgba(0, 255, 0, 0.03);
-  border: 1px solid rgba(0, 255, 0, 0.18);
+  border: 1px solid rgba(0, 255, 0, 0.22);
+  border-top-color: rgba(204, 255, 204, 0.3);
   position: relative;
   contain: layout style;
 }
@@ -279,43 +276,133 @@ main:has(.ipod-body--playing) {
     0 1px 2px rgba(0, 0, 0, 0.85);
 }
 
+
 .ipod-clickwheel-region {
-  min-height: 2.25rem;
-  contain: layout style;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
 }
 
-/* Category badge — authentic iPod pill chrome.
-   Beveled edges (lighter top border + darker bottom) + vertical gradient
-   create the "pressed inset pill" depth that the previous inline styles
-   couldn't express. Dual-layer shadow = inner groove + outer glow. */
-.ipod-category-badge {
-  display: inline-block;
+.ipod-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+/* the game's name and place sit on the kit's plate, under the screen */
+.ipod-plate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.ipod-plate__title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--matrix-primary);
   font-family: 'Press Start 2P', monospace;
-  font-size: 9px;
-  letter-spacing: 0.24em;
-  padding: 0.3rem 0.85rem 0.25rem;
+  font-size: 8px;
+  line-height: 1.4;
+  text-shadow: 0 0 6px rgba(0, 255, 0, 0.35);
+}
+
+.ipod-plate__count {
+  flex: none;
+  color: var(--matrix-accent);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+/* two lines are always held, so a short blurb never moves the wheel */
+.ipod-info__text {
+  margin: 0;
+  min-height: calc(2 * 1.45em);
+  padding: 0 0.25rem;
+  color: rgba(204, 255, 204, 0.85);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ipod-info__category {
+  margin-right: 0.6em;
+  color: var(--matrix-accent);
+  font-family: 'Press Start 2P', monospace;
+  font-size: 8px;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(0, 255, 0, 0.82);
-  background:
-    linear-gradient(
-      180deg,
-      rgba(0, 255, 0, 0.08) 0%,
-      rgba(0, 255, 0, 0.02) 45%,
-      rgba(0, 0, 0, 0.25) 100%
-    );
-  border: 1px solid rgba(0, 255, 0, 0.2);
-  border-top-color: rgba(0, 255, 0, 0.38);
-  border-bottom-color: rgba(0, 0, 0, 0.5);
-  border-radius: 9999px;
-  text-shadow:
-    0 0 6px rgba(0, 255, 0, 0.4),
-    0 1px 0 rgba(0, 0, 0, 0.55);
-  box-shadow:
-    inset 0 1px 0 rgba(0, 255, 0, 0.18),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.4),
-    inset 0 0 10px rgba(0, 255, 0, 0.05),
-    0 0 10px rgba(0, 255, 0, 0.08),
-    0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+@media (min-width: 768px) {
+  .ipod-plate__title {
+    font-size: 10px;
+  }
+
+  .ipod-plate__count {
+    font-size: 11px;
+  }
+
+  .ipod-info__text {
+    font-size: 13px;
+  }
+}
+
+/* key caps: what a keyboard player can press, read at a glance */
+.ipod-keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: rgba(204, 255, 204, 0.72);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.ipod-keys li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.ipod-keys kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  color: var(--matrix-primary);
+  background: var(--matrix-dark);
+  border: 1px solid rgba(0, 255, 0, 0.4);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 8px;
+  line-height: 1;
+}
+
+/* under 768 the picker is touch first and the room goes to the wheel */
+@media (max-width: 767px) {
+  .ipod-keys {
+    display: none;
+  }
 }
 
 /* ===== iPod Playing State ===== */
@@ -784,40 +871,43 @@ main:has(.ipod-body--playing) {
 }
 
 /* ===== iPod Clickwheel =====
-   R82.27 — diameter bumped 140→160 (static) / 160→180 (lg) so the larger
-   primary-CTA centre (40% → 64/72px) still sits comfortably inside the wedges
-   without crowding the labels. */
+   sized so each wedge holds a 44 px finger beside the centre button */
 .ipod-clickwheel {
   position: relative;
-  width: 160px;
-  height: 160px;
+  width: 176px;
+  height: 176px;
   border-radius: 50%;
-  background: linear-gradient(145deg, #1a1a1a, #111);
+  background: radial-gradient(circle at 50% 22%, var(--matrix-secondary) 0%, var(--matrix-dark) 72%);
+  /* the wheel sits in an etched well cut into the body */
   box-shadow:
     inset 0 2px 6px rgba(0, 0, 0, 0.6),
-    inset 0 -1px 2px rgba(0, 255, 0, 0.04),
-    0 0 20px rgba(0, 255, 0, 0.06),
-    0 4px 12px rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(0, 255, 0, 0.12);
-  margin: 0 auto;
+    inset 0 -1px 0 rgba(0, 255, 0, 0.12),
+    0 0 0 6px var(--matrix-dark),
+    0 0 0 7px rgba(0, 255, 0, 0.16),
+    0 6px 18px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(0, 255, 0, 0.3);
+  margin: 6px auto;
   user-select: none;
   contain: layout style;
-  will-change: transform;
 }
 
 @media (min-width: 1024px) {
   .ipod-clickwheel {
-    width: 180px;
-    height: 180px;
+    width: 184px;
+    height: 184px;
+  }
+
+  .ipod-body:not(.ipod-body--playing) {
+    padding: 0.75rem;
   }
 }
 
 .ipod-clickwheel:focus-visible {
-  outline: 2px solid rgba(0, 255, 0, 0.5);
-  outline-offset: 4px;
+  outline: 2px solid var(--matrix-accent);
+  outline-offset: 10px;
 }
 
-.ipod-clickwheel:focus {
+.ipod-clickwheel:focus:not(:focus-visible) {
   outline: none;
 }
 
@@ -828,78 +918,51 @@ main:has(.ipod-body--playing) {
   background: transparent;
   border: none;
   cursor: pointer;
-  color: rgba(0, 255, 0, 0.45);
+  color: rgba(0, 255, 0, 0.85);
   font-family: 'Press Start 2P', monospace;
-  font-size: 0.5rem;
-  transition: color 0.18s ease, background-color 0.18s ease, transform 100ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease;
+  font-size: 9px;
+  transition: color 0.12s ease, background-color 0.12s ease, transform 90ms ease-out;
   -webkit-tap-highlight-color: transparent;
-  will-change: transform;
 }
 
-/* Hover is gated to pointer-fine devices (mouse/trackpad) because on touch the
-   :hover state sticks after a tap with no mouseleave event — leaving the
-   infinite `clickwheel-pulse` animation running until the user taps elsewhere.
-   :focus-visible stays unconditional so keyboard users always get feedback.
-
-   R82.13 hover-glow calibration: radial-gradient replaces the flat alpha
-   background so the light reads as emanating from the wheel's geometric
-   centre. Each `.clickwheel-zone` fills the entire wheel bounding box
-   (`position: absolute; inset: 0`) and is clip-pathed to a wedge, so
-   `radial-gradient(circle at 50% 50%)` anchors to the wheel's true centre;
-   the clip just reveals the wedge slice — giving the illusion of an LED ring
-   backlighting the zone from the inside out. */
+/* hover only where a pointer can hover, so a tap never leaves it lit */
 @media (hover: hover) and (pointer: fine) {
   .clickwheel-zone:hover {
-    color: rgba(0, 255, 0, 0.85);
+    color: var(--matrix-primary);
     background: radial-gradient(
       circle at 50% 50%,
-      rgba(0, 255, 0, 0.14) 40%,
-      rgba(0, 255, 0, 0.06) 75%,
+      rgba(0, 255, 0, 0.16) 40%,
+      rgba(0, 255, 0, 0.07) 75%,
       transparent 100%
     );
-    animation: clickwheel-pulse 2s ease-in-out infinite;
   }
 }
 
-.clickwheel-zone:active {
-  background: rgba(0, 255, 0, 0.14);
-  color: rgba(0, 255, 0, 1);
-  transform: scale(0.96);
-  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.4);
-  animation: none;
-  transition: color 0.06s ease, background-color 0.06s ease, transform 50ms ease-out, box-shadow 0.06s ease;
-}
-
-/* Focus-visible: outline gets clipped by clip-path on each wedge, leaving a
-   fragmented L-shape. Use inset box-shadow instead — it's painted inside the
-   element's content box and respects the clip-path, giving a clean focus ring
-   that follows the wedge's actual visible perimeter.
-
-   R82.13 hover-glow calibration: background switched to the same radial
-   gradient the hover state uses, then strengthened a touch (inner alpha
-   0.14 → 0.18) so keyboard focus reads as a shade brighter than hover —
-   consistent with the existing 0.85 → 1.0 colour ramp. Animation declared
-   here (rather than in the earlier focus-visible rule that was cascading
-   into this one) so it stays in sync with the keyframe's radial form. */
-.clickwheel-zone:focus-visible {
-  outline: none;
-  color: rgba(0, 255, 0, 1);
+/* pressed: the wedge sinks a touch and lights from the centre */
+.clickwheel-zone:active,
+.clickwheel-zone.is-pressed {
+  color: var(--matrix-light);
   background: radial-gradient(
     circle at 50% 50%,
-    rgba(0, 255, 0, 0.18) 40%,
-    rgba(0, 255, 0, 0.08) 75%,
+    rgba(0, 255, 0, 0.3) 40%,
+    rgba(0, 255, 0, 0.14) 75%,
     transparent 100%
   );
-  animation: clickwheel-pulse 2s ease-in-out infinite;
-  box-shadow:
-    inset 0 0 0 3px rgba(0, 255, 120, 0.75),
-    inset 0 0 18px rgba(0, 255, 0, 0.25);
+  transform: scale(0.97);
+  transition-duration: 50ms;
 }
 
-.clickwheel-zone:focus-visible:active {
-  box-shadow:
-    inset 0 0 0 3px rgba(0, 255, 120, 0.75),
-    inset 0 1px 4px rgba(0, 0, 0, 0.4);
+/* an outline is cut by the wedge's clip-path, so the ring is drawn inside */
+.clickwheel-zone:focus-visible {
+  outline: none;
+  color: var(--matrix-light);
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(0, 255, 170, 0.2) 40%,
+    rgba(0, 255, 170, 0.08) 75%,
+    transparent 100%
+  );
+  box-shadow: inset 0 0 0 3px var(--matrix-accent);
 }
 
 .clickwheel-zone:disabled {
@@ -918,50 +981,43 @@ main:has(.ipod-body--playing) {
   position: absolute;
   pointer-events: none;
   white-space: nowrap;
+  text-shadow: 0 0 6px rgba(0, 255, 0, 0.35);
 }
 
 .clickwheel-top span {
-  top: 16%;
+  top: 12%;
   left: 50%;
   transform: translateX(-50%);
 }
 
 .clickwheel-right span {
-  right: 10%;
+  right: 9%;
   top: 50%;
   transform: translateY(-50%);
 }
 
 .clickwheel-bottom span {
-  bottom: 16%;
+  bottom: 11%;
   left: 50%;
   transform: translateX(-50%);
 }
 
 .clickwheel-left span {
-  left: 10%;
+  left: 9%;
   top: 50%;
   transform: translateY(-50%);
 }
 
-/* R82.25 — Lucide icon sizing inside clickwheel zone buttons. 20px trophy
-   on the HIGH SCORES wedge (was a bare `●` glyph) reads as a recognisable
-   affordance at a glance and matches the dashbar's Trophy icon semantic.
-   Colour inherits via currentColor from `.clickwheel-zone`, so the normal
-   0.65 → 0.85 → 1.0 rgba(0,255,0,*) hover/active ramp still applies. */
 .clickwheel-icon {
   width: 20px;
   height: 20px;
   stroke-width: 2;
-  filter: drop-shadow(0 0 4px rgba(0, 255, 0, 0.3));
+  filter: drop-shadow(0 0 4px rgba(0, 255, 0, 0.35));
   display: block;
 }
 
-/* Centre select button — primary play CTA after R82.15 swap.
-   R82.27: size bumped 34%→40% (≈64/72px on 160/180 wheels) + font 1.4/1.6→
-   1.8/2rem so the ▶ glyph reads as THE dominant CTA. Idle breathing pulse
-   (`clickwheel-centre-idle`) nudges the user's attention toward play without
-   nagging; hover/focus upgrades to the stronger `clickwheel-pulse-centre`. */
+/* the centre is the one primary action, so it wears the kit's lime with a
+   dark glyph, as button.primary does */
 .clickwheel-centre {
   position: absolute;
   top: 50%;
@@ -970,32 +1026,33 @@ main:has(.ipod-body--playing) {
   width: 40%;
   height: 40%;
   border-radius: 50%;
-  background: linear-gradient(145deg, #222, #181818);
-  border: 1px solid rgba(0, 255, 0, 0.18);
+  background: radial-gradient(
+    circle at 50% 30%,
+    var(--matrix-light) 0%,
+    var(--matrix-primary) 42%,
+    color-mix(in srgb, var(--matrix-primary) 62%, var(--matrix-dark)) 100%
+  );
+  border: 2px solid var(--matrix-dark);
   box-shadow:
-    inset 0 1px 3px rgba(0, 0, 0, 0.5),
-    0 0 10px rgba(0, 255, 0, 0.08);
+    0 0 0 1px rgba(0, 255, 0, 0.55),
+    0 0 14px rgba(0, 255, 0, 0.3),
+    inset 0 -3px 6px rgba(0, 17, 0, 0.35);
   cursor: pointer;
-  color: rgba(0, 255, 0, 0.8);
-  font-size: 1.8rem;
+  color: var(--matrix-dark);
+  font-size: 1.6rem;
+  line-height: 1;
   padding-left: 0.15em;
-  text-shadow: 0 0 8px rgba(0, 255, 0, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 2;
-  transition: color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease, transform 100ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 90ms ease-out, box-shadow 0.12s ease, filter 0.12s ease;
   -webkit-tap-highlight-color: transparent;
-  will-change: transform;
-}
-
-.clickwheel-centre:not(:disabled) {
-  animation: clickwheel-centre-idle 3s ease-in-out infinite;
 }
 
 @media (min-width: 1024px) {
   .clickwheel-centre {
-    font-size: 2rem;
+    font-size: 1.8rem;
   }
 }
 
@@ -1003,105 +1060,39 @@ main:has(.ipod-body--playing) {
   font-size: 1.1rem;
 }
 
-/* Hover-only on pointer-fine devices — same sticky-hover rationale as
-   .clickwheel-zone. :focus-visible below mirrors the look for keyboard users. */
 @media (hover: hover) and (pointer: fine) {
-  .clickwheel-centre:hover {
-    color: rgba(0, 255, 0, 0.85);
-    background: linear-gradient(145deg, #282828, #1c1c1c);
+  .clickwheel-centre:hover:not(:disabled) {
+    filter: brightness(1.08);
     box-shadow:
-      inset 0 1px 3px rgba(0, 0, 0, 0.5),
-      0 0 14px rgba(0, 255, 0, 0.12);
-    animation: clickwheel-pulse-centre 2s ease-in-out infinite;
+      0 0 0 1px rgba(0, 255, 0, 0.8),
+      0 0 22px rgba(0, 255, 0, 0.45),
+      inset 0 -3px 6px rgba(0, 17, 0, 0.35);
   }
 }
 
-.clickwheel-centre:focus-visible {
-  color: rgba(0, 255, 0, 0.85);
-  background: linear-gradient(145deg, #282828, #1c1c1c);
-  box-shadow:
-    inset 0 1px 3px rgba(0, 0, 0, 0.5),
-    0 0 14px rgba(0, 255, 0, 0.12);
-  animation: clickwheel-pulse-centre 2s ease-in-out infinite;
-}
-
-.clickwheel-centre:active {
+.clickwheel-centre:active:not(:disabled),
+.clickwheel-centre.is-pressed:not(:disabled) {
   transform: translate(-50%, -50%) scale(0.93);
-  color: rgba(0, 255, 0, 1);
-  background: linear-gradient(145deg, #1a1a1a, #141414);
+  filter: brightness(0.86);
   box-shadow:
-    inset 0 2px 6px rgba(0, 0, 0, 0.7),
-    0 0 6px rgba(0, 255, 0, 0.06);
-  animation: none;
-  transition: color 0.06s ease, background 0.06s ease, box-shadow 0.06s ease, transform 50ms ease-out;
+    0 0 0 1px rgba(0, 255, 0, 0.55),
+    0 0 6px rgba(0, 255, 0, 0.2),
+    inset 0 3px 8px rgba(0, 17, 0, 0.55);
+  transition-duration: 50ms;
 }
 
-/* Focus-visible: combine an outer halo (outside the circle, where outline can't
-   reach evenly because of border-radius) with an inner ring. The 0/0/0/2px
-   shadow draws a 2px ring tight around the circle; the larger blur is the
-   ambient halo for keyboard-only users. */
 .clickwheel-centre:focus-visible {
   outline: none;
   box-shadow:
-    inset 0 1px 3px rgba(0, 0, 0, 0.5),
-    0 0 0 2px rgba(0, 255, 120, 0.85),
-    0 0 16px rgba(0, 255, 0, 0.35);
-}
-
-.clickwheel-centre:focus-visible:active {
-  box-shadow:
-    inset 0 2px 6px rgba(0, 0, 0, 0.7),
-    0 0 0 2px rgba(0, 255, 120, 0.85),
-    0 0 10px rgba(0, 255, 0, 0.2);
+    0 0 0 3px var(--matrix-dark),
+    0 0 0 5px var(--matrix-accent),
+    0 0 16px rgba(0, 255, 170, 0.4);
 }
 
 .clickwheel-centre:disabled {
   cursor: not-allowed;
   opacity: 0.35;
-  animation: none;
-  color: rgba(0, 255, 0, 0.25);
-  text-shadow: none;
-}
-
-/* Clickwheel segment hover pulse — slow organic breathing.
-   R82.13 hover-glow calibration: keyframes animate the radial-gradient's
-   inner alpha so the LED-ring feel breathes from the centre outward rather
-   than flashing a flat wedge. Inner radius hovers around the wheel's central
-   ring (40%), mid-stop at 75%, transparent at the rim — same geometry as the
-   static hover/focus rules so the animation blends seamlessly with them. */
-@keyframes clickwheel-pulse {
-  0%, 100% {
-    background: radial-gradient(
-      circle at 50% 50%,
-      rgba(0, 255, 0, 0.08) 40%,
-      rgba(0, 255, 0, 0.03) 75%,
-      transparent 100%
-    );
-  }
-  50% {
-    background: radial-gradient(
-      circle at 50% 50%,
-      rgba(0, 255, 0, 0.20) 40%,
-      rgba(0, 255, 0, 0.09) 75%,
-      transparent 100%
-    );
-  }
-}
-
-@keyframes clickwheel-pulse-centre {
-  0%, 100% { box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5), 0 0 14px rgba(0, 255, 0, 0.12); }
-  50% { box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5), 0 0 22px rgba(0, 255, 0, 0.22); }
-}
-
-/* R82.27 — idle breathing glow for the primary PLAY CTA. Runs on the base
-   `:not(:disabled)` rule so it's always active when the button is interactive;
-   hover/focus upgrade to the stronger `clickwheel-pulse-centre` (CSS
-   `animation` replaces rather than stacks, so the hover rule fully takes over
-   — no compounding layers). Slower cadence (3s) than hover (2s) so the
-   at-rest state reads as a calm invitation, not urgent nagging. */
-@keyframes clickwheel-centre-idle {
-  0%, 100% { box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5), 0 0 10px rgba(0, 255, 0, 0.08); }
-  50% { box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5), 0 0 18px rgba(0, 255, 0, 0.2); }
+  filter: grayscale(0.6);
 }
 
 /* Wheel rotation micro-animation — spring-like overshoot on nav */
@@ -1125,33 +1116,6 @@ main:has(.ipod-body--playing) {
 
 .ipod-clickwheel.rotating-right {
   animation: clickwheel-rotate-right 300ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
-}
-
-/* Keyboard press-flash — roving-tabindex means arrow keys fire actions on the
-   toolbar parent, so individual zones never see :active. Mirror the mouse press
-   depression for keyboard users by toggling .is-pressed for one animation cycle. */
-@keyframes clickwheel-zone-press {
-  0%   { transform: scale(1);    background: rgba(0, 255, 0, 0.05); }
-  35%  { transform: scale(0.95); background: rgba(0, 255, 0, 0.18); }
-  100% { transform: scale(1);    background: rgba(0, 255, 0, 0.05); }
-}
-
-.clickwheel-zone.is-pressed {
-  animation: clickwheel-zone-press 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
-  color: rgba(0, 255, 0, 1);
-}
-
-@keyframes clickwheel-centre-press {
-  0%   { transform: translate(-50%, -50%) scale(1); }
-  35%  { transform: translate(-50%, -50%) scale(0.92); }
-  100% { transform: translate(-50%, -50%) scale(1); }
-}
-
-.clickwheel-centre.is-pressed {
-  animation: clickwheel-centre-press 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
-  box-shadow:
-    inset 0 2px 6px rgba(0, 0, 0, 0.7),
-    0 0 10px rgba(0, 255, 0, 0.15);
 }
 
 /* R82.13 — dashbar keyboard press-flash. Roving-tabindex means arrow/Enter
@@ -1210,8 +1174,18 @@ main:has(.ipod-body--playing) {
     transform: none;
   }
 
-  .clickwheel-centre:active {
+  .clickwheel-centre:active:not(:disabled),
+  .clickwheel-centre.is-pressed:not(:disabled) {
     transform: translate(-50%, -50%);
+  }
+
+  .clickwheel-zone.is-pressed {
+    transform: none;
+  }
+
+  .clickwheel-zone,
+  .clickwheel-centre {
+    transition: none;
   }
 
   .dashbar-centre:active {
@@ -1739,13 +1713,6 @@ main:has(.ipod-body--playing) {
   }
 }
 
-/* Hide the compact wheel hints when the full key panel is visible — the
-   panel is the authoritative reference above this breakpoint. */
-@media (min-width: 1280px) {
-  .ipod-wheel-hints {
-    display: none;
-  }
-}
 /* kit dialogs: the title and close sit in the frame's top border */
 .kit-dialog {
   position: relative;

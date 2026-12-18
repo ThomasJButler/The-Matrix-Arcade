@@ -864,3 +864,34 @@ describe('GamePortal wears the kit', () => {
     expect(screen.getByTestId('ipod-pause-overlay').querySelector('.ipod-pause-scrim')).not.toBeNull();
   });
 });
+
+describe('GamePortal picker', () => {
+  const games = ['Snake Classic', 'Vortex Pong', 'Neo Jump'].map((title, i) => ({
+    id: `game-${i}`,
+    title,
+    description: 'test',
+    preview: 'preview.png',
+    category: 'Arcade' as const,
+    inspiration: '',
+    inspirationNote: '',
+    controls: '',
+    component: () => null,
+    icon: null,
+  }));
+
+  it('names the selected game and its place in the list on the kit\'s plate', () => {
+    render(<GamePortal {...makeProps({ games, selectedGame: 1 })} />);
+    const plate = screen.getByRole('heading', { name: 'Vortex Pong' }).closest('.ipod-plate');
+    expect(plate).toHaveClass('skin-plate');
+    expect(plate).toHaveTextContent('02 / 03');
+  });
+
+  it('shows a keyboard player which keys work, as key caps under the wheel', () => {
+    const { container } = render(<GamePortal {...makeProps({ games })} />);
+    const items = Array.from(container.querySelectorAll('.ipod-keys li'));
+    expect(items.map((li) => li.textContent)).toEqual([
+      '←→GAMES', '↑MENU', '↓SCORES', 'ENTERPLAY', '1-3JUMP',
+    ]);
+    expect(container.querySelectorAll('.ipod-keys kbd')).toHaveLength(6);
+  });
+});
