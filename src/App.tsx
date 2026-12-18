@@ -82,6 +82,8 @@ function App() {
     }
   });
   const [showLandingPage, setShowLandingPage] = useState(true);
+  // the grid marks the game last open, but not before anything has been
+  const [hasOpenedGame, setHasOpenedGame] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
   const [showHighScores, setShowHighScores] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
@@ -732,8 +734,10 @@ function App() {
           <LandingPage
             onSelectGame={(index) => {
               setSelectedGame(index);
+              setHasOpenedGame(true);
               setShowLandingPage(false);
             }}
+            selectedIndex={hasOpenedGame ? selectedGame : undefined}
             onClose={() => setShowLandingPage(false)}
             onShowScoreboard={() => setShowScoreboard(true)}
           />

@@ -52,4 +52,29 @@ test.describe('Landing page', () => {
     await expect(arcadePage.locator('[role="toolbar"][aria-label^="Game navigation wheel"]')).toBeVisible();
     await expect(arcadePage).toHaveScreenshot('portal-from-landing.png');
   });
+
+  for (const [width, height] of [[1280, 800], [1440, 900]]) {
+    test(`cards are 44 px targets, in the kit's panel and display face, tabbed in order at ${width}`, async ({ arcadePage }) => {
+      await arcadePage.setViewportSize({ width, height });
+      const cards = arcadePage.locator('[role="button"][aria-label^="Play "]');
+      await expect(cards).toHaveCount(12);
+      const looks = await cards.evaluateAll((els) => els.map((el) => ({
+        height: el.getBoundingClientRect().height,
+        border: getComputedStyle(el).borderImageSource,
+        title: getComputedStyle(el.querySelector('h3')!).fontFamily,
+      })));
+      for (const look of looks) {
+        expect(look.height).toBeGreaterThanOrEqual(44);
+        expect(look.border).toContain('panel-modal.png');
+        expect(look.title).toContain('Press Start 2P');
+      }
+      const labels = await cards.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
+      await cards.first().focus();
+      for (let i = 1; i < 4; i++) {
+        await arcadePage.keyboard.press('Tab');
+        await expect(cards.nth(i)).toBeFocused();
+      }
+      expect(labels[0]).toBe('Play CTRL-S | The World');
+    });
+  }
 });

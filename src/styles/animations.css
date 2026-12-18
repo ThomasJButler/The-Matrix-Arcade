@@ -1708,6 +1708,34 @@ main:has(.ipod-body--playing) {
   }
 }
 
+/* the landing grid's game cards: kit panel, marked in focus and current */
+.arcade-card {
+  min-height: 44px;
+  outline: 2px solid transparent;
+  outline-offset: 3px;
+  transition: filter 0.2s, outline-color 0.2s;
+}
+
+.arcade-card:hover {
+  filter: brightness(1.2);
+}
+
+.arcade-card:focus-visible {
+  outline-color: var(--matrix-accent);
+  filter: brightness(1.25) drop-shadow(0 0 8px rgba(0, 255, 170, 0.5));
+}
+
+.arcade-card[aria-current='true'] {
+  filter: drop-shadow(0 0 8px rgba(0, 255, 0, 0.55));
+}
+
+.arcade-card__title {
+  font-family: var(--matrix-font-display);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--matrix-primary);
+}
+
 /* kit dialogs: the title and close sit in the frame's top border */
 .kit-dialog {
   position: relative;

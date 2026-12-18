@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitForElementToBeRemoved } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, waitForElementToBeRemoved } from '@testing-library/react';
 import App from './App';
 
 // Create mock objects
@@ -176,6 +176,15 @@ describe('App Component', () => {
     // AudioSettings modal should be rendered (it receives isOpen prop)
     // The button should be in the document and clickable
     expect(settingsButton).toBeInTheDocument();
+  });
+
+  it('marks no card on the grid until a game is opened, then the game last open', async () => {
+    render(<App />);
+    const current = () => screen.queryAllByRole('button', { name: /^Play / }).filter((c) => c.getAttribute('aria-current') === 'true');
+    expect(current()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Play Matrix Snake' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'View all games' }));
+    await waitFor(() => expect(current().map((c) => c.getAttribute('aria-label'))).toEqual(['Play Matrix Snake']));
   });
 
   it('handles keyboard navigation', () => {
