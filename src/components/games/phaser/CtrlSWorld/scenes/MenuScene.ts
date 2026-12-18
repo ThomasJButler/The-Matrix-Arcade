@@ -3,7 +3,7 @@ import { BaseScene } from '../../../../../lib/phaser/scenes/BaseScene';
 import { CTRLS_SCENE_KEYS, MUSIC_TRACKS, STINGER_KEYS } from '../config';
 import { MATRIX_COLORS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
 import { button } from '../../../../../lib/phaser/ui/button';
-import { TOKENS } from '../../../../../lib/phaser/ui/tokens';
+import { MUTED, TOKENS } from '../../../../../lib/phaser/ui/tokens';
 
 const ASCII_TITLE = [
   '  ██████╗████████╗██████╗ ██╗       ███████╗',
@@ -90,7 +90,7 @@ export class CtrlSMenuScene extends BaseScene {
     const tagline = this.add.text(Math.round(centerX), taglineY, 'A Hacker\'s Odyssey', {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '10px',
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
+      color: MUTED,
     });
     tagline.setOrigin(0.5);
     tagline.setResolution(TEXT_RESOLUTION);
@@ -111,7 +111,7 @@ export class CtrlSMenuScene extends BaseScene {
       {
         fontFamily: MATRIX_FONTS.PRIMARY,
         fontSize: '8px',
-        color: MATRIX_COLORS.MEDIUM_GREEN_HEX,
+        color: MUTED,
       },
     );
     stats.setOrigin(0.5);
@@ -143,7 +143,7 @@ export class CtrlSMenuScene extends BaseScene {
       {
         fontFamily: MATRIX_FONTS.PRIMARY,
         fontSize: '8px',
-        color: MATRIX_COLORS.DIM_GREEN_HEX,
+        color: MUTED,
       },
     );
     controls.setOrigin(0.5);
@@ -170,7 +170,7 @@ export class CtrlSMenuScene extends BaseScene {
   }
 
   private createStartButton(x: number, y: number): Phaser.GameObjects.Container {
-    return button(this, { kind: 'primary', x, y, w: 200, h: 56, label: 'JACK IN', onClick: () => this.startGame() });
+    return button(this, { kind: 'primary', x, y, w: 200, h: 40, label: 'JACK IN', onClick: () => this.startGame() });
   }
 
   private setupMenuInput(): void {

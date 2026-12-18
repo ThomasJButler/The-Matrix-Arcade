@@ -420,11 +420,9 @@ export class CtrlSPuzzleScene extends BaseScene {
       this.showResult('CORRECT', TOKENS.primary);
       // R83.CTRLS.12 — solve juice. A correct answer previously paid the
       // player back with audio + a text scale-punch only; the text flash
-      // reads as a state change, not a reward. The 180 ms green camera
-      // flash plus a 12-glyph radial burst from the CORRECT text put the
+      // reads as a state change, not a reward. The 12-glyph radial burst from the CORRECT text put the
       // payoff in the same spatial register as the typing action — the
       // answer the player just typed is what *emits* the celebration.
-      this.cameras.main.flash(180, 0, 255, 0);
       this.spawnSolveParticles();
       this.time.delayedCall(900, () => this.closeAndResume(true));
       return;
