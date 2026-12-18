@@ -27,8 +27,11 @@
 
 import Phaser from 'phaser';
 import { BaseScene } from '../../../../../lib/phaser/scenes/BaseScene';
-import { SCENE_KEYS, MATRIX_COLORS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
+import { SCENE_KEYS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
+import { button, type UiButton } from '../../../../../lib/phaser/ui/button';
+import { MUTED, TOKENS } from '../../../../../lib/phaser/ui/tokens';
 import { GAME_CONFIG } from '../config';
+import { DIFFICULTY_HEX } from '../look';
 
 // ---------------------------------------------------------------------------
 // Layout constants (exported for MenuScene.test.ts geometry tripwires).
@@ -48,11 +51,13 @@ export const TRACK_START_Y = 150;
 export const TRACK_SPACING_Y = 90;
 
 /**
- * Track button total height (background graphic). The button bg is drawn via
- * `fillRoundedRect(-250, -30, 500, 60, 8)` centred on the button's `y`, so
- * its bottom edge sits at `y + TRACK_BUTTON_HEIGHT / 2`.
+ * Track button total height: the kit button is 500 x 56 centred on the
+ * button's `y`, so its bottom edge sits at `y + TRACK_BUTTON_HEIGHT / 2`.
  */
-export const TRACK_BUTTON_HEIGHT = 60;
+export const TRACK_BUTTON_HEIGHT = 56;
+
+// the kit button is this wide
+export const TRACK_BUTTON_WIDTH = 500;
 
 /** Minimum vertical gap between last track's bottom and HOW TO PLAY title top. */
 export const CLEARANCE_PX = 10;
@@ -75,7 +80,8 @@ export const CONTROLS_FOOTER_Y = 655;
 export class RhythmHackerMenuScene extends BaseScene {
   private selectedTrack = 0;
   private rainGroup!: Phaser.GameObjects.Group;
-  private trackButtons: Phaser.GameObjects.Container[] = [];
+  // a plain and a primary button a track; the picked one shows primary
+  private trackButtons: { plain: UiButton; picked: UiButton; difficulty: Phaser.GameObjects.Text; info: Phaser.GameObjects.Text }[] = [];
 
   constructor() {
     super(SCENE_KEYS.MENU);
@@ -90,7 +96,7 @@ export class RhythmHackerMenuScene extends BaseScene {
 
     // Title
     this.createMatrixText(WIDTH / 2, 60, 'RHYTHM HACKER', 28);
-    this.createMatrixText(WIDTH / 2, 100, 'Select Difficulty', 14, MATRIX_COLORS.CYAN_HEX);
+    this.createMatrixText(WIDTH / 2, 100, 'Select Difficulty', 14, TOKENS.accent);
 
     // Track selection buttons — walk downward from TRACK_START_Y at TRACK_SPACING_Y.
     GAME_CONFIG.TRACKS.forEach((track, index) => {
@@ -101,7 +107,7 @@ export class RhythmHackerMenuScene extends BaseScene {
 
     // HOW TO PLAY section — anchored so the title top clears the last track
     // button's bottom by at least CLEARANCE_PX (see MenuScene.test.ts invariant).
-    this.createMatrixText(WIDTH / 2, HOW_TO_PLAY_TITLE_Y, 'HOW TO PLAY', 14, MATRIX_COLORS.CYAN_HEX);
+    this.createMatrixText(WIDTH / 2, HOW_TO_PLAY_TITLE_Y, 'HOW TO PLAY', 14, TOKENS.accent);
     this.createMatrixText(WIDTH / 2, HOW_TO_PLAY_LINE_1_Y, 'Q W O P: Hit notes in time | Hold keys for hold notes', 10);
     this.createMatrixText(WIDTH / 2, HOW_TO_PLAY_LINE_2_Y, 'Goal: Hit falling code fragments to the beat', 10);
 
@@ -110,7 +116,7 @@ export class RhythmHackerMenuScene extends BaseScene {
     // R86.R1 — Pause key omitted (P is reserved for QWOP lane 4). The dashbar
     // pause button still works because it dispatches PAUSE_REQUEST_EVENT which
     // BaseScene honours independently of any keyboard binding.
-    this.createMatrixText(WIDTH / 2, CONTROLS_FOOTER_Y, 'ESC: Exit  M: Mute', 10, MATRIX_COLORS.PRIMARY_HEX).setAlpha(0.3);
+    this.createMatrixText(WIDTH / 2, CONTROLS_FOOTER_Y, 'ESC: Exit  M: Mute', 10, MUTED);
 
     // Keyboard input
     this.setupInput();
@@ -124,48 +130,20 @@ export class RhythmHackerMenuScene extends BaseScene {
     this.updateMatrixRain(this.rainGroup, delta);
   }
 
-  /**
-   * Create track selection button
-   */
-  private createTrackButton(x: number, y: number, name: string, index: number): Phaser.GameObjects.Container {
-    const container = this.add.container(x, y);
-
-    // Background
-    const bg = this.add.graphics();
-    bg.fillStyle(MATRIX_COLORS.DARK_GREEN, 0.5);
-    bg.fillRoundedRect(-250, -30, 500, 60, 8);
-    bg.lineStyle(2, MATRIX_COLORS.PRIMARY, 0.5);
-    bg.strokeRoundedRect(-250, -30, 500, 60, 8);
-
-    // Track name
-    const text = this.add.text(0, -5, name, {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '16px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    text.setOrigin(0.5);
-
-    // Track info
+  // difficulty at the left of the button, tempo and length at the right
+  private createTrackButton(x: number, y: number, name: string, index: number): RhythmHackerMenuScene['trackButtons'][number] {
     const track = GAME_CONFIG.TRACKS[index];
-    const info = this.add.text(0, 18, `${track.bpm} BPM | ${track.duration}s`, {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '10px',
-      color: MATRIX_COLORS.CYAN_HEX,
-    });
-    info.setOrigin(0.5);
+    const face = { x, y, w: TRACK_BUTTON_WIDTH, h: TRACK_BUTTON_HEIGHT, label: name, onClick: () => this.selectTrack(index) };
+    const plain = button(this, { kind: 'secondary', ...face });
+    const picked = button(this, { kind: 'primary', ...face }).setVisible(false);
+    plain.on('pointerover', () => this.highlightTrack(index));
 
-    container.add([bg, text, info]);
-    container.setData('bg', bg);
-    container.setData('text', text);
-
-    // Interactive
-    const hitArea = new Phaser.Geom.Rectangle(-250, -30, 500, 60);
-    container.setInteractive(hitArea, Phaser.Geom.Rectangle.Contains);
-
-    container.on('pointerover', () => this.highlightTrack(index));
-    container.on('pointerdown', () => this.selectTrack(index));
-
-    return container;
+    const style = { fontFamily: MATRIX_FONTS.PRIMARY };
+    const left = x - TRACK_BUTTON_WIDTH / 2 + 46;
+    const right = x + TRACK_BUTTON_WIDTH / 2 - 24;
+    const difficulty = this.add.text(left, y, track.difficulty.toUpperCase(), { ...style, fontSize: '10px', color: DIFFICULTY_HEX[track.difficulty] }).setOrigin(0, 0.5);
+    const info = this.add.text(right, y, `${track.bpm} BPM\n${track.duration}s`, { ...style, fontSize: '8px', color: MUTED, align: 'right', lineSpacing: 4 }).setOrigin(1, 0.5);
+    return { plain, picked, difficulty, info };
   }
 
   /**
@@ -201,24 +179,13 @@ export class RhythmHackerMenuScene extends BaseScene {
   private highlightTrack(index: number): void {
     this.selectedTrack = index;
 
-    this.trackButtons.forEach((button, i) => {
-      const bg = button.getData('bg') as Phaser.GameObjects.Graphics;
-      const text = button.getData('text') as Phaser.GameObjects.Text;
-
-      bg.clear();
-      if (i === index) {
-        bg.fillStyle(MATRIX_COLORS.PRIMARY, 0.3);
-        bg.fillRoundedRect(-250, -30, 500, 60, 8);
-        bg.lineStyle(3, MATRIX_COLORS.PRIMARY, 1);
-        bg.strokeRoundedRect(-250, -30, 500, 60, 8);
-        text.setColor(MATRIX_COLORS.WHITE_HEX);
-      } else {
-        bg.fillStyle(MATRIX_COLORS.DARK_GREEN, 0.5);
-        bg.fillRoundedRect(-250, -30, 500, 60, 8);
-        bg.lineStyle(2, MATRIX_COLORS.PRIMARY, 0.5);
-        bg.strokeRoundedRect(-250, -30, 500, 60, 8);
-        text.setColor(MATRIX_COLORS.PRIMARY_HEX);
-      }
+    this.trackButtons.forEach((row, i) => {
+      const on = i === index;
+      row.plain.setVisible(!on);
+      row.picked.setVisible(on);
+      // the label on the lime button is dark, so the words beside it are too
+      row.difficulty.setColor(on ? TOKENS.dark : DIFFICULTY_HEX[GAME_CONFIG.TRACKS[i].difficulty]);
+      row.info.setColor(on ? TOKENS.dark : MUTED);
     });
 
     this.playSound('menu');
