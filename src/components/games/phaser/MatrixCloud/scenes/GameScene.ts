@@ -22,6 +22,7 @@ import {
   type ParallaxRainLayerConfig,
 } from '../config';
 import { SMOKE, createHud, type CloudHud, type Timer } from '../hud';
+import { INTRO_SECONDS, bobAt, createIntro, type Intro } from '../intro';
 import { UI_TEXTURE } from '@/lib/phaser/ui/parts';
 import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
 
@@ -32,6 +33,9 @@ const PASS_GLOW_MS = 300;
 const SHIELD_RING = 22;
 // the boss's sweep in; its bar shows when it lands
 const BOSS_ENTRY_MS = 1500;
+
+// set once the intro has run, so a retry in the same session is shorter
+const INTRO_PLAYED = 'matrixCloudIntroPlayed';
 
 const KIT_ICONS: Partial<Record<PowerUpType, string>> = { extraLife: 'icon.medkit', doublePoints: 'icon.credits' };
 
@@ -114,6 +118,12 @@ export class MatrixCloudGameScene extends BaseScene {
 
   // Ground
   private groundRect!: Phaser.GameObjects.Rectangle;
+
+  // the grace period: the bird hovers until a flap or the count runs out
+  private intro!: Intro;
+  private inIntro = false;
+  private introMs = 0;
+  private introSeconds = 0;
 
   // R84.B5: 3-layer parallax — far city silhouette TileSprite + two Matrix-rain
   // cohorts at mid + near depth. Nulled when bg_city is absent (menu-only
@@ -278,7 +288,41 @@ export class MatrixCloudGameScene extends BaseScene {
     this.setupCommonInputs();
     this.playSound(SOUND_KEYS.MENU);
     this.playBackgroundMusic('/assets/audio/music/a-last-embrace.mp3');
-    this.startCountdown(5, () => {});
+    this.intro = createIntro(this);
+    this.startIntro();
+  }
+
+  private startIntro(): void {
+    const retry = this.registry.get(INTRO_PLAYED) === true;
+    this.registry.set(INTRO_PLAYED, true);
+    this.introSeconds = retry ? INTRO_SECONDS.retry : INTRO_SECONDS.first;
+    this.introMs = 0;
+    this.inIntro = true;
+    this.intro.count(this.introSeconds, 0);
+  }
+
+  private takeControl(): void {
+    this.inIntro = false;
+    this.intro.hide();
+  }
+
+  // true once control passes, so the rest of the frame is play
+  private hoverIntro(delta: number): boolean {
+    if (this.flapPressed()) {
+      this.takeControl();
+      this.jump();
+      return true;
+    }
+    this.introMs += delta;
+    if (this.introMs >= this.introSeconds * 1000) {
+      this.takeControl();
+      return true;
+    }
+    this.intro.count(this.introSeconds - Math.floor(this.introMs / 1000), this.introMs);
+    // only the drawing bobs: the bird's height for play stays put
+    if (!this.prefersReducedMotion()) this.player.setY(this.playerY + bobAt(this.introMs));
+    this.exposeTestState(this.getTestState());
+    return false;
   }
 
   private resetState(): void {
@@ -523,7 +567,9 @@ export class MatrixCloudGameScene extends BaseScene {
       this.enterKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
 
       this.input.on('pointerdown', () => {
-        if (!this.isGameOver && !this.isPaused) this.jump();
+        if (this.isGameOver || this.isPaused) return;
+        if (this.inIntro) this.takeControl();
+        this.jump();
       });
     });
   }
@@ -574,13 +620,14 @@ export class MatrixCloudGameScene extends BaseScene {
    */
   protected override resumeGame(): void {
     super.resumeGame();
-    if (this.isGameOver || this.isCountingDown) return;
+    if (this.isGameOver || this.isCountingDown || this.inIntro) return;
     this.startCountdown(5, () => {});
   }
 
   update(_time: number, delta: number): void {
     if (this.isPaused || this.isGameOver) return;
     if (this.isCountingDown) return;
+    if (this.inIntro && !this.hoverIntro(delta)) return;
 
     const dt = delta / 1000;
     const speedMult = this.timeSlowActive ? GAME_CONFIG.TIME_SLOW_FACTOR : 1.0;
@@ -603,10 +650,12 @@ export class MatrixCloudGameScene extends BaseScene {
     this.exposeTestState(this.getTestState());
   }
 
+  private flapPressed(): boolean {
+    return Phaser.Input.Keyboard.JustDown(this.spaceKey) || Phaser.Input.Keyboard.JustDown(this.enterKey);
+  }
+
   private handleInput(): void {
-    if (Phaser.Input.Keyboard.JustDown(this.spaceKey) || Phaser.Input.Keyboard.JustDown(this.enterKey)) {
-      this.jump();
-    }
+    if (this.flapPressed()) this.jump();
   }
 
   // --- PLAYER PHYSICS ---
@@ -1720,6 +1769,9 @@ export class MatrixCloudGameScene extends BaseScene {
       pipeCount: this.pipes.length,
       fieldPowerUpCount: this.fieldPowerUps.length,
       countdownValue: this.countdownValue,
+      // the intro is the countdown the specs wait for or skip
+      isCountingDown: this.isCountingDown || this.inIntro,
+      introLeft: this.inIntro ? this.introSeconds - Math.floor(this.introMs / 1000) : 0,
     };
   }
 

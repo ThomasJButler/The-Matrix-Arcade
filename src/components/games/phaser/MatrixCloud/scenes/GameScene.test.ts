@@ -33,6 +33,7 @@ function createMockGraphics() {
     strokeCircle: vi.fn().mockReturnThis(),
     moveTo: vi.fn().mockReturnThis(),
     lineTo: vi.fn().mockReturnThis(),
+    lineBetween: vi.fn().mockReturnThis(),
     beginPath: vi.fn().mockReturnThis(),
     strokePath: vi.fn().mockReturnThis(),
     clear: vi.fn().mockReturnThis(),
@@ -1933,6 +1934,117 @@ describe('MatrixCloudGameScene', () => {
         scene.parallaxNearRain = null;
         expect(() => call(scene, 'destroyParallaxLayers')).not.toThrow();
       });
+    });
+  });
+
+  // the grace period: the bird hovers till the player flaps or it counts out
+  describe('Intro before control', () => {
+    const FRAME = 1000 / 60;
+    const frames = (n: number) => {
+      for (let i = 0; i < n; i++) call(scene, 'update', 0, FRAME);
+    };
+
+    beforeEach(() => {
+      scene.intro = { count: vi.fn(), hide: vi.fn() };
+      scene.prefersReducedMotion = () => false;
+    });
+
+    it('hovers the bird at its start height through a first-play countdown: no pipe, no fall, no death', () => {
+      call(scene, 'startIntro');
+      // 4.9 s of the 5
+      frames(294);
+      expect(s(scene, 'pipes')).toHaveLength(0);
+      expect(s(scene, 'isGameOver')).toBe(false);
+      expect(s(scene, 'playerVelocity')).toBe(0);
+      expect(Math.abs(s(scene, 'playerY') - 180)).toBeLessThanOrEqual(4);
+    });
+
+    it('counts 5 on a first play and 3 on a retry in the same session', () => {
+      const seen = new Map<string, unknown>();
+      scene.registry = { get: (k: string) => seen.get(k), set: (k: string, v: unknown) => seen.set(k, v) };
+      call(scene, 'startIntro');
+      expect(scene.intro.count).toHaveBeenLastCalledWith(5, 0);
+      call(scene, 'startIntro');
+      expect(scene.intro.count).toHaveBeenLastCalledWith(3, 0);
+      // 2.95 s, then 3.03 s
+      frames(177);
+      expect(s(scene, 'inIntro')).toBe(true);
+      frames(5);
+      expect(s(scene, 'inIntro')).toBe(false);
+    });
+
+    it('takes control at once on a flap key during the countdown, and that press is the first flap', () => {
+      call(scene, 'startIntro');
+      frames(60);
+      (Phaser.Input.Keyboard as any).JustDown = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+      frames(1);
+      expect(s(scene, 'inIntro')).toBe(false);
+      expect(scene.intro.hide).toHaveBeenCalled();
+      // the flap's -420, then one frame of 1400 gravity
+      expect(s(scene, 'playerVelocity')).toBeCloseTo(-420 + 1400 / 60);
+    });
+
+    it('takes control at once on a click or tap during the countdown, and flaps', () => {
+      call(scene, 'setupInput');
+      const tap = scene.input.on.mock.calls.find(([event]: [string]) => event === 'pointerdown')[1];
+      call(scene, 'startIntro');
+      frames(30);
+      tap();
+      expect(s(scene, 'inIntro')).toBe(false);
+      expect(scene.intro.hide).toHaveBeenCalled();
+      expect(s(scene, 'playerVelocity')).toBe(-420);
+    });
+
+    it('passes control at zero: gravity starts and the pipes start on that very frame', () => {
+      call(scene, 'startIntro');
+      let n = 0;
+      while (s(scene, 'inIntro')) {
+        frames(1);
+        n++;
+      }
+      // five seconds at 60 fps, give or take the rounding of a frame
+      expect(n).toBeGreaterThanOrEqual(300);
+      expect(n).toBeLessThanOrEqual(301);
+      expect(s(scene, 'pipes')).toHaveLength(1);
+      expect(s(scene, 'playerVelocity')).toBeCloseTo(1400 / 60);
+    });
+
+    it('holds the count while paused, and a resume carries on from it with no second countdown', () => {
+      scene.physics = { world: {}, resume: vi.fn(), pause: vi.fn() };
+      scene.tweens.resumeAll = vi.fn();
+      scene.tweens.pauseAll = vi.fn();
+      scene.game.canvas = { focus: vi.fn() };
+      scene.startCountdown = vi.fn();
+      call(scene, 'startIntro');
+      frames(70);
+      call(scene, 'togglePause');
+      frames(600);
+      call(scene, 'togglePause');
+      frames(1);
+      expect(scene.intro.count).toHaveBeenLastCalledWith(4, expect.any(Number));
+      expect(s(scene, 'inIntro')).toBe(true);
+      expect(scene.startCountdown).not.toHaveBeenCalled();
+    });
+
+    it('bobs the bird gently, and not at all under reduced motion', () => {
+      call(scene, 'startIntro');
+      frames(60);
+      const bobbed = scene.player.setY.mock.calls.map(([y]: [number]) => y);
+      expect(Math.max(...bobbed) - Math.min(...bobbed)).toBeGreaterThan(6);
+      expect(Math.max(...bobbed.map((y: number) => Math.abs(y - 180)))).toBeLessThanOrEqual(4);
+      scene.player.setY.mockClear();
+      scene.prefersReducedMotion = () => true;
+      frames(60);
+      expect(scene.player.setY.mock.calls.filter(([y]: [number]) => y !== 180)).toEqual([]);
+    });
+
+    it('tells the specs the intro is a countdown, and how much of it is left', () => {
+      call(scene, 'startIntro');
+      frames(70);
+      expect(scene.exposeTestState).toHaveBeenLastCalledWith(expect.objectContaining({ isCountingDown: true, introLeft: 4 }));
+      (Phaser.Input.Keyboard as any).JustDown = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+      frames(1);
+      expect(scene.exposeTestState).toHaveBeenLastCalledWith(expect.objectContaining({ isCountingDown: false, introLeft: 0 }));
     });
   });
 
