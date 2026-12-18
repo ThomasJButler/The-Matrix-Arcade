@@ -16,6 +16,10 @@ import {
 import { createHud, type HudState, type MetrisHud } from '../hud';
 import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
 
+// a locked cell in the top quarter of the board is a stack about to top out
+const DANGER_ROWS = 5;
+const ROW_FADE_MS = 300;
+
 export class MetrisGameScene extends BaseScene {
   private grid: (CellData | null)[][] = [];
   private currentPiece: PieceState | null = null;
@@ -43,6 +47,7 @@ export class MetrisGameScene extends BaseScene {
   private dropTimer: Phaser.Time.TimerEvent | null = null;
   private particles: ParticleData[] = [];
   private glowMap: Map<string, number> = new Map();
+  private clearedRows: { row: number; at: number }[] = [];
   private sessionStartTime = 0;
   private achievementsUnlocked = new Set<string>();
 
@@ -115,6 +120,7 @@ export class MetrisGameScene extends BaseScene {
     this.bulletTimeCount = 0;
     this.particles = [];
     this.glowMap.clear();
+    this.clearedRows = [];
     this.sessionStartTime = this.time.now;
     this.achievementsUnlocked.clear();
     this.dasState = { left: 0, right: 0 };
@@ -325,6 +331,7 @@ export class MetrisGameScene extends BaseScene {
     }
 
     if (linesToClear.length === 0) return 0;
+    this.clearedRows = linesToClear.map((row) => ({ row, at: this.time.now }));
 
     for (const row of linesToClear) {
       for (let c = 0; c < C.COLS; c++) {
@@ -375,7 +382,8 @@ export class MetrisGameScene extends BaseScene {
       this.lines += linesCleared;
 
       const newLevel = Math.floor(this.lines / C.LINES_PER_LEVEL) + 1;
-      if (newLevel > this.level) {
+      const levelled = newLevel > this.level;
+      if (levelled) {
         this.level = newLevel;
         this.playSound(SOUND_KEYS.LEVEL_UP);
         this.cameras.main.flash(150, 0, 255, 0, false, undefined, undefined, 0.15);
@@ -398,6 +406,8 @@ export class MetrisGameScene extends BaseScene {
       }
 
       this.checkScoringAchievements(linesCleared);
+      if (levelled) this.hud.levelUp(this.level);
+      else this.hud.cleared(linesCleared, points, this.combo);
     } else {
       this.combo = 0;
     }
@@ -749,6 +759,12 @@ export class MetrisGameScene extends BaseScene {
       g.fillRect(C.GRID_X, C.GRID_Y, gridW, gridH);
     }
 
+    // the danger zone breathes under the tiles while the stack is high
+    if (this.isStackHigh()) {
+      g.fillStyle(toNumber(TOKENS.error), 0.12 + 0.05 * Math.sin(this.time.now * 0.006));
+      g.fillRect(C.GRID_X, C.GRID_Y, gridW, DANGER_ROWS * C.CELL_SIZE);
+    }
+
     // under the tiles, so a line never crosses a piece
     g.lineStyle(1, toNumber(TOKENS.secondary), 1);
     for (let r = 0; r <= C.ROWS; r++) {
@@ -834,6 +850,14 @@ export class MetrisGameScene extends BaseScene {
         }
       }
     }
+
+    // a cleared row lights once and fades, so the clear reads at a glance
+    for (const { row, at } of this.clearedRows) {
+      const left = 1 - (this.time.now - at) / ROW_FADE_MS;
+      if (left <= 0) continue;
+      ov.fillStyle(toNumber(TOKENS.light), 0.6 * left);
+      ov.fillRect(C.GRID_X, C.GRID_Y + row * C.CELL_SIZE, C.COLS * C.CELL_SIZE, C.CELL_SIZE);
+    }
   }
 
   private updateParticles(dt: number): void {
@@ -864,6 +888,10 @@ export class MetrisGameScene extends BaseScene {
     }
   }
 
+  private isStackHigh(): boolean {
+    return this.grid.slice(0, DANGER_ROWS).some((row) => row.some((cell) => cell !== null));
+  }
+
   private hudState(): HudState {
     const charge = this.bulletTimeActive
       ? this.bulletTimeTimer / C.BULLET_TIME_DURATION
@@ -881,7 +909,7 @@ export class MetrisGameScene extends BaseScene {
       ready: this.bulletTimeMeter >= C.BULLET_TIME_MAX_METER,
       active: this.bulletTimeActive,
       secondsLeft: Math.max(0, this.bulletTimeTimer / 1000),
-      danger: false,
+      danger: this.isStackHigh(),
       time: this.time.now,
     };
   }

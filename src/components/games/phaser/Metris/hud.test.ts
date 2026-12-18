@@ -15,7 +15,7 @@ describe('Metris HUD', () => {
     const { scene, shown } = fakeScene({ key: 'GameScene' });
     createHud(scene);
     const plates = shown('NineSlice').filter((o) => o.frame === 'plate');
-    expect(plates.map((p) => [p.x, p.y, p.displayWidth])).toEqual([[55, 146, 190], [55, 170, 190], [55, 194, 190], [55, 218, 190], [555, 146, 190]]);
+    expect(plates.slice(0, 5).map((p) => [p.x, p.y, p.displayWidth])).toEqual([[55, 146, 190], [55, 170, 190], [55, 194, 190], [55, 218, 190], [555, 146, 190]]);
     const words = shown('Text').map((t) => t.text);
     expect(words).toEqual(expect.arrayContaining(['SCORE       0', 'LEVEL       1', 'LINES       0', 'COMBO       0', 'HIGH        0']));
   });
@@ -81,5 +81,55 @@ describe('Metris HUD', () => {
     createHud(scene);
     const frame = shown('NineSlice').find((o) => o.frame === 'panel.screen')!;
     expect([frame.x, frame.y, Math.round(frame.displayWidth), Math.round(frame.displayHeight), frame.depth]).toEqual([285, 10, 230, 430, -1]);
+  });
+
+  it('says each clear in the gap under bullet time, never over the board: the lines and points, a combo in amber, a TETRIS in mint', () => {
+    const { scene, shown } = fakeScene({ key: 'GameScene' });
+    const hud = createHud(scene);
+    const news = () => {
+      const t = shown('Text').find((o) => o.y === 330 && o.text && o.visible)!;
+      return [t.x > 0 && t.x < 285, t.text, t.colour];
+    };
+    hud.cleared(2, 300, 1);
+    expect(news()).toEqual([true, 'DOUBLE +300', '#00FF00']);
+    hud.cleared(1, 200, 2);
+    expect(news()).toEqual([true, 'COMBO x2 +200', '#FFAA00']);
+    hud.cleared(4, 800, 1);
+    expect(news()).toEqual([true, 'TETRIS +800', '#00FFAA']);
+  });
+
+  it('cuts in with LEVEL n in mint on a level up, in the same gap', () => {
+    const { scene, shown } = fakeScene({ key: 'GameScene' });
+    const hud = createHud(scene);
+    hud.cleared(1, 100, 1);
+    hud.levelUp(3);
+    const news = shown('Text').filter((o) => o.y === 330 && o.text && o.visible).map((t) => [t.text, t.colour]);
+    expect(news).toEqual([['LEVEL 3', '#00FFAA']]);
+  });
+
+  it('warns STACK HIGH in pink-red under the key list while the stack is near the top, pulsing steadily, and hides it when it drops', () => {
+    const { scene, shown } = fakeScene({ key: 'GameScene' });
+    const hud = createHud(scene);
+    const warning = () => shown('Text').find((o) => o.text === 'STACK HIGH')!;
+    expect(warning().visible).toBe(false);
+    const alphas = [0, 250, 500, 750].map((time) => {
+      hud.update({ ...calm, danger: true, time });
+      return warning().alpha;
+    });
+    expect([warning().visible, warning().colour, warning().x, warning().y]).toEqual([true, '#FF3366', 650, 300]);
+    expect(Math.min(...alphas)).toBeGreaterThanOrEqual(0.5);
+    expect(Math.max(...alphas) - Math.min(...alphas)).toBeGreaterThan(0.2);
+    hud.update({ ...calm, danger: false });
+    expect(warning().visible).toBe(false);
+  });
+
+  it('makes no new text in play: the news line is built once, so a Text\'s random id never moves the seeded bag', () => {
+    const { scene, made } = fakeScene({ key: 'GameScene' });
+    const hud = createHud(scene);
+    const texts = made.filter((o) => o.type === 'Text').length;
+    hud.cleared(1, 100, 1);
+    hud.cleared(2, 600, 2);
+    hud.levelUp(2);
+    expect(made.filter((o) => o.type === 'Text').length).toBe(texts);
   });
 });

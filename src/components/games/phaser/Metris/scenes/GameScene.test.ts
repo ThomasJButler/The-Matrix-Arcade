@@ -136,7 +136,7 @@ describe('MetrisGameScene', () => {
     );
     scene.ghostImages = Array.from({ length: 4 }, () => createMockImage());
     scene.activeImages = Array.from({ length: 4 }, () => createMockImage());
-    scene.hud = { update: vi.fn() };
+    scene.hud = { update: vi.fn(), cleared: vi.fn(), levelUp: vi.fn() };
     scene.matrixRainGroup = { getChildren: () => [] };
 
     const makeKey = () => ({ isDown: false });
@@ -861,12 +861,59 @@ describe('MetrisGameScene', () => {
     });
   });
 
+  describe('News on the HUD', () => {
+    it('tells the HUD each clear with its points and combo: a double at level 1 on a second clear in a row is 600', () => {
+      scene.combo = 1;
+      scene.handleScoring(2);
+      expect(scene.hud.cleared).toHaveBeenCalledWith(2, 600, 2);
+    });
+
+    it('says LEVEL 2 in place of the clear news when the tenth line takes it up a level', () => {
+      scene.lines = 9;
+      scene.handleScoring(1);
+      expect(scene.hud.levelUp).toHaveBeenCalledWith(2);
+      expect(scene.hud.cleared).not.toHaveBeenCalled();
+    });
+
+    it('calls the stack high once a locked cell is in the top five rows, not before', () => {
+      scene.grid[5][0] = { type: 'T', color: 0xff00ff, glow: 0 };
+      expect(scene.hudState().danger).toBe(false);
+      scene.grid[4][0] = { type: 'T', color: 0xff00ff, glow: 0 };
+      expect(scene.hudState().danger).toBe(true);
+    });
+  });
+
   describe('The board', () => {
     it('draws its grid lines under the tiles, in the secondary token, so they never cross a piece', () => {
       scene.drawPlayfield();
       expect(scene.overlayGraphics.lineBetween).not.toHaveBeenCalled();
       expect(scene.gridGraphics.lineBetween).toHaveBeenCalledTimes(21 + 11);
       expect(scene.gridGraphics.lineStyle).toHaveBeenCalledWith(1, 0x003300, 1);
+    });
+
+    it('tints the top five rows pink-red under the tiles while the stack is high, and not otherwise', () => {
+      const tinted = () => scene.gridGraphics.fillStyle.mock.calls.some((c: number[]) => c[0] === 0xff3366);
+      scene.drawPlayfield();
+      expect(tinted()).toBe(false);
+      scene.grid[3][2] = { type: 'T', color: 0xff00ff, glow: 0 };
+      scene.drawPlayfield();
+      expect(tinted()).toBe(true);
+      expect(scene.gridGraphics.fillRect).toHaveBeenCalledWith(C.GRID_X, C.GRID_Y, C.COLS * C.CELL_SIZE, 5 * C.CELL_SIZE);
+    });
+
+    it('lights a cleared row in the light token and fades it out over 300 ms, once', () => {
+      for (let c = 0; c < C.COLS; c++) scene.grid[C.ROWS - 1][c] = { type: 'T', color: 0xff00ff, glow: 0 };
+      scene.time.now = 1000;
+      scene.clearFullLines();
+      const light = () => scene.overlayGraphics.fillStyle.mock.calls.filter((c: number[]) => c[0] === 0xccffcc && c[1] > 0.3);
+      scene.time.now = 1000;
+      scene.drawPlayfield();
+      expect(scene.overlayGraphics.fillRect).toHaveBeenCalledWith(C.GRID_X, C.GRID_Y + (C.ROWS - 1) * C.CELL_SIZE, C.COLS * C.CELL_SIZE, C.CELL_SIZE);
+      expect(light()).toHaveLength(1);
+      scene.overlayGraphics.fillStyle.mockClear();
+      scene.time.now = 1300;
+      scene.drawPlayfield();
+      expect(light()).toHaveLength(0);
     });
   });
 

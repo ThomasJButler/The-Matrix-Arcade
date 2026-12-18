@@ -62,6 +62,9 @@ const METER = { label: 248, bar: 260, h: 14, state: 280 };
 // a full meter breathes about once a second until B is pressed
 const pulse = (time: number): number => 0.7 + 0.3 * Math.sin(time * 0.006);
 
+// a high stack pulses about once a second and never drops below half
+const warn = (time: number): number => 0.75 + 0.25 * Math.sin(time * 0.006);
+
 const words = (scene: Phaser.Scene, x: number, y: number, text: string, size = 8, colour: string = TOKENS.primary): Phaser.GameObjects.Text =>
   scene.add.text(x, y, text, { fontFamily: MATRIX_FONTS.PRIMARY, fontSize: `${size}px`, color: colour }).setOrigin(0.5, 0);
 
@@ -106,10 +109,39 @@ export interface HudState {
 
 export interface MetrisHud {
   update: (state: HudState) => void;
+  cleared: (lines: number, points: number, combo: number) => void;
+  levelUp: (level: number) => void;
 }
+
+// news in play sits in the left column's gap, under bullet time
+const NEWS = { y: 330, w: 230, ms: 1200 };
+const CLEARS = ['', 'SINGLE', 'DOUBLE', 'TRIPLE', 'TETRIS'];
+
+// the newest clear replaces the last, so the news never lags play
+const clearNews = (lines: number, points: number, combo: number) => {
+  if (combo >= 2) return { text: `COMBO x${combo} +${points}`, colour: TOKENS.warning };
+  if (lines === 4) return { text: `TETRIS +${points}`, colour: TOKENS.accent };
+  return { text: `${CLEARS[lines]} +${points}`, colour: TOKENS.primary };
+};
 
 // the board is x300-500, y25-425; the screen's 15 px border sits round it
 const FRAME = { x: 285, y: 10, w: 230, h: 430, unit: 0.25 };
+
+// built once: a new Text draws a random id, which would move the seeded bag
+const newsLine = (scene: Phaser.Scene) => {
+  const back = plate(scene, { x: LEFT - NEWS.w / 2, y: NEWS.y - 11, w: NEWS.w }).setVisible(false);
+  const line = words(scene, LEFT, NEWS.y, '', 10).setOrigin(0.5).setVisible(false);
+  let hide: { remove: () => void } | undefined;
+  return (text: string, colour: string, ms: number): void => {
+    hide?.remove();
+    back.setVisible(true);
+    line.setText(text).setColor(colour).setVisible(true);
+    hide = scene.time.delayedCall(ms, () => {
+      back.setVisible(false);
+      line.setVisible(false);
+    });
+  };
+};
 
 export const createHud = (scene: Phaser.Scene): MetrisHud => {
   panel(scene, { name: 'panel.screen', ...FRAME, depth: -1 });
@@ -126,6 +158,8 @@ export const createHud = (scene: Phaser.Scene): MetrisHud => {
   const meterLabel = words(scene, LEFT, METER.label, 'BULLET TIME [B]');
   const meter = bar(scene, { kind: 'energy', x: LEFT - 70, y: METER.bar, h: METER.h, value: 0 });
   const meterState = words(scene, LEFT, METER.state, '');
+  const say = newsLine(scene);
+  const danger = words(scene, RIGHT, 300, 'STACK HIGH', 10, TOKENS.error).setVisible(false);
   return {
     update: (state) => {
       score.setValue(row('SCORE', state.score));
@@ -141,6 +175,12 @@ export const createHud = (scene: Phaser.Scene): MetrisHud => {
       meter.setValue(state.charge).setFillAlpha(breathe);
       meterState.setColor(colour).setAlpha(breathe);
       meterState.setText(state.active ? `${state.secondsLeft.toFixed(1)}s` : state.ready ? 'PRESS B' : '');
+      danger.setVisible(state.danger).setAlpha(warn(state.time));
     },
+    cleared: (count, points, streak) => {
+      const news = clearNews(count, points, streak);
+      say(news.text, news.colour, NEWS.ms);
+    },
+    levelUp: (n) => say(`LEVEL ${n}`, TOKENS.accent, 1800),
   };
 };
