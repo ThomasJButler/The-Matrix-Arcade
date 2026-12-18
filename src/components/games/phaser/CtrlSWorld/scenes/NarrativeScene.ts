@@ -4,7 +4,7 @@ import { MATRIX_COLORS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
 import { CTRLS_SCENE_KEYS, CHARACTERS, PORTRAIT_CONFIG, PARALLAX_CONFIG, LAYOUT, CHARACTER_TICK_MAP, NARRATOR_TICK, STINGER_KEYS, SPEAKER_SPEED_MULTIPLIERS, type CharacterDef, type SpeakerRole } from '../config';
 import { CHARACTER_PORTRAITS, buildMonogramCard } from '../asciiArt';
 import { KEY_HINT_STYLE, keyHintCopy, slotImage } from '../kit';
-import { BLOCK_PAD, placeReaderBlock, type ReaderBox } from '../readerLayout';
+import { BLOCK_PAD, cutToTyped, placeReaderBlock, type ReaderBox } from '../readerLayout';
 import { MUTED, TOKENS, toNumber } from '../../../../../lib/phaser/ui/tokens';
 import { TypewriterEngine } from '../engine/TypewriterEngine';
 import { TerminalEntryState } from '../engine/TerminalEntryState';
@@ -544,14 +544,7 @@ export class CtrlSNarrativeScene extends BaseScene {
   // the passage's lines as placeBlock wrapped them, cut to what has typed
   private wrapForReveal(shown: string): string {
     if (this.paragraphLines.join('') !== this.paragraphSource) return shown;
-    let out = '';
-    let from = 0;
-    for (const line of this.paragraphLines) {
-      if (from >= shown.length) break;
-      out += (from > 0 ? '\n' : '') + shown.slice(from, from + line.length);
-      from += line.length;
-    }
-    return out;
+    return cutToTyped(this.paragraphLines, shown);
   }
 
   private bodyStyle(): Phaser.Types.GameObjects.Text.TextStyle {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { placeReaderBlock } from './readerLayout';
+import { cutToTyped, placeReaderBlock } from './readerLayout';
 
 describe('placing a passage in the reader', () => {
   it('puts a short passage a little above the middle of the canvas', () => {
@@ -33,5 +33,10 @@ describe('placing a passage in the reader', () => {
   it('keeps the frame on whole pixels when the browser measures a part of one', () => {
     const { frame } = placeReaderBlock({ sigilHeight: 138.86, textHeight: 120.08 });
     expect([frame.y, frame.h]).toEqual([284, 144]);
+  });
+
+  it('starts a half-typed word on the line it will end on, so it never jumps down', () => {
+    const lines = ['In a world barely ', 'distinguishable from our own,'];
+    expect(cutToTyped(lines, 'In a world barely dis')).toBe('In a world barely \ndis');
   });
 });

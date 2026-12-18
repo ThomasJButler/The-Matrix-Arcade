@@ -12,7 +12,7 @@ export interface MenuStack {
   statsY: number;
 }
 
-// title, pitch and stats hang off the start button, so they read as one block
+// title, pitch and stats hang off the start button, as one block
 export const stackMenu = (buttonY: number, titleLines: number): MenuStack => {
   const statsY = Math.round(buttonY - STATS_ABOVE_BUTTON);
   const taglineY = statsY - TAGLINE_ABOVE_STATS;

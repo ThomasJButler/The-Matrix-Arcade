@@ -48,3 +48,15 @@ export const placeReaderBlock = (parts: ReaderBlockParts): ReaderBlockPlace => {
     },
   };
 };
+
+// the passage's own lines, cut to what has typed, so no word jumps a line
+export const cutToTyped = (lines: string[], shown: string): string => {
+  let out = '';
+  let from = 0;
+  for (const line of lines) {
+    if (from >= shown.length) break;
+    out += (from > 0 ? '\n' : '') + shown.slice(from, from + line.length);
+    from += line.length;
+  }
+  return out;
+};
