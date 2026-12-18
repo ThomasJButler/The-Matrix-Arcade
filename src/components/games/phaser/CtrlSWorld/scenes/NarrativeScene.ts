@@ -3,7 +3,7 @@ import { BaseScene } from '../../../../../lib/phaser/scenes/BaseScene';
 import { MATRIX_COLORS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
 import { CTRLS_SCENE_KEYS, CHARACTERS, PORTRAIT_CONFIG, PARALLAX_CONFIG, LAYOUT, CHARACTER_TICK_MAP, NARRATOR_TICK, STINGER_KEYS, SPEAKER_SPEED_MULTIPLIERS, type CharacterDef, type SpeakerRole } from '../config';
 import { CHARACTER_PORTRAITS, buildMonogramCard } from '../asciiArt';
-import { slotImage } from '../kit';
+import { KEY_HINT_STYLE, keyHintCopy, slotImage } from '../kit';
 import { placeReaderBlock } from '../readerLayout';
 import { MUTED, TOKENS, toNumber } from '../../../../../lib/phaser/ui/tokens';
 import { TypewriterEngine } from '../engine/TypewriterEngine';
@@ -34,6 +34,7 @@ const KEEP_OUT_PAD = 12;
 // the shared rain is primary green; this keeps it dimmer than the story
 const RAIN_ALPHA_SCALE = 0.35;
 const CHOICE_FADE_DURATION = 400;
+const ADVANCE_HINT = keyHintCopy([['space / enter', 'advance']]);
 // R83.CTRLS.14 — crisp text resolution. Phaser's default Text resolution is 1,
 // which renders strokes with the canvas's native DPI only. 2× multiplies the
 // off-screen canvas Phaser uses for text layout then samples down to display
@@ -49,7 +50,6 @@ const CHOICE_LINE_GAP_Y = 4;
 const CHOICE_LINE_FONT_SIZE = '12px';
 // wrapped choice and terminal lines touched with none
 const WRAPPED_LINE_SPACING = 6;
-const CHOICE_HINT_FONT_SIZE = '9px';
 // Terminal-entry climax (R83.CTRLS.4). Rendered as a block below the final
 // paragraph of a chapter: prompt, blinking `> _` input line, timer readout,
 // attempts indicator. Player types `CTRL-S` or hits the Ctrl+S chord to save
@@ -247,7 +247,6 @@ export class CtrlSNarrativeScene extends BaseScene {
   private choiceContainer?: Phaser.GameObjects.Container;
   private choiceLines: Phaser.GameObjects.Text[] = [];
   private choicePromptLabel?: Phaser.GameObjects.Text;
-  private choiceHintLabel?: Phaser.GameObjects.Text;
   private activeChoices: ChoiceOption[] = [];
   private selectedChoiceIndex = 0;
   private upKey?: Phaser.Input.Keyboard.Key;
@@ -451,11 +450,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       repeat: -1,
     });
 
-    this.promptText = this.add.text(width / 2, LAYOUT.PROMPT_Y, 'Press SPACE or ENTER to advance', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '10px',
-      color: MUTED,
-    });
+    this.promptText = this.add.text(width / 2, LAYOUT.PROMPT_Y, ADVANCE_HINT, KEY_HINT_STYLE);
     this.promptText.setOrigin(0.5);
     this.promptText.setResolution(TEXT_RESOLUTION);
     this.tweens.add({
@@ -739,7 +734,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     const choiceTrigger = getChoiceTriggerForParagraph(this.chapter, paragraphIndex);
     if (choiceTrigger) {
       this.waitingForChoice = true;
-      this.promptText?.setText('Use ↑↓ and ENTER to choose');
+      this.promptText?.setText(keyHintCopy([[`1-${choiceTrigger.choices.length} / ↑↓`, 'choose'], ['enter', 'confirm']]));
       this.playSound(STINGER_KEYS.REVEAL);
       // R83.CTRLS.17 — 2 s beat before the `>` choice lines surface so the
       // player has to sit with the question before the answer options appear.
@@ -790,7 +785,7 @@ export class CtrlSNarrativeScene extends BaseScene {
 
   resumeAfterPuzzle(): void {
     this.waitingForPuzzle = false;
-    this.promptText?.setText('Press SPACE or ENTER to advance');
+    this.promptText?.setText(ADVANCE_HINT);
     this.playSound(STINGER_KEYS.REVEAL);
 
     if (this.bodyText) {
@@ -1401,28 +1396,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       cursorY += line.height + CHOICE_LINE_GAP_Y;
     });
 
-    // Trailing hint anchored below the last choice — small, always visible.
-    this.choiceHintLabel = this.add.text(
-      this.bodyText.x,
-      cursorY + 4,
-      '> _ press 1-' + choices.length + ', or use \u2191\u2193 + ENTER',
-      {
-        fontFamily: MATRIX_FONTS.PRIMARY,
-        fontSize: CHOICE_HINT_FONT_SIZE,
-        color: TOKENS.secondary,
-      },
-    );
-    this.choiceHintLabel.setResolution(TEXT_RESOLUTION);
-    this.extendKeepOut(this.choiceHintLabel.y + this.choiceHintLabel.height);
-    this.choiceHintLabel.setAlpha(0);
-    this.choiceContainer.add(this.choiceHintLabel);
-    this.tweens.add({
-      targets: this.choiceHintLabel,
-      alpha: 0.85,
-      duration: CHOICE_FADE_DURATION,
-      delay: choices.length * STAGGER_MS,
-      ease: 'Power2',
-    });
+    this.extendKeepOut(cursorY);
 
     this.highlightChoice(0);
   }
@@ -1535,7 +1509,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       onComplete: () => {
         this.destroyChoiceUI();
         this.waitingForChoice = false;
-        this.promptText?.setText('Press SPACE or ENTER to advance');
+        this.promptText?.setText(ADVANCE_HINT);
 
         if (choice.nextParagraphIndex !== undefined) {
           this.engine.startFromParagraph(choice.nextParagraphIndex);
@@ -1667,7 +1641,6 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.choiceContainer = undefined;
     this.choiceLines = [];
     this.choicePromptLabel = undefined;
-    this.choiceHintLabel = undefined;
     this.activeChoices = [];
     this.selectedChoiceIndex = 0;
   }
