@@ -2046,6 +2046,28 @@ describe('MatrixCloudGameScene', () => {
       frames(1);
       expect(scene.exposeTestState).toHaveBeenLastCalledWith(expect.objectContaining({ isCountingDown: false, introLeft: 0 }));
     });
+
+    it.each([
+      ['a flap key', () => {
+        (Phaser.Input.Keyboard as any).JustDown = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+        frames(1);
+      }],
+      ['a click', () => scene.input.on.mock.calls.find(([event]: [string]) => event === 'pointerdown')[1]()],
+      ['the count running out', () => frames(241)],
+    ])('times the run for the scoreboard from the moment control passes by %s', (_name, passControl) => {
+      const now = vi.spyOn(Date, 'now').mockReturnValue(50_000);
+      call(scene, 'setupInput');
+      call(scene, 'startIntro');
+      frames(60);
+      passControl();
+      expect(s(scene, 'inIntro')).toBe(false);
+      now.mockReturnValue(62_000);
+      call(scene, 'handleGameOver');
+      scene.time.delayedCall.mock.calls.at(-1)[1]();
+      // the run's length in ms is the sixth thing gameOver takes
+      expect(scene.gameOver.mock.calls[0][5]).toBe(12_000);
+      now.mockRestore();
+    });
   });
 
   // R84.B8: pause→resume 5-second countdown. BaseScene's togglePause() routes

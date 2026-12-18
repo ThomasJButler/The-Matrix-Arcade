@@ -304,6 +304,8 @@ export class MatrixCloudGameScene extends BaseScene {
   private takeControl(): void {
     this.inIntro = false;
     this.intro.hide();
+    // the scoreboard's run length; the old countdown's GO used to start it
+    this.gameStartTime = Date.now();
   }
 
   // true once control passes, so the rest of the frame is play
