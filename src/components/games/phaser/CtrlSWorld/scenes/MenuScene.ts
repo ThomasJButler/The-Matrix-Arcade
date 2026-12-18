@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { BaseScene } from '../../../../../lib/phaser/scenes/BaseScene';
 import { CTRLS_SCENE_KEYS, MUSIC_TRACKS, STINGER_KEYS } from '../config';
 import { MATRIX_COLORS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
+import { button } from '../../../../../lib/phaser/ui/button';
+import { TOKENS } from '../../../../../lib/phaser/ui/tokens';
 
 const ASCII_TITLE = [
   '  ██████╗████████╗██████╗ ██╗       ███████╗',
@@ -71,7 +73,7 @@ export class CtrlSMenuScene extends BaseScene {
     const subtitle = this.add.text(Math.round(centerX), subtitleY, 'SAVE THE WORLD', {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '14px',
-      color: MATRIX_COLORS.CYAN_HEX,
+      color: TOKENS.accent,
     });
     subtitle.setOrigin(0.5);
     subtitle.setResolution(TEXT_RESOLUTION);
@@ -168,48 +170,7 @@ export class CtrlSMenuScene extends BaseScene {
   }
 
   private createStartButton(x: number, y: number): Phaser.GameObjects.Container {
-    const container = this.add.container(x, y);
-
-    const bg = this.add.graphics();
-    bg.fillStyle(MATRIX_COLORS.DARK_GREEN, 1);
-    bg.fillRoundedRect(-100, -28, 200, 56, 8);
-    bg.lineStyle(2, MATRIX_COLORS.PRIMARY, 1);
-    bg.strokeRoundedRect(-100, -28, 200, 56, 8);
-
-    const text = this.add.text(0, 0, '▸  JACK IN  ◂', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '14px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    text.setOrigin(0.5);
-    text.setResolution(TEXT_RESOLUTION);
-
-    container.add([bg, text]);
-
-    const hitArea = new Phaser.Geom.Rectangle(-100, -28, 200, 56);
-    container.setInteractive(hitArea, Phaser.Geom.Rectangle.Contains);
-
-    container.on('pointerover', () => {
-      bg.clear();
-      bg.fillStyle(MATRIX_COLORS.PRIMARY, 0.3);
-      bg.fillRoundedRect(-100, -28, 200, 56, 8);
-      bg.lineStyle(3, MATRIX_COLORS.PRIMARY, 1);
-      bg.strokeRoundedRect(-100, -28, 200, 56, 8);
-      text.setColor(MATRIX_COLORS.WHITE_HEX);
-    });
-
-    container.on('pointerout', () => {
-      bg.clear();
-      bg.fillStyle(MATRIX_COLORS.DARK_GREEN, 1);
-      bg.fillRoundedRect(-100, -28, 200, 56, 8);
-      bg.lineStyle(2, MATRIX_COLORS.PRIMARY, 1);
-      bg.strokeRoundedRect(-100, -28, 200, 56, 8);
-      text.setColor(MATRIX_COLORS.PRIMARY_HEX);
-    });
-
-    container.on('pointerdown', () => this.startGame());
-
-    return container;
+    return button(this, { kind: 'primary', x, y, w: 200, h: 56, label: 'JACK IN', onClick: () => this.startGame() });
   }
 
   private setupMenuInput(): void {
