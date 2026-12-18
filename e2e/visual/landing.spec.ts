@@ -1,4 +1,8 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/arcade.fixture';
+
+// framer leaves an entry's transform at none once it has landed
+const settled = (page: Page) => page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('[style*="transform"]')].every((el) => el.style.transform === 'none'));
 
 /**
  * Landing page (game grid) visual + structural baselines.
@@ -10,6 +14,7 @@ test.describe('Landing page', () => {
     const cards = arcadePage.locator('[role="button"][aria-label^="Play "]');
     await expect(cards).toHaveCount(12);
     await expect(arcadePage).toHaveTitle(/Matrix|Arcade/i);
+    await settled(arcadePage);
     await expect(arcadePage).toHaveScreenshot('landing-full.png', { fullPage: true });
   });
 
@@ -34,6 +39,7 @@ test.describe('Landing page', () => {
     // Filtering should reduce visible cards.
     const cards = arcadePage.locator('[role="button"][aria-label^="Play "]');
     await expect(cards.first()).toBeVisible();
+    await settled(arcadePage);
     await expect(arcadePage.locator('section').nth(1)).toHaveScreenshot('landing-arcade-filter.png');
   });
 
