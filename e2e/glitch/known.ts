@@ -23,10 +23,4 @@ export const KNOWN_GLITCHES: KnownGlitch[] = [
     fault: missing(key),
     reason: 'CtrlSWorld loads art that is not in public/; the map drops these loads at its turn',
   })),
-  ...(['matrix-frogger'] as const).map((game): KnownGlitch => ({
-    game,
-    state: 'menu',
-    fault: 'colours outside the palette in MenuScene',
-    reason: 'the menu draws in MATRIX_COLORS cyan #00ffff, not the accent token; its turn moves it to tokens',
-  })),
 ];

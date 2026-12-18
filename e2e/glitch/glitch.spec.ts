@@ -528,3 +528,58 @@ test('Agent Chase: the last maze row is on screen, the widest numbers fit, and n
   expect(partFaults(seen.parts, seen.canvas), 'HUD parts against each other').toEqual([]);
   expect(await faultsNow(page, 'play', true), 'play against the palette').toEqual([]);
 });
+
+// the map's checks for Matrix Frogger: lane row 0 below the band, slots clear of LEVEL
+test('Matrix Frogger: the lanes start under the HUD band, the widest numbers fit, and no slot meets LEVEL', async ({ page }) => {
+  test.setTimeout(60_000);
+  const frogger = GAMES.find((g) => g.id === 'matrix-frogger')!;
+  await openPortal(page, frogger);
+  await reachPlay(page, frogger);
+  // the widest numbers, a combo, every power-up at once and a long line of news
+  await page.evaluate(() => {
+    const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
+    const scene = game.scene.getScene('GameScene') as {
+      score: number;
+      level: number;
+      combo: number;
+      maxDistance: number;
+      shieldHits: number;
+      activatePowerUp: (type: string, ms: number) => void;
+      handleEnemyCollision: () => void;
+      hud: { say: (text: string) => void };
+    };
+    // nothing kills the frog while the numbers are read
+    scene.handleEnemyCollision = () => {};
+    scene.score = 999_999;
+    scene.level = 99;
+    scene.combo = 99;
+    scene.maxDistance = 8;
+    for (const type of ['bullet_time', 'ghost', 'magnet', 'neo_mode']) scene.activatePowerUp(type, 8000);
+    scene.shieldHits = 1;
+    scene.hud.say('SHIELD SAVED YOU');
+  });
+  await page.waitForTimeout(300);
+  const seen = await page.evaluate(() => {
+    const game = (window as unknown as { __PHASER_GAME__: { config: { width: number; height: number }; scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
+    const scene = game.scene.getScene('GameScene') as { laneYPos: number[]; laneH: number[] };
+    const last = scene.laneYPos.length - 1;
+    const parts = ((window as unknown as { __UI_ELEMENTS__?: Part[] }).__UI_ELEMENTS__ ?? []).filter((e) => e.scene === 'GameScene');
+    return { parts, top: scene.laneYPos[0], bottom: scene.laneYPos[last] + scene.laneH[last], canvas: { w: Number(game.config.width), h: Number(game.config.height) } };
+  });
+  expect(seen.canvas, 'the canvas the map asks for').toEqual({ w: 800, h: 640 });
+  const band = Math.max(...seen.parts.map((p) => p.bounds.y + p.bounds.h));
+  expect(seen.top, 'lane row 0 starts below the band').toBeGreaterThan(band);
+  expect(seen.top, 'and at y56').toBe(56);
+  expect(seen.bottom, 'the start row ends on the canvas').toBeLessThanOrEqual(seen.canvas.h);
+  for (const name of ['SCORE', 'DIST', 'COMBO', 'LEVEL']) {
+    const plate = seen.parts.find((p) => p.name === name)!;
+    expect(plate.textWidth, `${name} inside the slashes`).toBeLessThanOrEqual(plate.innerWidth);
+  }
+  const slots = seen.parts.filter((p) => p.part === 'slot');
+  expect(slots, 'a slot for each of the five power-ups').toHaveLength(5);
+  const level = seen.parts.find((p) => p.name === 'LEVEL')!.bounds;
+  const apart = (a: Part['bounds'], b: Part['bounds']) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  for (const s of slots) expect(apart(s.bounds, level), `${s.name} clear of LEVEL`).toBe(true);
+  expect(partFaults(seen.parts, seen.canvas), 'HUD parts against each other').toEqual([]);
+  expect(await faultsNow(page, 'play', true), 'play against the palette').toEqual([]);
+});
