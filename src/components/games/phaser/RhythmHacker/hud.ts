@@ -3,6 +3,7 @@ import { MATRIX_FONTS } from '@/lib/phaser/types';
 import { bar } from '@/lib/phaser/ui/bar';
 import { panel } from '@/lib/phaser/ui/panel';
 import { plate } from '@/lib/phaser/ui/plate';
+import { quietly } from '@/lib/phaser/ui/quiet';
 import { toast } from '@/lib/phaser/ui/toast';
 import { MUTED, TOKENS } from '@/lib/phaser/ui/tokens';
 import { createFeel } from './feel';
@@ -19,6 +20,11 @@ const ROW = { score: 22, time: 68, combo: 68, mult: 116, plate: 10, h: 24 };
 const HEALTH = { label: 22, y: 34, h: 18 };
 const TRACK = { y: 116, h: 112 };
 const NEWS = { y: 176 };
+
+// a grade stays on its plate this long, unless a newer one comes first
+const GRADE_MS = 900;
+// the old pop-ups: one Text a lane, which a seeded run's draws still count
+const OLD_POPS = 4;
 
 // the last 30% of health and ten seconds blink twice a second
 const LOW_HEALTH = 0.3;
@@ -47,7 +53,7 @@ export interface TrackInfo {
 
 export interface RhythmHud {
   update: (state: HudState) => void;
-  // a grade over the lane it was hit in, with the rings and shards
+  // a grade on its plate in the left gutter, with the rings and shards over the lane
   grade: (grade: Grade, lane: number, x: number, y: number) => void;
   // a combo milestone: news in the right gutter and a ring on every lane
   milestone: (combo: number) => void;
@@ -59,9 +65,6 @@ export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:$
 
 const words = (scene: Phaser.Scene, x: number, y: number, text: string, colour: string, size = 10): Phaser.GameObjects.Text =>
   scene.add.text(x, y, text, { fontFamily: MATRIX_FONTS.PRIMARY, fontSize: `${size}px`, color: colour }).setOrigin(0, 0.5).setDepth(HUD_DEPTH);
-
-// a pop-up is no wider than its 100 px lane
-const SIZES: Record<Grade, string> = { perfect: '12px', great: '12px', good: '10px', miss: '10px' };
 
 export const createHud = (scene: Phaser.Scene, track: TrackInfo, lanes: number[], hitY: number): RhythmHud => {
   const feel = createFeel(scene);
@@ -76,7 +79,7 @@ export const createHud = (scene: Phaser.Scene, track: TrackInfo, lanes: number[]
   const text = { fontFamily: MATRIX_FONTS.PRIMARY };
   scene.add.text(card.inner.x, card.inner.y, track.name, { ...text, fontSize: '8px', color: TOKENS.primary, lineSpacing: 6, wordWrap: { width: card.inner.w } }).setDepth(HUD_DEPTH);
   scene.add.text(card.inner.x, card.inner.y + 36, track.difficulty.toUpperCase(), { ...text, fontSize: '10px', color: DIFFICULTY_HEX[track.difficulty] ?? TOKENS.primary }).setDepth(HUD_DEPTH);
-  scene.add.text(card.inner.x, card.inner.y + 54, `${track.bpm} BPM`, { ...text, fontSize: '8px', color: MUTED }).setDepth(HUD_DEPTH);
+  scene.add.text(card.inner.x, card.inner.y + 54, `${track.bpm} BPM`, { ...text, fontSize: '10px', color: MUTED }).setDepth(HUD_DEPTH);
 
   // right gutter: health, combo, multiplier, and the news under them
   const healthLabel = words(scene, RIGHT.x + 4, HEALTH.label, 'HEALTH', MUTED);
@@ -93,8 +96,9 @@ export const createHud = (scene: Phaser.Scene, track: TrackInfo, lanes: number[]
     hide = scene.time.delayedCall(ms, () => news.setVisible(false));
   };
 
-  // a grade pops over its lane; one Text a lane, made now and reused
-  const pops = lanes.map((x) => scene.add.text(x, hitY - 56, '', { ...text, fontSize: '14px', color: TOKENS.primary }).setOrigin(0.5).setDepth(50).setAlpha(0));
+  // a grade goes on one plate above the hit line, never over a lane's notes
+  const verdict = quietly(() => plate(scene, { x: LEFT.x, y: hitY - ROW.h - 12, w: LEFT.w, h: ROW.h, value: '', align: 'center', depth: HUD_DEPTH }), OLD_POPS).setVisible(false);
+  let clear: { remove: () => void } | undefined;
 
   // only what changed is set again: a Text redraws its canvas on setText
   const last = { score: -1, seconds: -1, combo: -1, multiplier: '', colour: '' };
@@ -144,11 +148,9 @@ export const createHud = (scene: Phaser.Scene, track: TrackInfo, lanes: number[]
     update,
     grade: (grade, lane, x, y) => {
       feel.hit(grade, x, y);
-      const pop = pops[lane];
-      if (!pop) return;
-      scene.tweens.killTweensOf(pop);
-      pop.setText(grade.toUpperCase()).setColor(GRADE_HEX[grade]).setFontSize(SIZES[grade]).setPosition(x, hitY - 56).setAlpha(1);
-      scene.tweens.add({ targets: pop, y: hitY - 90, alpha: 0, duration: 600, ease: 'Power2' });
+      clear?.remove();
+      verdict.setValue(grade.toUpperCase()).setColour(GRADE_HEX[grade]).setVisible(true);
+      clear = scene.time.delayedCall(GRADE_MS, () => verdict.setVisible(false));
     },
     milestone: (n) => {
       say(`${n} COMBO!`, n >= 50 ? TOKENS.light : TOKENS.accent, 1400);

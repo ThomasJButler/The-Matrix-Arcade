@@ -1,6 +1,10 @@
+import { quietly } from '@/lib/phaser/ui/quiet';
 import { describe, expect, it, vi } from 'vitest';
 import { FakeObject, fakeScene } from '@/lib/phaser/ui/fake-scene';
 import { clock, createHud, HUD_DEPTH, type HudState } from './hud';
+
+// the mocked Phaser has no UUID, so the seeded-draw helper is stubbed
+vi.mock('@/lib/phaser/ui/quiet', () => ({ quietly: vi.fn(<T,>(make: () => T) => make()) }));
 
 // the fake lacks font sizes, which the grade pop-ups set
 Object.assign(FakeObject.prototype, {
@@ -39,7 +43,7 @@ describe('Rhythm Hacker HUD', () => {
 
   it('puts score and time on plates in the left gutter, filled when made, each under its label', () => {
     const { shown } = made();
-    const left = plates(shown).filter((p) => p.x < 100);
+    const left = plates(shown).filter((p) => p.x < 100 && p.y < 400);
     expect(left.map((p) => [p.x, p.displayWidth])).toEqual([[4, 168], [4, 168]]);
     expect(shown('Text').map((t) => t.text)).toEqual(expect.arrayContaining(['SCORE', 'TIME', '0', '0:00']));
     for (const label of ['SCORE', 'TIME']) {
@@ -55,6 +59,9 @@ describe('Rhythm Hacker HUD', () => {
     expect(text(shown, 'CYBERPSYCHOTIC')).toBeDefined();
     expect(text(shown, 'HARD').colour).toBe('#FFAA00');
     expect(text(shown, '140 BPM')).toBeDefined();
+    // the tempo reads at 10 px, and still sits inside the card's slashes
+    expect(text(shown, '140 BPM').fontSize).toBe(10);
+    expect(text(shown, '140 BPM').displayWidth).toBeLessThanOrEqual(168 - 52);
   });
 
   it('colours the difficulty in primary, accent, warning and error', () => {
@@ -188,24 +195,51 @@ describe('Rhythm Hacker HUD', () => {
     expect(news.visible).toBe(false);
   });
 
-  it('pops a grade in its colour over its lane with Texts made once, one a lane', () => {
-    const { shown, hud, tweens } = made();
-    const before = shown('Text').length;
+  it.each([
+    ['perfect', 'PERFECT', '#00FFAA'],
+    ['great', 'GREAT', '#00FF00'],
+    ['good', 'GOOD', '#FFAA00'],
+    ['miss', 'MISS', '#FF3366'],
+  ] as const)('says a %s on a plate in the left gutter, clear of every lane, in its colour', (grade, word, colour) => {
+    const { shown, hud } = made();
+    const back = () => plates(shown).find((p) => p.y > 400)!;
+    expect(back().visible).toBe(false);
+    hud.grade(grade, 2, LANES[2], 560);
+    expect(back().visible).toBe(true);
+    expect(text(shown, word).colour).toBe(colour);
+    // the lanes start at x177, and the plate ends before them
+    expect(back().x + back().displayWidth).toBeLessThanOrEqual(172);
+    // it sits just above the hit line, not across its glowing end
+    expect(back().y + back().displayHeight).toBeLessThanOrEqual(552);
+    expect(back().y).toBeGreaterThanOrEqual(500);
+  });
+
+  it('makes the grade plate once, and a later grade replaces the word on it', () => {
+    const { shown, hud } = made();
+    const before = [shown('Text').length, shown('NineSlice').length];
     hud.grade('perfect', 1, LANES[1], 560);
     hud.grade('miss', 2, LANES[2], 560);
-    hud.grade('good', 3, LANES[3], 560);
-    hud.grade('great', 0, LANES[0], 560);
-    expect(shown('Text')).toHaveLength(before);
-    const pops = shown('Text').filter((t) => ['PERFECT', 'MISS', 'GOOD', 'GREAT'].includes(t.text));
-    expect(pops.map((t) => [t.text, t.colour, t.x])).toEqual(expect.arrayContaining([
-      ['GREAT', '#00FF00', LANES[0]],
-      ['PERFECT', '#00FFAA', LANES[1]],
-      ['MISS', '#FF3366', LANES[2]],
-      ['GOOD', '#FFAA00', LANES[3]],
-    ]));
-    // the widest pop-up stays inside its 100 px lane
-    for (const pop of pops) expect(pop.displayWidth, pop.text).toBeLessThanOrEqual(100);
-    expect(tweens.add).toHaveBeenCalled();
+    expect([shown('Text').length, shown('NineSlice').length]).toEqual(before);
+    expect(shown('Text').filter((t) => ['PERFECT', 'MISS'].includes(t.text)).map((t) => t.text)).toEqual(['MISS']);
+  });
+
+  it('leaves a seeded run the draws of the four pop-up Texts it used to make', () => {
+    vi.mocked(quietly).mockClear();
+    made();
+    expect(quietly).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(quietly).mock.calls[0][1]).toBe(4);
+  });
+
+  it('takes the grade off after 900 ms, unless a newer one has replaced it', () => {
+    const { shown, hud, advance } = made();
+    const back = () => plates(shown).find((p) => p.y > 400)!;
+    hud.grade('good', 0, LANES[0], 560);
+    advance(500);
+    hud.grade('great', 1, LANES[1], 560);
+    advance(899);
+    expect(back().visible).toBe(true);
+    advance(1);
+    expect(back().visible).toBe(false);
   });
 
   it('draws the rings and shards of a hit and a milestone from a pool, so a long track makes no more', () => {
