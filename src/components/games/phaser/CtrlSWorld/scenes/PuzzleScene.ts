@@ -8,6 +8,7 @@ import { MUTED, TOKENS } from '../../../../../lib/phaser/ui/tokens';
 import { CTRLS_SCENE_KEYS, STINGER_KEYS } from '../config';
 import { getPuzzleById } from '../../../../../data/puzzles';
 import type { PuzzleData } from '../types';
+import { keyHint, type KeyHint } from '../kit';
 
 export interface PuzzleSceneData {
   puzzleId: string;
@@ -18,7 +19,8 @@ export interface PuzzleSceneData {
 const MAX_ATTEMPTS = 3;
 const OPTION_KEYS = ['A', 'B', 'C', 'D'] as const;
 const PANEL_WIDTH = 560;
-const PANEL_HEIGHT = 440;
+// fits the deepest puzzle (answers 254 px down) and its 108 px of rows
+const PANEL_HEIGHT = 364;
 const INPUT_MAX = 40;
 // R83.CTRLS.14 — crisp text resolution. See NarrativeScene for full rationale.
 const TEXT_RESOLUTION = 2;
@@ -61,7 +63,6 @@ export class CtrlSPuzzleScene extends BaseScene {
   private answerBox?: Input;
   private typed = false;
   private hintText?: Phaser.GameObjects.Text;
-  private helpText?: Phaser.GameObjects.Text;
   private resultText?: Phaser.GameObjects.Text;
   private timerEvent?: Phaser.Time.TimerEvent;
   private keyHandler?: (event: KeyboardEvent) => void;
@@ -179,18 +180,7 @@ export class CtrlSPuzzleScene extends BaseScene {
     });
     this.hintText.setResolution(TEXT_RESOLUTION);
 
-    this.helpText = this.add.text(
-      inner.x + inner.w / 2,
-      innerBottom - 8,
-      this.helpCopy(),
-      {
-        fontFamily: MATRIX_FONTS.PRIMARY,
-        fontSize: '7px',
-        color: MUTED,
-      },
-    );
-    this.helpText.setOrigin(0.5, 0.5);
-    this.helpText.setResolution(TEXT_RESOLUTION);
+    keyHint(this, inner.x + inner.w / 2, innerBottom - 8, this.helpKeys());
 
     this.resultText = this.add.text(inner.x + inner.w / 2, panelY + PANEL_HEIGHT / 2, '', {
       fontFamily: MATRIX_FONTS.PRIMARY,
@@ -207,11 +197,11 @@ export class CtrlSPuzzleScene extends BaseScene {
     this.startTimer();
   }
 
-  private helpCopy(): string {
+  private helpKeys(): KeyHint[] {
     if (this.isMultipleChoice()) {
-      return '1-4 select  ENTER submit  H hint  ESC give up';
+      return [['1-4', 'select'], ['enter', 'submit'], ['h', 'hint'], ['esc', 'give up']];
     }
-    return 'TYPE answer  ENTER submit  BKSP delete  H hint  ESC give up';
+    return [['type', 'answer'], ['enter', 'submit'], ['bksp', 'delete'], ['h', 'hint'], ['esc', 'give up']];
   }
 
   private isMultipleChoice(): boolean {
