@@ -949,6 +949,23 @@ describe('FroggerGameScene', () => {
     });
   });
 
+  describe('Lane layout under the HUD band', () => {
+    it('starts row 0 at y56 and ends the start row at y632 on the 640 canvas', () => {
+      scene.laneYPos = [];
+      scene.laneH = [];
+      scene.computeLaneLayout();
+      const last = GAME_CONFIG.GRID_ROWS - 1;
+      expect(GAME_CONFIG.HEIGHT).toBe(640);
+      expect(scene.laneYPos[0]).toBe(56);
+      expect(scene.laneYPos[last] + scene.laneH[last]).toBeCloseTo(632, 6);
+    });
+
+    it('puts a row centre at y56 plus half a cell before the layout is known', () => {
+      scene.laneYPos = [];
+      expect(scene.rowToY(0)).toBe(88);
+    });
+  });
+
   // -----------------------------------------------------------------------
   // R86.F3 — Kung Fu HUD positioning (regression tripwire)
   //

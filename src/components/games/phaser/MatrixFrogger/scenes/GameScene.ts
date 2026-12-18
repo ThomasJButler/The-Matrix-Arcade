@@ -1457,7 +1457,7 @@ export class FroggerGameScene extends BaseScene {
     }
     const avail = rows * GAME_CONFIG.CELL_SIZE;
     const norm = avail / total;
-    let y = 16;
+    let y = GAME_CONFIG.LANE_TOP;
     for (let r = 0; r < rows; r++) {
       this.laneH[r] = heights[r] * norm;
       this.laneYPos[r] = y;
@@ -1477,7 +1477,7 @@ export class FroggerGameScene extends BaseScene {
     if (this.laneYPos?.length > 0) {
       return this.laneYPos[row] + this.laneH[row] / 2;
     }
-    return row * GAME_CONFIG.CELL_SIZE + GAME_CONFIG.CELL_SIZE / 2 + 16;
+    return row * GAME_CONFIG.CELL_SIZE + GAME_CONFIG.CELL_SIZE / 2 + GAME_CONFIG.LANE_TOP;
   }
 
   // ---------------------------------------------------------------------------

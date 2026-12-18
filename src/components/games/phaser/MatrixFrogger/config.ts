@@ -17,7 +17,11 @@ import { HighScoreEntryScene } from '../../../../lib/phaser/scenes/HighScoreEntr
 export const GAME_CONFIG = {
   /** Game dimensions */
   WIDTH: 800,
-  HEIGHT: 600,
+  // 40 px over the old 600 hold the HUD band above the lanes
+  HEIGHT: 640,
+
+  /** Lanes start under the HUD band */
+  LANE_TOP: 56,
 
   /** Grid settings - 64x64 sprites */
   CELL_SIZE: 64,
