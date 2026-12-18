@@ -15,7 +15,7 @@ import { TOKENS, toNumber } from '../../../../../lib/phaser/ui/tokens';
 import { GAME_CONFIG, ACHIEVEMENTS } from '../config';
 import { createHud, type CloudJumperHud } from '../hud';
 import { BACKDROP_ALPHA, CLOUD_TINTS, type PickupKind } from '../look';
-import { quietly } from '../quiet';
+import { quietly } from '../../../../../lib/phaser/ui/quiet';
 
 /** Cloud types */
 type CloudType = 'normal' | 'moving' | 'disappearing' | 'storm';

@@ -1,6 +1,7 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { MATRIX_FONTS } from '@/lib/phaser/types';
 import { plate } from '@/lib/phaser/ui/plate';
+import { quietly } from '@/lib/phaser/ui/quiet';
 import { TOKENS } from '@/lib/phaser/ui/tokens';
 
 // centred on the canvas, well right of the bird at x80
@@ -17,29 +18,12 @@ const pulse = (ms: number): number => 0.65 + 0.15 * Math.sin((ms / 1000) * Math.
 // a slow 4 px hover, once a second, level again on each whole second
 export const bobAt = (ms: number): number => 4 * Math.sin((ms / 1000) * Math.PI * 2);
 
-// the old countdown made one Text; these three take their draws elsewhere
-let own = 7;
-const ownRandom = (): number => {
-  own = (own * 16807) % 2147483647;
-  return own / 2147483647;
-};
-
-const quietly = <T,>(make: () => T, oldTexts: number): T => {
-  const real = Math.random;
-  Math.random = ownRandom;
-  try {
-    return make();
-  } finally {
-    Math.random = real;
-    for (let i = 0; i < oldTexts; i++) Phaser.Utils.String.UUID();
-  }
-};
-
 export interface Intro {
   count: (left: number, ms: number) => void;
   hide: () => void;
 }
 
+// the old countdown made one Text; these three take their draws elsewhere
 export const createIntro = (scene: Phaser.Scene): Intro => quietly(() => {
   const style = { fontFamily: MATRIX_FONTS.PRIMARY, fontSize: '10px' };
   const board = plate(scene, { ...PLATE, label: 'TAKE CONTROL IN', value: INTRO_SECONDS.first, align: 'center', depth: DEPTH });

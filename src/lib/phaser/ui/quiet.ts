@@ -7,7 +7,7 @@ const ownRandom = (): number => {
   return own / 2147483647;
 };
 
-// a Text takes a UUID of draws; the seeded clouds count on the old ones
+// a Text takes a UUID of draws; a seeded run counts on the old ones
 export const quietly = <T>(make: () => T, oldTexts: number): T => {
   const real = Math.random;
   Math.random = ownRandom;

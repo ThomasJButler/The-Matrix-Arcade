@@ -6,7 +6,7 @@ import { MenuScene } from '../../../../../lib/phaser/scenes/MenuScene';
 import { SCENE_KEYS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
 import { MUTED, TOKENS, toNumber } from '../../../../../lib/phaser/ui/tokens';
 import { CLOUD_NAMES, CLOUD_TINTS, type CloudKind } from '../look';
-import { quietly } from '../quiet';
+import { quietly } from '../../../../../lib/phaser/ui/quiet';
 
 // the key lines meet in the middle, the whole block centred
 const KEYS = { gap: 16, y: 208 };
