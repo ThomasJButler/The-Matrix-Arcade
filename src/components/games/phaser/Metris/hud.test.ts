@@ -132,4 +132,16 @@ describe('Metris HUD', () => {
     hud.levelUp(2);
     expect(made.filter((o) => o.type === 'Text').length).toBe(texts);
   });
+
+  it('recolours the bullet-time words only when the state changes, since a Text redraws its canvas on every recolour', () => {
+    const { scene, shown } = fakeScene({ key: 'GameScene' });
+    const hud = createHud(scene);
+    const label = shown('Text').find((t) => t.text === 'BULLET TIME [B]')!;
+    let recoloured = 0;
+    const setColor = label.setColor.bind(label);
+    label.setColor = (c: string) => { recoloured++; return setColor(c); };
+    for (let time = 0; time < 5; time++) hud.update({ ...calm, time });
+    hud.update({ ...calm, ready: true, charge: 1 });
+    expect(recoloured).toBe(1);
+  });
 });

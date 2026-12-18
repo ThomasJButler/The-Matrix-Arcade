@@ -158,6 +158,7 @@ export const createHud = (scene: Phaser.Scene): MetrisHud => {
   const meterLabel = words(scene, LEFT, METER.label, 'BULLET TIME [B]');
   const meter = bar(scene, { kind: 'energy', x: LEFT - 70, y: METER.bar, h: METER.h, value: 0 });
   const meterState = words(scene, LEFT, METER.state, '');
+  let meterColour: string = TOKENS.primary;
   const say = newsLine(scene);
   const danger = words(scene, RIGHT, 300, 'STACK HIGH', 10, TOKENS.error).setVisible(false);
   return {
@@ -171,9 +172,14 @@ export const createHud = (scene: Phaser.Scene): MetrisHud => {
       next.show(state.next, 1);
       const colour = state.active ? TOKENS.accent : state.ready ? TOKENS.warning : TOKENS.primary;
       const breathe = state.ready && !state.active ? pulse(state.time) : 1;
-      meterLabel.setColor(colour);
+      // a recolour redraws the Text's canvas, so only on a change
+      if (colour !== meterColour) {
+        meterLabel.setColor(colour);
+        meterState.setColor(colour);
+        meterColour = colour;
+      }
       meter.setValue(state.charge).setFillAlpha(breathe);
-      meterState.setColor(colour).setAlpha(breathe);
+      meterState.setAlpha(breathe);
       meterState.setText(state.active ? `${state.secondsLeft.toFixed(1)}s` : state.ready ? 'PRESS B' : '');
       danger.setVisible(state.danger).setAlpha(warn(state.time));
     },
