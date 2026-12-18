@@ -18,7 +18,7 @@ export const LANE_COLOURS = [COLOUR.primary, COLOUR.accent, COLOUR.warning, COLO
 
 export type Grade = 'perfect' | 'great' | 'good' | 'miss';
 
-// what each grade is called in, on the pop-up and on the hit's rings
+// what each grade is called in, on its plate and on the hit's rings
 export const GRADE_HEX: Record<Grade, string> = {
   perfect: TOKENS.accent,
   great: TOKENS.primary,

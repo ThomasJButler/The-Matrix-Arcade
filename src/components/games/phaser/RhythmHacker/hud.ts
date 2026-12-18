@@ -53,8 +53,8 @@ export interface TrackInfo {
 
 export interface RhythmHud {
   update: (state: HudState) => void;
-  // a grade on its plate in the left gutter, with the rings and shards over the lane
-  grade: (grade: Grade, lane: number, x: number, y: number) => void;
+  // a grade on its plate in the left gutter; rings and shards at x, y
+  grade: (grade: Grade, x: number, y: number) => void;
   // a combo milestone: news in the right gutter and a ring on every lane
   milestone: (combo: number) => void;
   // the end of the track: one toast and a ring on every lane
@@ -146,7 +146,7 @@ export const createHud = (scene: Phaser.Scene, track: TrackInfo, lanes: number[]
 
   return {
     update,
-    grade: (grade, lane, x, y) => {
+    grade: (grade, x, y) => {
       feel.hit(grade, x, y);
       clear?.remove();
       verdict.setValue(grade.toUpperCase()).setColour(GRADE_HEX[grade]).setVisible(true);

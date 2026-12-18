@@ -577,7 +577,7 @@ export class RhythmHackerGameScene extends BaseScene {
     }
 
     // Show grade, with its rings and shards
-    this.showGrade(grade, note.lane, note.x);
+    this.showGrade(grade, note.x);
 
     // Remove note if not hold
     if (note.noteType !== 'hold' || grade === 'miss') {
@@ -611,10 +611,10 @@ export class RhythmHackerGameScene extends BaseScene {
 
     if (holdComplete) {
       this.score += this.calculateScore(50);
-      this.showGrade('great', note.lane, note.x);
+      this.showGrade('great', note.x);
     } else {
       this.combo = 0;
-      this.showGrade('miss', note.lane, note.x);
+      this.showGrade('miss', note.x);
     }
 
     this.removeNote(note);
@@ -640,9 +640,9 @@ export class RhythmHackerGameScene extends BaseScene {
     this.cameras.main.shake(shakeDuration, shakeIntensity);
   }
 
-  // one grade Text a lane, made with the HUD
-  private showGrade(grade: TimingGrade, lane: number, x: number): void {
-    this.hud.grade(grade, lane, x, GAME_CONFIG.NOTES.HIT_LINE_Y);
+  // the grade goes on the HUD's plate; x is the lane the rings burst on
+  private showGrade(grade: TimingGrade, x: number): void {
+    this.hud.grade(grade, x, GAME_CONFIG.NOTES.HIT_LINE_Y);
   }
 
   /**

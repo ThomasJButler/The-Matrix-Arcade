@@ -6,14 +6,6 @@ import { clock, createHud, HUD_DEPTH, type HudState } from './hud';
 // the mocked Phaser has no UUID, so the seeded-draw helper is stubbed
 vi.mock('@/lib/phaser/ui/quiet', () => ({ quietly: vi.fn(<T,>(make: () => T) => make()) }));
 
-// the fake lacks font sizes, which the grade pop-ups set
-Object.assign(FakeObject.prototype, {
-  setFontSize(this: FakeObject, size: string) {
-    this.fontSize = parseInt(size, 10);
-    return this;
-  },
-});
-
 const LANES = [227.5, 342.5, 457.5, 572.5];
 const TRACK = { name: 'CYBERPSYCHOTIC', difficulty: 'hard', bpm: 140 };
 
@@ -204,7 +196,7 @@ describe('Rhythm Hacker HUD', () => {
     const { shown, hud } = made();
     const back = () => plates(shown).find((p) => p.y > 400)!;
     expect(back().visible).toBe(false);
-    hud.grade(grade, 2, LANES[2], 560);
+    hud.grade(grade, LANES[2], 560);
     expect(back().visible).toBe(true);
     expect(text(shown, word).colour).toBe(colour);
     // the lanes start at x177, and the plate ends before them
@@ -217,8 +209,8 @@ describe('Rhythm Hacker HUD', () => {
   it('makes the grade plate once, and a later grade replaces the word on it', () => {
     const { shown, hud } = made();
     const before = [shown('Text').length, shown('NineSlice').length];
-    hud.grade('perfect', 1, LANES[1], 560);
-    hud.grade('miss', 2, LANES[2], 560);
+    hud.grade('perfect', LANES[1], 560);
+    hud.grade('miss', LANES[2], 560);
     expect([shown('Text').length, shown('NineSlice').length]).toEqual(before);
     expect(shown('Text').filter((t) => ['PERFECT', 'MISS'].includes(t.text)).map((t) => t.text)).toEqual(['MISS']);
   });
@@ -233,19 +225,26 @@ describe('Rhythm Hacker HUD', () => {
   it('takes the grade off after 900 ms, unless a newer one has replaced it', () => {
     const { shown, hud, advance } = made();
     const back = () => plates(shown).find((p) => p.y > 400)!;
-    hud.grade('good', 0, LANES[0], 560);
+    hud.grade('good', LANES[0], 560);
     advance(500);
-    hud.grade('great', 1, LANES[1], 560);
+    hud.grade('great', LANES[1], 560);
     advance(899);
     expect(back().visible).toBe(true);
     advance(1);
     expect(back().visible).toBe(false);
   });
 
+  it('rings the hit on its own lane at the hit line, told only where the note was', () => {
+    const { shown, hud } = made();
+    hud.grade('good', LANES[3], 560);
+    const rings = shown('Circle').filter((c) => c.visible);
+    expect(rings.map((c) => [c.x, c.y])).toEqual([[572.5, 560]]);
+  });
+
   it('draws the rings and shards of a hit and a milestone from a pool, so a long track makes no more', () => {
     const { shown, hud } = made();
     const before = shown('Circle').length + shown('Rectangle').length;
-    for (let i = 0; i < 300; i++) hud.grade(i % 4 === 0 ? 'miss' : 'perfect', i % 4, LANES[i % 4], 560);
+    for (let i = 0; i < 300; i++) hud.grade(i % 4 === 0 ? 'miss' : 'perfect', LANES[i % 4], 560);
     for (let i = 0; i < 20; i++) hud.milestone(25);
     expect(shown('Circle').length + shown('Rectangle').length).toBe(before);
   });
