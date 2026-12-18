@@ -41,6 +41,10 @@ The greys and the base colours below are the mapping in `build_prototype.py` (th
 - Ten games set `pixelArt: true`, so Phaser samples their textures NEAREST.
 - The `ui` atlas is set to LINEAR after it loads, in every game: `textures.get('ui').setFilter(LINEAR)`.
 - Pixel art (backdrops, sprites, effects) stays NEAREST. In RhythmHacker and CtrlSWorld, which are not `pixelArt`, set NEAREST on their pixel-art textures by hand, as CtrlS already does (G/scenes/BootScene.ts:66-75).
+### Backdrops
+- One rule for every game: a backdrop (a kit room, a city skyline, a parallax layer, anything drawn behind play) is a green tint at 0.15 or less (`setTint` with `--matrix-primary`, `setAlpha` 0.15 at most), and nothing in it is brighter than the HUD in front of it.
+- It is something you notice only when you look for it. Judge by the picture: take a play picture and read it. If a part of it still catches the eye behind a plate, it goes fainter, never brighter.
+- Metris, CodeBreaker and Matrix Invaders meet it (18 Dec 2026): their brightest backdrop pixel on screen is #002500 or darker, against plate outlines near #00F200. Every game after them follows it; a per-game Backdrop line below that says otherwise is out of date.
 
 ## Parts
 Names the code uses. Insets are in kit units, from the catalogue where it gives them; the rest are measured once and written in the manifest.
@@ -160,7 +164,7 @@ Everything passes through `scripts/skin/`, which writes per-game files to `publi
 | pack | used in | how (tint, size) | not used, and why |
 |---|---|---|---|
 | scrolling-city, Night layers 2-5 (576x324) | Matrix Invaders (still skyline), MatrixCloud (parallax), CloudJumper (far parallax) | each flat layer colour mapped to the dark ramp (#001800 to #003300); scaled to 800 wide, NEAREST | layer 1 sky (the camera colour shows through); Day sets; NeoJump (the layers tile sideways only) |
-| kit backdrops `bg_underground_server_room`, `bg_hacker_terminal_room` | CodeBreaker (server room), Metris and RhythmHacker (terminal room) | as they are; written at their native 480x270, drawn scaled with NEAREST at alpha 0.25 to 0.35 | the 1920x1080 copies (weight) |
+| kit backdrops `bg_underground_server_room`, `bg_hacker_terminal_room` | CodeBreaker (server room), Metris and RhythmHacker (terminal room) | written at their native 480x270, drawn scaled with NEAREST under the backdrop rule (The look) | the 1920x1080 copies (weight) |
 | Effects `3 Sparks` (48x48 x4) | Invaders, CodeBreaker, VortexPong, Metris, CloudJumper, NeoJump, MatrixFrogger, RhythmHacker | as they are, drawn 24 to 48 px | |
 | Effects `1 Smoke` (48x48 x4 or x6) | Invaders, Metris, MatrixCloud, NeoJump, AgentChase, MatrixFrogger | as they are | |
 | Effects `2 Blood`, `4 Particles`, `5 Other`, `6 Extra` | none | | blood not wanted; particles and portals are black on black; the runner is pink and side-on |
@@ -201,7 +205,7 @@ A wave shooter with a boss every fifth wave and bullet time. Canvas 800x450 (con
 - One toast slot at 0.38h replaces four floating banners (0.3h, 0.4h, 0.45h) and the 0.70h legend, so nothing stacks.
 #### Backdrop
 - Today: black, 30 rain glyphs, scanline Graphics at depth 8. `backdrop.png` is loaded but unused.
-- After: the same, plus a still city skyline (Night layers 2-3, tinted) along the bottom, about y330-450, alpha 0.6, below rain and scanlines.
+- After: the same, plus a still city skyline (Night layers 2-3, tinted) along the bottom, about y330-450, under the backdrop rule (green tint at 0.15), below rain and scanlines.
 #### Sprites, pickups and effects
 - Ship, invaders, boss, bullets: stay.
 - Bomb pickup: `icon.grenade`. Rapid fire: `icon.smg`. Both drawn 20x20 like today's circles.
@@ -242,7 +246,7 @@ Breakout with 12 levels, bosses on 5, 8 and 11, and bullet time. Canvas 800x450 
 - The boss bar stops following the boss sprite.
 #### Backdrop
 - Today: black, 8 rain glyphs, `frame_bg` tinted green at alpha 0.15 (GameScene.ts:123-129).
-- After: `bg_underground_server_room` at alpha 0.35 under the rain; `frame_bg` goes.
+- After: `bg_underground_server_room` in a green tint at 0.15 under the rain; `frame_bg` goes.
 #### Sprites, pickups and effects
 - Bricks, paddle, ball, agents, boss rectangle, power-up PNGs: stay.
 - Brick destroy and laser impact: Sparks in place of the Rectangle burst (:1281-1300).
@@ -342,7 +346,7 @@ Tetris with hold, next, ghost and a bullet-time meter. Canvas 800x450 (config.ts
 - The frame fits the 25 px margins: board x300-500, y25-425 (`GRID_X` 300, `GRID_Y` 25).
 #### Backdrop
 - Today: black and 8 rain glyphs.
-- After: `bg_hacker_terminal_room` at alpha 0.3 behind the rain; the board stays opaque so tiles read.
+- After: `bg_hacker_terminal_room` in a green tint at 0.15 behind the rain; the board stays opaque so tiles read.
 #### Sprites, pickups and effects
 - Tiles stay.
 - Line clear: Sparks along each cleared row. Hard drop: Smoke at the landing row.
@@ -545,7 +549,7 @@ A four-lane falling-note rhythm game on five tracks. Canvas 800x700 (config.ts:1
 - Pause stays dashbar-only (P is a lane key).
 #### Backdrop
 - Today: none; lane images, divider images and Graphics grid lines.
-- After: `bg_hacker_terminal_room` behind the lanes at alpha 0.25, scaled to cover 700 high (sides cropped), NEAREST.
+- After: `bg_hacker_terminal_room` behind the lanes in a green tint at 0.15 or less, scaled to cover 700 high (sides cropped), NEAREST.
 #### Sprites, pickups and effects
 - Notes, holds, tails, keys: stay.
 - Hit particles: Sparks in place of the pink, purple and yellow firework frames; the miss effect keeps its generated fallback.

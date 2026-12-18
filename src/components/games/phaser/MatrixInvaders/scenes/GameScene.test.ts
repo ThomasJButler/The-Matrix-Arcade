@@ -190,6 +190,7 @@ function createTestScene(): any {
         setAlpha: vi.fn().mockReturnThis(),
         setAngle: vi.fn().mockReturnThis(),
         setOrigin: vi.fn().mockReturnThis(),
+        setTint: vi.fn().mockReturnThis(),
         destroy: vi.fn(),
       };
       return img;
@@ -260,11 +261,12 @@ describe('MatrixInvadersGameScene', () => {
       return scene.add.image.mock.calls.filter((c: unknown[]) => c[2] === 'invaders_skyline');
     };
 
-    it('stands the skyline along the bottom at 0.3, far back and under the rain, when the checkout has it', () => {
+    it('stands the skyline along the bottom in green at 0.15, far back and under the rain, when the checkout has it', () => {
       expect(skyline(true)).toEqual([[400, 450, 'invaders_skyline']]);
       const img = scene.add.image.mock.results.at(-1).value;
       expect(img.setOrigin).toHaveBeenCalledWith(0.5, 1);
-      expect(img.setAlpha).toHaveBeenCalledWith(0.3);
+      expect(img.setTint).toHaveBeenCalledWith(0x00ff00);
+      expect(img.setAlpha).toHaveBeenCalledWith(0.15);
       // the rain's glyphs sit at depth 0
       expect(img.setDepth.mock.calls[0][0]).toBeLessThan(0);
     });

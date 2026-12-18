@@ -131,7 +131,7 @@ export class MatrixInvadersGameScene extends BaseScene {
   // under the rain (depth 0), and only when the free pack is on disk
   private createSkyline(): void {
     if (!this.textures.exists('invaders_skyline')) return;
-    this.add.image(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT, 'invaders_skyline').setOrigin(0.5, 1).setAlpha(0.3).setDepth(-1);
+    this.add.image(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT, 'invaders_skyline').setOrigin(0.5, 1).setTint(toNumber(TOKENS.primary)).setAlpha(0.15).setDepth(-1);
   }
 
   // R85.I7: horizontal CRT scanlines painted as a single Graphics object.

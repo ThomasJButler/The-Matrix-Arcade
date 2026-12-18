@@ -136,9 +136,10 @@ export class MetrisGameScene extends BaseScene {
 
   private createBackdrop(): void {
     if (!this.textures.exists('bg_terminal_room')) return;
-    // the map's 0.3 fought the plates; the board stays opaque either way
+    // one hue and faint, or its lit monitors outshine the plates
     this.add.image(C.WIDTH / 2, C.HEIGHT / 2, 'bg_terminal_room')
       .setDisplaySize(C.WIDTH, C.HEIGHT)
+      .setTint(toNumber(TOKENS.primary))
       .setAlpha(0.15)
       .setDepth(-2);
   }

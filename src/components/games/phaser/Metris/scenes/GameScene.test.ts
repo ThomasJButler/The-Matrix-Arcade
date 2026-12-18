@@ -894,6 +894,18 @@ describe('MetrisGameScene', () => {
     });
   });
 
+  describe('Backdrop', () => {
+    it('lays the terminal room behind everything in green at 0.15, so its lit monitors sit back', () => {
+      scene.textures.exists = (key: string) => key === 'bg_terminal_room';
+      scene.createBackdrop();
+      const bg = scene.add.image.mock.results.at(-1).value;
+      expect(scene.add.image.mock.calls.at(-1)).toEqual([C.WIDTH / 2, C.HEIGHT / 2, 'bg_terminal_room']);
+      expect(bg.setTint).toHaveBeenCalledWith(0x00ff00);
+      expect(bg.setAlpha).toHaveBeenCalledWith(0.15);
+      expect(bg.setDepth).toHaveBeenCalledWith(-2);
+    });
+  });
+
   describe('The board', () => {
     it('draws its grid lines under the tiles, in the secondary token, so they never cross a piece', () => {
       scene.drawPlayfield();
