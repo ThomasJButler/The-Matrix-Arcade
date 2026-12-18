@@ -120,11 +120,11 @@ export class CtrlSPuzzleScene extends BaseScene {
     let down = insets.top + (this.puzzle.timeLimit ? TIMER_ROW : 0);
     if (this.puzzle.context) {
       this.contextText = this.add.text(contentX, down, this.puzzle.context, {
-        fontFamily: MATRIX_FONTS.MONO,
-        fontSize: '11px',
+        fontFamily: MATRIX_FONTS.PRIMARY,
+        fontSize: '9px',
         color: MUTED,
         wordWrap: { width: contentW },
-        lineSpacing: 2,
+        lineSpacing: 5,
       });
       this.contextText.setResolution(TEXT_RESOLUTION);
       down += this.contextText.height + 16;
