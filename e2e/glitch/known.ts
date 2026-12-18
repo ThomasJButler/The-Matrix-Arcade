@@ -29,12 +29,6 @@ export const KNOWN_GLITCHES: KnownGlitch[] = [
     fault: missing('cloud_base'),
     reason: 'BootScene loads a cloud_base image that is not in public/; its turn swaps the art',
   },
-  ...['LEVEL', 'LINES', 'COMBO'].map((label): KnownGlitch => ({
-    game: 'metris',
-    state: 'play',
-    fault: `text over text in GameScene: "#" and "${label}"`,
-    reason: 'the stat value above runs into the next label; its turn puts the stats on plates',
-  })),
   {
     game: 'neo-jump',
     state: 'menu',

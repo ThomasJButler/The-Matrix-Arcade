@@ -290,3 +290,30 @@ test('Vortex Pong: RALLY clears the scores and the power-up row never meets the 
   for (const slot of of('slot')) expect(apart(slot.bounds, toast.bounds), 'a power-up against the toast').toBe(true);
   expect(partFaults(parts, { w: 800, h: 450 }), 'HUD parts against each other').toEqual([]);
 });
+
+// the map's checks for Metris: plates and previews apart, news off the board
+const BOARD = { x: 300, y: 25, w: 200, h: 400 };
+
+test('Metris: a 7-digit score fits its plate, the previews clear the plates, and news stays off the board', async ({ page }) => {
+  test.setTimeout(60_000);
+  const metris = GAMES.find((g) => g.id === 'metris')!;
+  await openPortal(page, metris);
+  await reachPlay(page, metris);
+  // the widest numbers and the longest news line
+  await page.evaluate(() => {
+    const game = (window as unknown as { __PHASER_GAME__: { scene: { getScene: (k: string) => unknown } } }).__PHASER_GAME__;
+    const scene = game.scene.getScene('GameScene') as { score: number; highScore: number; hud: { cleared: (l: number, p: number, c: number) => void } };
+    scene.score = 1_234_567;
+    scene.highScore = 9_876_543;
+    scene.hud.cleared(4, 99_999, 12);
+  });
+  await page.waitForTimeout(300);
+  const parts = await page.evaluate(() => (
+    ((window as unknown as { __UI_ELEMENTS__?: Part[] }).__UI_ELEMENTS__ ?? []).filter((e) => e.scene === 'GameScene')
+  ));
+  const score = parts.find((p) => p.name === 'SCORE')!;
+  expect(score.textWidth, 'SCORE 1234567 inside the slashes').toBeLessThanOrEqual(score.innerWidth);
+  const apart = (a: Part['bounds'], b: Part['bounds']) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  for (const p of parts.filter((q) => q.part !== 'panel.screen')) expect(apart(p.bounds, BOARD), `${p.part} ${p.name} against the board`).toBe(true);
+  expect(partFaults(parts, { w: 800, h: 450 }), 'HUD parts against each other').toEqual([]);
+});
