@@ -223,7 +223,7 @@ test('Matrix Invaders: the top row and the boss bar keep to their bands, one toa
   expect(Math.max(most, toasts(boss.parts).length), 'toasts at once').toBeLessThanOrEqual(1);
 });
 
-// the map's own checks for CodeBreaker: one top band, the bottom band's bars apart
+// the map's checks for CodeBreaker: one top band, bottom bars apart
 const codeBreakerNow = (page: Page) => page.evaluate(() => (
   ((window as unknown as { __UI_ELEMENTS__?: Part[] }).__UI_ELEMENTS__ ?? []).filter((e) => e.scene === 'GameScene')
 ));
