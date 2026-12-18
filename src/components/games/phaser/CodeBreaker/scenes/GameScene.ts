@@ -1,12 +1,11 @@
 import Phaser from 'phaser';
 import { BaseScene } from '@/lib/phaser/scenes/BaseScene';
-import { SCENE_KEYS, MATRIX_COLORS, MATRIX_FONTS, SOUND_KEYS, REGISTRY_KEYS } from '@/lib/phaser/types';
+import { SCENE_KEYS, MATRIX_COLORS, SOUND_KEYS, REGISTRY_KEYS } from '@/lib/phaser/types';
 import {
   GAME_CONFIG,
   ACHIEVEMENTS,
   BRICK_DEFS,
   POWERUP_DEFS,
-  POWERUP_LEGEND,
   LEVELS,
   getBrickType,
   type BrickState,
@@ -18,6 +17,7 @@ import {
   type BossState,
   type PowerUpType,
 } from '../config';
+import { createHud, type CodeBreakerHud, type Timer } from '../hud';
 
 export class CodeBreakerGameScene extends BaseScene {
   private paddle!: Phaser.GameObjects.Sprite;
@@ -55,6 +55,10 @@ export class CodeBreakerGameScene extends BaseScene {
   private bulletTimeActive = false;
   private firewallActive = false;
   private laserTimer = 0;
+  // scene time each timed effect runs out, for the HUD's bars
+  private endsAt: Partial<Record<'bulletTime' | 'widePaddle' | 'laser', number>> = {};
+  // a second pickup restarts the first's clock instead of racing it
+  private offTimers: Partial<Record<'widePaddle' | 'laser', Phaser.Time.TimerEvent>> = {};
 
   private isGameOver = false;
   private isLevelComplete = false;
@@ -82,27 +86,8 @@ export class CodeBreakerGameScene extends BaseScene {
   // otherwise suppress the very first brick hit of a run).
   private lastBrickSfxAt = Number.NEGATIVE_INFINITY;
 
-  private scoreText!: Phaser.GameObjects.Text;
-  private livesText!: Phaser.GameObjects.Text;
-  private levelText!: Phaser.GameObjects.Text;
-  private comboText!: Phaser.GameObjects.Text;
-  private highScoreText!: Phaser.GameObjects.Text;
-  private bulletTimeText!: Phaser.GameObjects.Text;
-  // R87.K6 — manual bullet-time HUD: label text + meter bar Graphics.
-  // Label flips colour between PRIMARY (charging), YELLOW (full-ready), and
-  // CYAN (active). Bar width scales with bulletTimeMeter / MAX.
-  private bulletTimeMeterText!: Phaser.GameObjects.Text;
-  private bulletTimeMeterBar!: Phaser.GameObjects.Graphics;
-  private levelCompleteText!: Phaser.GameObjects.Text;
+  private hud!: CodeBreakerHud;
   private attachHintText!: Phaser.GameObjects.Text;
-
-  // R87.K7 — on-pickup power-up legend overlay. Owning the cohort as an array
-  // makes the back-to-back-pickup guard trivial: the fade-out onComplete
-  // captures `targets = this.powerUpLegend`; if a second pickup lands mid-fade
-  // it rebuilds `this.powerUpLegend` to a fresh array, so the stale onComplete
-  // destroys only its own cohort and never touches the new one.
-  private powerUpLegend: Phaser.GameObjects.Text[] = [];
-  private powerUpLegendHideTimer?: Phaser.Time.TimerEvent;
 
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private spaceKey!: Phaser.Input.Keyboard.Key;
@@ -143,7 +128,7 @@ export class CodeBreakerGameScene extends BaseScene {
   private resetState(): void {
     this.score = 0;
     this.lives = GAME_CONFIG.LIVES;
-    this.level = 1;
+    this.level = this.testStartLevel() ?? 1;
     this.combo = 0;
     this.agentsKilled = 0;
     this.bulletTimeUses = 0;
@@ -157,6 +142,8 @@ export class CodeBreakerGameScene extends BaseScene {
     this.bulletTimeActive = false;
     this.firewallActive = false;
     this.laserTimer = 0;
+    this.endsAt = {};
+    this.offTimers = {};
     this.highScore = 0;
     const saveSystem = this.registry.get(REGISTRY_KEYS.SAVE_SYSTEM);
     if (saveSystem) {
@@ -178,12 +165,13 @@ export class CodeBreakerGameScene extends BaseScene {
     this.bossBullets = [];
     this.firewall = null;
     this.portal = null;
-    // R87.K7 — clear any legend state carried across scene restart. Refs are
-    // stale after a full restart (Phaser destroys the Text nodes automatically
-    // via scene teardown) but the array + timer field must be reset to avoid
-    // a re-entry activation reading a dead reference.
-    this.powerUpLegend = [];
-    this.powerUpLegendHideTimer = undefined;
+  }
+
+  // the glitch run starts at a boss with ?level=5; players never see this
+  private testStartLevel(): number | undefined {
+    if (typeof window === 'undefined' || !(window as { __TEST__?: boolean }).__TEST__) return undefined;
+    const level = Number.parseInt(new URLSearchParams(window.location.search).get('level') ?? '', 10);
+    return level > 0 ? Math.min(level, GAME_CONFIG.TOTAL_LEVELS) : undefined;
   }
 
   // -- Paddle --
@@ -286,9 +274,8 @@ export class CodeBreakerGameScene extends BaseScene {
 
     if (this.boss) {
       this.boss.sprite.destroy();
-      this.boss.healthBar.destroy();
-      this.boss.healthBg.destroy();
       this.boss = null;
+      this.hud.hideBoss();
     }
     if (this.firewall) {
       this.firewall.destroy();
@@ -313,22 +300,15 @@ export class CodeBreakerGameScene extends BaseScene {
   private spawnBoss(): void {
     const health = GAME_CONFIG.BOSS_BASE_HEALTH + (this.level - 1) * GAME_CONFIG.BOSS_HEALTH_PER_LEVEL;
     const sprite = this.add.rectangle(
-      GAME_CONFIG.WIDTH / 2, 30,
+      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.BOSS_Y,
       GAME_CONFIG.BOSS_WIDTH, GAME_CONFIG.BOSS_HEIGHT,
       0x880000
     );
     sprite.setDepth(4);
     sprite.setStrokeStyle(2, MATRIX_COLORS.RED);
 
-    const healthBg = this.add.graphics();
-    healthBg.setDepth(10);
-    const healthBar = this.add.graphics();
-    healthBar.setDepth(10);
-
     this.boss = {
       sprite,
-      healthBar,
-      healthBg,
       health,
       maxHealth: health,
       value: GAME_CONFIG.BOSS_VALUE,
@@ -338,50 +318,16 @@ export class CodeBreakerGameScene extends BaseScene {
       speed: GAME_CONFIG.BOSS_SPEED,
       fireTimer: 0,
     };
+    this.hud.showBoss();
+    this.hud.say('bossIncoming');
   }
 
   // -- HUD --
 
   private createHUD(): void {
-    this.scoreText = this.createMatrixText(10, 8, 'SCORE: 0', 9);
-    this.scoreText.setOrigin(0, 0);
-
-    this.levelText = this.createMatrixText(10, 24, 'LEVEL: 1', 9);
-    this.levelText.setOrigin(0, 0);
-
-    this.comboText = this.createMatrixText(10, 40, '', 8, MATRIX_COLORS.CYAN_HEX);
-    this.comboText.setOrigin(0, 0);
-
-    this.highScoreText = this.createMatrixText(GAME_CONFIG.WIDTH - 10, 8, 'HI: 0', 9);
-    this.highScoreText.setOrigin(1, 0);
-
-    this.livesText = this.createMatrixText(GAME_CONFIG.WIDTH - 10, 24, `LIVES: ${this.lives}`, 9);
-    this.livesText.setOrigin(1, 0);
-
-    this.bulletTimeText = this.createMatrixText(
-      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT * 0.45, 'BULLET TIME', 12, MATRIX_COLORS.MAGENTA_HEX
-    );
-    this.bulletTimeText.setVisible(false);
-    this.bulletTimeText.setDepth(100);
-
-    // R87.K6 — manual bullet-time HUD at top-centre. Label + meter bar sit
-    // above the bricks (y=8-30) so they read from the play area without
-    // overlapping any existing HUD line (SCORE/LEVEL/HI/LIVES all live in
-    // the corners at y=8-40).
-    this.bulletTimeMeterText = this.createMatrixText(
-      GAME_CONFIG.WIDTH / 2, 8, 'BULLET TIME: 0%', 8, MATRIX_COLORS.PRIMARY_HEX
-    );
-    this.bulletTimeMeterText.setOrigin(0.5, 0);
-    this.bulletTimeMeterText.setDepth(100);
-
-    this.bulletTimeMeterBar = this.add.graphics();
-    this.bulletTimeMeterBar.setDepth(100);
-
-    this.levelCompleteText = this.createMatrixText(
-      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT * 0.4, '', 14
-    );
-    this.levelCompleteText.setVisible(false);
-    this.levelCompleteText.setDepth(100);
+    this.hud = createHud(this);
+    // play's first update waits out the countdown
+    this.updateHUD();
 
     this.attachHintText = this.createMatrixText(
       GAME_CONFIG.WIDTH / 2, GAME_CONFIG.PADDLE_Y - 30, 'PRESS SPACE TO LAUNCH', 8, MATRIX_COLORS.CYAN_HEX
@@ -555,12 +501,12 @@ export class CodeBreakerGameScene extends BaseScene {
     this.bulletTimeActive = true;
     this.bulletTimeMeter = 0;
     this.bulletTimeUses++;
-    this.bulletTimeText.setVisible(true);
+    this.hud.say('slowMo');
+    this.endsAt.bulletTime = this.time.now + POWERUP_DEFS.bulletTime.duration;
     this.playSound(SOUND_KEYS.SPECIAL_ABILITY);
 
     this.time.delayedCall(POWERUP_DEFS.bulletTime.duration, () => {
       this.bulletTimeActive = false;
-      this.bulletTimeText.setVisible(false);
     });
   }
 
@@ -569,10 +515,12 @@ export class CodeBreakerGameScene extends BaseScene {
   // BULLET_TIME_METER_MAX so back-to-back destruction during an already-full
   // meter doesn't silently overflow.
   private addBulletTimeCharge(amount: number): void {
+    const was = this.bulletTimeMeter;
     this.bulletTimeMeter = Math.min(
       GAME_CONFIG.BULLET_TIME_METER_MAX,
       this.bulletTimeMeter + amount,
     );
+    if (was < GAME_CONFIG.BULLET_TIME_METER_MAX && this.bulletTimeMeter === GAME_CONFIG.BULLET_TIME_METER_MAX) this.hud.say('slowMoReady');
   }
 
   private handleLaserFiring(dt: number): void {
@@ -629,7 +577,7 @@ export class CodeBreakerGameScene extends BaseScene {
       const laser = this.lasers[i];
       laser.sprite.y += laser.vy * dt;
 
-      if (laser.sprite.y < -10) {
+      if (laser.sprite.y - GAME_CONFIG.LASER_HEIGHT / 2 < GAME_CONFIG.CEILING_Y) {
         laser.sprite.destroy();
         this.lasers.splice(i, 1);
       }
@@ -688,7 +636,7 @@ export class CodeBreakerGameScene extends BaseScene {
       this.fireBossBullet();
     }
 
-    this.drawBossHealthBar();
+    this.hud.setBoss(Math.max(0, this.boss.health / this.boss.maxHealth), this.time.now);
   }
 
   private fireBossBullet(): void {
@@ -725,28 +673,6 @@ export class CodeBreakerGameScene extends BaseScene {
         this.bossBullets.splice(i, 1);
       }
     }
-  }
-
-  private drawBossHealthBar(): void {
-    if (!this.boss) return;
-
-    const barWidth = 100;
-    const barHeight = 6;
-    const x = this.boss.sprite.x - barWidth / 2;
-    const y = this.boss.sprite.y - this.boss.height / 2 - 10;
-    const healthPct = Math.max(0, this.boss.health / this.boss.maxHealth);
-
-    let color = MATRIX_COLORS.PRIMARY;
-    if (healthPct < 0.25) color = MATRIX_COLORS.RED;
-    else if (healthPct < 0.5) color = MATRIX_COLORS.YELLOW;
-
-    this.boss.healthBg.clear();
-    this.boss.healthBg.fillStyle(MATRIX_COLORS.DARK_GREY, 1);
-    this.boss.healthBg.fillRect(x, y, barWidth, barHeight);
-
-    this.boss.healthBar.clear();
-    this.boss.healthBar.fillStyle(color, 1);
-    this.boss.healthBar.fillRect(x, y, barWidth * healthPct, barHeight);
   }
 
   // -- Collision detection --
@@ -864,8 +790,8 @@ export class CodeBreakerGameScene extends BaseScene {
         ball.vx = -Math.abs(ball.vx);
       }
 
-      if (ball.sprite.y - ballR <= 0) {
-        ball.sprite.y = ballR;
+      if (ball.sprite.y - ballR <= GAME_CONFIG.CEILING_Y) {
+        ball.sprite.y = GAME_CONFIG.CEILING_Y + ballR;
         ball.vy = Math.abs(ball.vy);
       }
     }
@@ -1106,9 +1032,9 @@ export class CodeBreakerGameScene extends BaseScene {
     this.reportScore(this.score, this.highScore);
 
     this.boss.sprite.destroy();
-    this.boss.healthBar.destroy();
-    this.boss.healthBg.destroy();
     this.boss = null;
+    this.hud.hideBoss();
+    this.hud.say('bossDown');
 
     for (const b of this.bossBullets) b.sprite.destroy();
     this.bossBullets = [];
@@ -1132,7 +1058,6 @@ export class CodeBreakerGameScene extends BaseScene {
     this.lives--;
     this.combo = 0;
     this.ballLostThisLevel = true;
-    this.livesText.setText(`LIVES: ${this.lives}`);
     this.playSound(SOUND_KEYS.HIT);
     this.cameras.main.shake(200, 0.005);
 
@@ -1141,6 +1066,8 @@ export class CodeBreakerGameScene extends BaseScene {
       return;
     }
 
+    this.hud.say('lifeLost', this.lives);
+    this.cameras.main.flash(120, 0xff, 0x33, 0x66);
     this.isBallAttached = true;
     this.spawnBall(true);
     this.attachHintText.setVisible(true);
@@ -1176,6 +1103,7 @@ export class CodeBreakerGameScene extends BaseScene {
         repeat: -1,
       });
       this.playSound(SOUND_KEYS.LEVEL_UP);
+      this.hud.say('portal');
       return;
     }
   }
@@ -1191,8 +1119,7 @@ export class CodeBreakerGameScene extends BaseScene {
 
     if (this.level >= GAME_CONFIG.TOTAL_LEVELS) {
       this.tryUnlockAchievement(ACHIEVEMENTS.LEVEL_10);
-      this.levelCompleteText.setText('SIMULATION ESCAPED!\nYOU ARE FREE');
-      this.levelCompleteText.setVisible(true);
+      this.hud.say('escaped');
 
       this.time.delayedCall(GAME_CONFIG.LEVEL_TRANSITION_DELAY, () => {
         this.handleGameOver('escaped');
@@ -1200,12 +1127,10 @@ export class CodeBreakerGameScene extends BaseScene {
       return;
     }
 
-    this.levelCompleteText.setText(`LEVEL ${this.level} COMPLETE`);
-    this.levelCompleteText.setVisible(true);
+    this.hud.say('levelComplete', this.level);
     this.playSound(SOUND_KEYS.LEVEL_UP);
 
     this.time.delayedCall(GAME_CONFIG.LEVEL_TRANSITION_DELAY, () => {
-      this.levelCompleteText.setVisible(false);
       this.level++;
       this.isLevelComplete = false;
 
@@ -1335,11 +1260,8 @@ export class CodeBreakerGameScene extends BaseScene {
         break;
     }
 
-    // R87.K7 — surface the legend for 4s so the player learns what each
-    // pickup does. Called after the effect fires so a same-frame scene
-    // transition (e.g. EMP clearing the final brick) doesn't leak a fade
-    // tween into the post-level scene.
-    this.showPowerUpLegend(type);
+    // R87.K7 — say what the pickup does, so nobody has to guess
+    this.hud.say(type);
   }
 
   private activateMultiBall(): void {
@@ -1354,10 +1276,12 @@ export class CodeBreakerGameScene extends BaseScene {
 
   private activateWidePaddle(): void {
     this.widePaddleActive = true;
+    this.endsAt.widePaddle = this.time.now + POWERUP_DEFS.widePaddle.duration;
     this.paddleWidth = GAME_CONFIG.PADDLE_WIDE_WIDTH;
     this.updatePaddleTexture();
 
-    this.time.delayedCall(POWERUP_DEFS.widePaddle.duration, () => {
+    this.offTimers.widePaddle?.remove(false);
+    this.offTimers.widePaddle = this.time.delayedCall(POWERUP_DEFS.widePaddle.duration, () => {
       this.widePaddleActive = false;
       this.paddleWidth = GAME_CONFIG.PADDLE_WIDTH;
       this.updatePaddleTexture();
@@ -1366,10 +1290,12 @@ export class CodeBreakerGameScene extends BaseScene {
 
   private activateLaser(): void {
     this.laserActive = true;
+    this.endsAt.laser = this.time.now + POWERUP_DEFS.laser.duration;
     this.laserTimer = 0;
     this.updatePaddleTexture();
 
-    this.time.delayedCall(POWERUP_DEFS.laser.duration, () => {
+    this.offTimers.laser?.remove(false);
+    this.offTimers.laser = this.time.delayedCall(POWERUP_DEFS.laser.duration, () => {
       this.laserActive = false;
       this.updatePaddleTexture();
     });
@@ -1390,7 +1316,8 @@ export class CodeBreakerGameScene extends BaseScene {
 
     this.firewallActive = true;
     this.firewall = this.add.sprite(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.FIREWALL_Y, 'firewall');
-    this.firewall.setDepth(2);
+    // under the bottom band's bars, so the line runs behind them
+    this.firewall.setDepth(1);
   }
 
   private activateEMP(): void {
@@ -1411,94 +1338,11 @@ export class CodeBreakerGameScene extends BaseScene {
     this.cameras.main.flash(200, 0, 255, 255);
   }
 
-  // R87.K7 — on-pickup legend. Renders every power-up entry stacked vertically
-  // with the just-activated one at full alpha + its def colour, the rest at
-  // inactive alpha. Auto-hides after POWERUP_LEGEND.DISPLAY_MS. Fade-in and
-  // fade-out honour prefers-reduced-motion so motion-sensitive players get an
-  // instant-on / instant-off render without the 200/400 ms tweens.
-  private showPowerUpLegend(activatedType: PowerUpType): void {
-    this.clearPowerUpLegend();
-    const cx = GAME_CONFIG.WIDTH / 2;
-    const baseY = GAME_CONFIG.HEIGHT * POWERUP_LEGEND.BASE_Y_RATIO;
-    const reducedMotion = this.prefersReducedMotion();
-
-    POWERUP_LEGEND.ENTRIES.forEach((entry, i) => {
-      const def = POWERUP_DEFS[entry.type];
-      const isActive = entry.type === activatedType;
-      const colour = `#${def.color.toString(16).padStart(6, '0')}`;
-      const text = this.add.text(
-        cx,
-        baseY + i * POWERUP_LEGEND.LINE_HEIGHT,
-        `${entry.name} · ${entry.effect} · ${entry.duration}`,
-        {
-          fontFamily: MATRIX_FONTS.PRIMARY,
-          fontSize: '10px',
-          color: colour,
-          align: 'center',
-        },
-      );
-      text.setOrigin(0.5, 0.5);
-      text.setDepth(100);
-      const targetAlpha = isActive ? POWERUP_LEGEND.ACTIVE_ALPHA : POWERUP_LEGEND.INACTIVE_ALPHA;
-      if (reducedMotion) {
-        text.setAlpha(targetAlpha);
-      } else {
-        text.setAlpha(0);
-        this.tweens.add({
-          targets: text,
-          alpha: targetAlpha,
-          duration: POWERUP_LEGEND.FADE_IN_MS,
-          ease: 'Quad.easeOut',
-        });
-      }
-      this.powerUpLegend.push(text);
-    });
-
-    this.powerUpLegendHideTimer = this.time.delayedCall(
-      POWERUP_LEGEND.DISPLAY_MS,
-      () => this.hidePowerUpLegend(),
-    );
-  }
-
-  private hidePowerUpLegend(): void {
-    if (this.powerUpLegend.length === 0) return;
-    const targets = this.powerUpLegend;
-    if (this.prefersReducedMotion()) {
-      this.clearPowerUpLegend();
-      return;
-    }
-    this.tweens.add({
-      targets,
-      alpha: 0,
-      duration: POWERUP_LEGEND.FADE_OUT_MS,
-      onComplete: () => {
-        // Guard: a second pickup landing mid-fade will have already rebuilt
-        // `this.powerUpLegend`; only destroy the original cohort.
-        targets.forEach((t) => t.destroy());
-        if (this.powerUpLegend === targets) this.powerUpLegend = [];
-      },
-    });
-  }
-
-  private clearPowerUpLegend(): void {
-    this.powerUpLegendHideTimer?.remove(false);
-    this.powerUpLegendHideTimer = undefined;
-    if (this.powerUpLegend.length > 0) {
-      this.tweens.killTweensOf(this.powerUpLegend);
-      this.powerUpLegend.forEach((t) => t.destroy());
-      this.powerUpLegend = [];
-    }
-  }
-
-  private prefersReducedMotion(): boolean {
-    return typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
-  }
-
   private updatePaddleTexture(): void {
     if (this.laserActive) {
       this.paddle.setTexture('paddle_laser');
-      this.paddle.setDisplaySize(GAME_CONFIG.PADDLE_WIDTH, GAME_CONFIG.PADDLE_HEIGHT);
+      // the hitbox is paddleWidth, so a laser on a wide paddle looks wide
+      this.paddle.setDisplaySize(this.paddleWidth, GAME_CONFIG.PADDLE_HEIGHT);
     } else if (this.widePaddleActive) {
       this.paddle.setTexture('paddle_wide');
       this.paddle.setDisplaySize(GAME_CONFIG.PADDLE_WIDE_WIDTH, GAME_CONFIG.PADDLE_HEIGHT);
@@ -1510,54 +1354,38 @@ export class CodeBreakerGameScene extends BaseScene {
 
   // -- HUD --
 
-  private updateHUD(): void {
-    this.scoreText.setText(`SCORE: ${this.score}`);
-    this.levelText.setText(`LEVEL: ${this.level}`);
-    this.livesText.setText(`LIVES: ${this.lives}`);
-    this.comboText.setText(this.combo > 0 ? `COMBO: ${this.combo}x` : '');
-    this.highScoreText.setText(`HI: ${this.highScore}`);
-    this.updateBulletTimeHUD();
+  // 0 to 1 of a timed effect's time left
+  private leftOf(effect: 'bulletTime' | 'widePaddle' | 'laser'): number {
+    const left = ((this.endsAt[effect] ?? 0) - this.time.now) / POWERUP_DEFS[effect].duration;
+    return Phaser.Math.Clamp(left, 0, 1);
   }
 
-  // R87.K6 — paint the bullet-time meter label + bar at the top of the HUD.
-  // Label reads:
-  //   "BULLET TIME: ACTIVE"   (cyan)   — slow-mo running
-  //   "BULLET TIME: READY [B]" (yellow) — meter full, awaiting B press
-  //   "BULLET TIME: NN%"       (green)  — charging
-  // Bar fill colour mirrors the label so the state is legible even without
-  // reading the text. Clamped to BULLET_TIME_METER_MAX so overflow is
-  // impossible from any caller.
-  private updateBulletTimeHUD(): void {
-    const meterPct = this.bulletTimeMeter / GAME_CONFIG.BULLET_TIME_METER_MAX;
-    const isFull = this.bulletTimeMeter >= GAME_CONFIG.BULLET_TIME_METER_MAX;
+  // what the HUD shows under the paddle; a power-up ends in its last 2 s
+  private runningTimers(): Timer[] {
+    const timed = (type: 'widePaddle' | 'laser'): Timer => {
+      const left = this.leftOf(type);
+      return { type, left, ending: left * POWERUP_DEFS[type].duration < 2000 };
+    };
+    return [
+      ...(this.widePaddleActive ? [timed('widePaddle')] : []),
+      ...(this.laserActive ? [timed('laser')] : []),
+      ...(this.firewallActive ? [{ type: 'firewall' as const, left: 1, ending: false }] : []),
+    ];
+  }
 
-    if (this.bulletTimeActive) {
-      this.bulletTimeMeterText.setText('BULLET TIME: ACTIVE');
-      this.bulletTimeMeterText.setColor(MATRIX_COLORS.CYAN_HEX);
-    } else if (isFull) {
-      this.bulletTimeMeterText.setText('BULLET TIME: READY [B]');
-      this.bulletTimeMeterText.setColor(MATRIX_COLORS.YELLOW_HEX);
-    } else {
-      const pct = Math.floor(meterPct * 100);
-      this.bulletTimeMeterText.setText(`BULLET TIME: ${pct}%`);
-      this.bulletTimeMeterText.setColor(MATRIX_COLORS.PRIMARY_HEX);
-    }
-
-    const barW = 120;
-    const barH = 4;
-    const barX = GAME_CONFIG.WIDTH / 2 - barW / 2;
-    const barY = 22;
-    this.bulletTimeMeterBar.clear();
-    this.bulletTimeMeterBar.lineStyle(1, MATRIX_COLORS.PRIMARY, 0.6);
-    this.bulletTimeMeterBar.strokeRect(barX, barY, barW, barH);
-
-    const fillColor = this.bulletTimeActive
-      ? MATRIX_COLORS.CYAN
-      : isFull
-        ? MATRIX_COLORS.YELLOW
-        : MATRIX_COLORS.PRIMARY;
-    this.bulletTimeMeterBar.fillStyle(fillColor, 1);
-    this.bulletTimeMeterBar.fillRect(barX, barY, meterPct * barW, barH);
+  private updateHUD(): void {
+    const max = GAME_CONFIG.BULLET_TIME_METER_MAX;
+    this.hud.update({
+      score: this.score,
+      level: this.level,
+      highScore: this.highScore,
+      combo: this.combo,
+      lives: this.lives,
+      charge: this.bulletTimeActive ? this.leftOf('bulletTime') : this.bulletTimeMeter / max,
+      ready: this.bulletTimeMeter >= max,
+      time: this.time.now,
+      timers: this.runningTimers(),
+    });
   }
 
   // -- Achievements --
@@ -1630,8 +1458,6 @@ export class CodeBreakerGameScene extends BaseScene {
 
     if (this.boss) {
       this.boss.sprite.destroy();
-      this.boss.healthBar.destroy();
-      this.boss.healthBg.destroy();
       this.boss = null;
     }
     if (this.firewall) {
@@ -1642,10 +1468,6 @@ export class CodeBreakerGameScene extends BaseScene {
       this.portal.destroy();
       this.portal = null;
     }
-
-    // R87.K7 — flush any in-flight pickup legend so an ESC-mid-fade doesn't
-    // leave orphaned Text nodes + hide-timer refs dangling into the next scene.
-    this.clearPowerUpLegend();
 
     this.input.keyboard?.removeAllKeys(true);
     super.shutdown();

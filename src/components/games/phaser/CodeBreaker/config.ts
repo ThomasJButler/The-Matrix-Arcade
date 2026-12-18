@@ -38,18 +38,7 @@ export const POWERUP_DEFS: Record<PowerUpType, PowerUpDef> = {
   emp:        { color: 0xffffff, label: 'EMP',      duration: 0 },
 };
 
-// R87.K7 — power-up legend. Tom's 2026-04-22 playtest: *"we need some sort of
-// info about this before we start playing the game, because it's a bit of
-// guessing what power up is what."* The ENTRIES tuple doubles as the source
-// of truth for both the MenuScene panel (pre-game) and the on-pickup overlay
-// (in-game). Order mirrors POWERUP_DEFS declaration so a future power-up added
-// there surfaces in the legend without a second edit; ENTRIES.length should
-// equal the number of PowerUpType keys or the MenuScene test tripwire fires.
-//
-// BASE_Y_RATIO sits at 0.55 on the 450-px canvas (y=247): below the tallest
-// brick zone (9-row levels reach y≈248) and well above the paddle at y=420 —
-// the overlay can fire during play without visually occluding either the
-// brick stack or the paddle/ball interaction band.
+// R87.K7: the menu's legend, one entry per power-up, in POWERUP_DEFS order
 export interface PowerUpLegendEntry {
   type: PowerUpType;
   name: string;
@@ -59,13 +48,6 @@ export interface PowerUpLegendEntry {
 
 export const POWERUP_LEGEND: {
   readonly ENTRIES: readonly PowerUpLegendEntry[];
-  readonly DISPLAY_MS: number;
-  readonly FADE_IN_MS: number;
-  readonly FADE_OUT_MS: number;
-  readonly LINE_HEIGHT: number;
-  readonly BASE_Y_RATIO: number;
-  readonly ACTIVE_ALPHA: number;
-  readonly INACTIVE_ALPHA: number;
 } = {
   ENTRIES: [
     { type: 'multiBall',  name: 'MULTI',  effect: '+2 BALLS',      duration: 'NOW'   },
@@ -75,13 +57,6 @@ export const POWERUP_LEGEND: {
     { type: 'firewall',   name: 'WALL',   effect: 'CATCHES BALL',  duration: 'ONCE'  },
     { type: 'emp',        name: 'EMP',    effect: 'CLEARS NEARBY', duration: 'NOW'   },
   ],
-  DISPLAY_MS: 4000,
-  FADE_IN_MS: 200,
-  FADE_OUT_MS: 400,
-  LINE_HEIGHT: 12,
-  BASE_Y_RATIO: 0.55,
-  ACTIVE_ALPHA: 1,
-  INACTIVE_ALPHA: 0.55,
 };
 
 // -- State interfaces --
@@ -130,8 +105,6 @@ export interface ParticleState {
 
 export interface BossState {
   sprite: Phaser.GameObjects.Rectangle;
-  healthBar: Phaser.GameObjects.Graphics;
-  healthBg: Phaser.GameObjects.Graphics;
   health: number;
   maxHealth: number;
   value: number;
@@ -342,6 +315,9 @@ export const GAME_CONFIG = {
   // before you can react" feel in stacked rows. Must be <= 1.
   BALL_STEEP_ANGLE_DAMPEN: 0.93,
 
+  // the HUD's top band ends here, and the ball bounces off it
+  CEILING_Y: 24,
+
   // Bricks
   BRICK_WIDTH: 64,
   BRICK_HEIGHT: 18,
@@ -376,9 +352,12 @@ export const GAME_CONFIG = {
   BOSS_HEALTH_PER_LEVEL: 5,
   BOSS_WIDTH: 120,
   BOSS_HEIGHT: 24,
+  // centre: one px under the ceiling, so it ends on the top brick row's edge
+  BOSS_Y: 37,
   BOSS_SPEED: 100,
   BOSS_FIRE_INTERVAL: 2.5,
-  BOSS_BULLET_SPEED: 200,
+  // was 200 from y30; the boss sits 7 px lower now, so bullets take as long
+  BOSS_BULLET_SPEED: 196,
   BOSS_VALUE: 500,
 
   // Laser power-up

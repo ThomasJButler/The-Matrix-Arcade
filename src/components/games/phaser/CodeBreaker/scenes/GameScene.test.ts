@@ -14,6 +14,11 @@ import {
 
 const C = GAME_CONFIG;
 
+// the HUD draws with the kit, which this scene mock can't; hud.test.ts covers it
+vi.mock('../hud', () => ({
+  createHud: vi.fn(() => ({ update: vi.fn(), say: vi.fn(), showBoss: vi.fn(), setBoss: vi.fn(), hideBoss: vi.fn() })),
+}));
+
 function collectPrototypeMethods(cls: new (...args: unknown[]) => unknown): string[] {
   const methods: string[] = [];
   let proto = cls.prototype;
@@ -142,6 +147,7 @@ function createTestScene(): any {
     killAll: vi.fn(),
   };
   scene.time = {
+    now: 0,
     addEvent: vi.fn().mockReturnValue({ destroy: vi.fn(), delay: 0, remove: vi.fn() }),
     // R87.K7 — mock mirrors Phaser.Time.TimerEvent's `remove` API so
     // clearPowerUpLegend() can cancel the hide-timer without NPE-ing.
@@ -204,14 +210,13 @@ describe('CodeBreakerGameScene', () => {
     scene.livesText = createMockText();
     scene.comboText = createMockText();
     scene.highScoreText = createMockText();
-    scene.bulletTimeText = { ...createMockText(), visible: false };
     // R87.K6 — bullet-time HUD elements (label + meter bar). Present in
     // every test so updateHUD() can paint without NPE-ing when tests
     // exercise paths that flow through updateBulletTimeHUD.
     scene.bulletTimeMeterText = createMockText();
     scene.bulletTimeMeterBar = createMockGraphics();
-    scene.levelCompleteText = { ...createMockText(), visible: false };
     scene.attachHintText = createMockText();
+    scene.hud = { update: vi.fn(), say: vi.fn(), showBoss: vi.fn(), setBoss: vi.fn(), hideBoss: vi.fn() };
     scene.matrixRainGroup = { getChildren: () => [] };
 
     scene.cursors = {
@@ -418,6 +423,14 @@ describe('CodeBreakerGameScene', () => {
       call(scene, 'checkBallWallCollisions');
       expect(ball.vy).toBeGreaterThan(0);
     });
+
+    it('bounces off the foot of the HUD band at y24, so the plates never hide the ball', () => {
+      scene.isBallAttached = false;
+      const ball = { sprite: createMockCircle(200, 28), vx: 200, vy: -300 };
+      scene.balls = [ball];
+      call(scene, 'checkBallWallCollisions');
+      expect([ball.vy > 0, ball.sprite.y]).toEqual([true, 24 + C.BALL_RADIUS]);
+    });
   });
 
   describe('Brick Collision', () => {
@@ -592,11 +605,11 @@ describe('CodeBreakerGameScene', () => {
       expect(s(scene, 'bulletTimeUses')).toBe(0);
     });
 
-    it('shows bullet time text', () => {
+    it('says BULLET TIME in the HUD when it starts', () => {
       (Phaser.Input.Keyboard as Record<string, unknown>).JustDown = vi.fn().mockReturnValue(true);
       scene.bulletTimeKey = { isDown: true };
       call(scene, 'handleBulletTime');
-      expect(scene.bulletTimeText.setVisible).toHaveBeenCalledWith(true);
+      expect(scene.hud.say).toHaveBeenCalledWith('slowMo');
     });
 
     it('schedules deactivation', () => {
@@ -637,6 +650,13 @@ describe('CodeBreakerGameScene', () => {
     it('shakes camera on life loss', () => {
       call(scene, 'loseLife');
       expect(scene.cameras.main.shake).toHaveBeenCalled();
+    });
+
+    it('says how many lives are left, in the error token, and flashes it once', () => {
+      scene.lives = 3;
+      call(scene, 'loseLife');
+      expect(scene.hud.say).toHaveBeenCalledWith('lifeLost', 2);
+      expect(scene.cameras.main.flash).toHaveBeenCalledWith(120, 0xff, 0x33, 0x66);
     });
 
     it('triggers game over at 0 lives', () => {
@@ -735,6 +755,45 @@ describe('CodeBreakerGameScene', () => {
   });
 
   describe('Boss', () => {
+    it('puts the boss bar up in the HUD and says BOSS INCOMING as the boss lands', () => {
+      call(scene, 'spawnBoss');
+      expect(scene.hud.showBoss).toHaveBeenCalled();
+      expect(scene.hud.say).toHaveBeenCalledWith('bossIncoming');
+    });
+
+    it('feeds the HUD boss bar its health as 0 to 1', () => {
+      call(scene, 'spawnBoss');
+      scene.boss.health = scene.boss.maxHealth / 4;
+      call(scene, 'updateBoss', 0.016);
+      expect(scene.hud.setBoss).toHaveBeenLastCalledWith(0.25, 0);
+    });
+
+    it('takes the boss bar down and says BOSS DOWN when the boss falls, or the level clears', () => {
+      call(scene, 'spawnBoss');
+      scene.boss.health = 1;
+      call(scene, 'hitBoss', 1);
+      expect(scene.hud.hideBoss).toHaveBeenCalledTimes(1);
+      expect(scene.hud.say).toHaveBeenCalledWith('bossDown');
+      call(scene, 'spawnBoss');
+      call(scene, 'clearLevel');
+      expect(scene.hud.hideBoss).toHaveBeenCalledTimes(2);
+    });
+
+    it('gives a boss bullet at least as long to reach the paddle as before the boss moved down', () => {
+      // before: boss foot at y42, paddle top at y413, bullets at 200 px/s
+      const before = (413 - 42) / 200;
+      const foot = C.BOSS_Y + C.BOSS_HEIGHT / 2;
+      const top = C.PADDLE_Y - C.PADDLE_HEIGHT / 2;
+      expect((top - foot) / C.BOSS_BULLET_SPEED).toBeGreaterThanOrEqual(before);
+    });
+
+    it('spawns the boss between the HUD band and the top brick row', () => {
+      call(scene, 'spawnBoss');
+      const { sprite, height } = scene.boss;
+      expect(sprite.y - height / 2).toBeGreaterThanOrEqual(C.CEILING_Y);
+      expect(sprite.y + height / 2).toBeLessThanOrEqual(C.BRICK_OFFSET_Y);
+    });
+
     it('spawns boss on boss levels', () => {
       call(scene, 'spawnBoss');
       expect(s(scene, 'boss')).not.toBeNull();
@@ -838,6 +897,21 @@ describe('CodeBreakerGameScene', () => {
   });
 
   describe('Laser', () => {
+    it('ends a laser shot at the ceiling, under the HUD band', () => {
+      const shot = { sprite: createMockRect(400, C.CEILING_Y + 2, C.LASER_WIDTH, C.LASER_HEIGHT), vy: -C.LASER_SPEED };
+      scene.lasers = [shot];
+      call(scene, 'updateLasers', 0.01);
+      expect(s(scene, 'lasers')).toEqual([]);
+      expect(shot.sprite.destroy).toHaveBeenCalled();
+    });
+
+    it('draws the laser paddle as wide as the paddle really is while WIDE runs too', () => {
+      call(scene, 'activateWidePaddle');
+      call(scene, 'activateLaser');
+      expect(scene.paddle.setTexture).toHaveBeenLastCalledWith('paddle_laser');
+      expect(scene.paddle.setDisplaySize).toHaveBeenLastCalledWith(C.PADDLE_WIDE_WIDTH, C.PADDLE_HEIGHT);
+    });
+
     it('fires laser when active', () => {
       scene.laserActive = true;
       call(scene, 'fireLaser');
@@ -877,6 +951,11 @@ describe('CodeBreakerGameScene', () => {
   });
 
   describe('Firewall', () => {
+    it('draws the firewall under the HUD band it runs through, at depth 1', () => {
+      call(scene, 'activateFirewall');
+      expect(scene.firewall.setDepth).toHaveBeenCalledWith(1);
+    });
+
     it('catches ball at bottom', () => {
       scene.firewallActive = true;
       scene.firewall = createMockSprite(C.WIDTH / 2, C.FIREWALL_Y);
@@ -900,6 +979,22 @@ describe('CodeBreakerGameScene', () => {
       }];
       call(scene, 'checkLevelComplete');
       expect(s(scene, 'portal')).not.toBeNull();
+    });
+
+    it('says HIT THE PORTAL once, when the portal opens', () => {
+      scene.bricks = [];
+      call(scene, 'checkLevelComplete');
+      call(scene, 'checkLevelComplete');
+      expect(scene.hud.say.mock.calls).toEqual([['portal']]);
+    });
+
+    it('says LEVEL n COMPLETE as the level ends, or SIMULATION ESCAPED on the last', () => {
+      scene.level = 3;
+      call(scene, 'completeLevel');
+      expect(scene.hud.say).toHaveBeenLastCalledWith('levelComplete', 3);
+      scene.level = C.TOTAL_LEVELS;
+      call(scene, 'completeLevel');
+      expect(scene.hud.say).toHaveBeenLastCalledWith('escaped');
     });
 
     it('does not spawn portal while boss alive', () => {
@@ -1104,6 +1199,18 @@ describe('CodeBreakerGameScene', () => {
   });
 
   describe('Level Loading', () => {
+    it('starts at ?level=n only under the test flag, so the glitch run can reach a boss', () => {
+      const w = window as Window & { __TEST__?: boolean };
+      window.history.replaceState(null, '', '/?test=1&level=5');
+      call(scene, 'resetState');
+      expect(s(scene, 'level')).toBe(1);
+      w.__TEST__ = true;
+      call(scene, 'resetState');
+      expect(s(scene, 'level')).toBe(5);
+      delete w.__TEST__;
+      window.history.replaceState(null, '', '/');
+    });
+
     it('loads bricks from level layout', () => {
       call(scene, 'loadLevel', 1);
       expect(s(scene, 'bricks').length).toBeGreaterThan(0);
@@ -1143,34 +1250,75 @@ describe('CodeBreakerGameScene', () => {
   });
 
   describe('HUD Updates', () => {
-    it('updates score text', () => {
-      scene.score = 500;
-      call(scene, 'updateHUD');
-      expect(scene.scoreText.setText).toHaveBeenCalledWith('SCORE: 500');
+    const shown = () => scene.hud.update.mock.calls.at(-1)[0];
+
+    it('fills the HUD as it is made, so the countdown shows the real high score', () => {
+      scene.highScore = 700;
+      call(scene, 'createHUD');
+      expect(shown()).toMatchObject({ highScore: 700, level: 1, lives: C.LIVES });
     });
 
-    it('updates level text', () => {
-      scene.level = 3;
+    it('sends score, level, lives, high score and combo to the HUD', () => {
+      Object.assign(scene, { score: 500, level: 3, lives: 2, highScore: 900, combo: 5 });
       call(scene, 'updateHUD');
-      expect(scene.levelText.setText).toHaveBeenCalledWith('LEVEL: 3');
+      expect(shown()).toMatchObject({ score: 500, level: 3, lives: 2, highScore: 900, combo: 5 });
     });
 
-    it('updates lives text', () => {
-      scene.lives = 2;
+    it('sends the bullet-time meter as 0 to 1, and ready once it is full', () => {
+      scene.bulletTimeMeter = 40;
       call(scene, 'updateHUD');
-      expect(scene.livesText.setText).toHaveBeenCalledWith('LIVES: 2');
+      expect(shown()).toMatchObject({ charge: 0.4, ready: false });
+      scene.bulletTimeMeter = C.BULLET_TIME_METER_MAX;
+      call(scene, 'updateHUD');
+      expect(shown()).toMatchObject({ charge: 1, ready: true });
     });
 
-    it('shows combo when active', () => {
-      scene.combo = 5;
-      call(scene, 'updateHUD');
-      expect(scene.comboText.setText).toHaveBeenCalledWith('COMBO: 5x');
+    it('tells the player to press B once, the moment the meter fills', () => {
+      scene.bulletTimeMeter = C.BULLET_TIME_METER_MAX - 4;
+      call(scene, 'addBulletTimeCharge', 4);
+      call(scene, 'addBulletTimeCharge', 4);
+      expect(scene.hud.say.mock.calls.filter(([said]: [string]) => said === 'slowMoReady')).toHaveLength(1);
     });
 
-    it('hides combo when zero', () => {
-      scene.combo = 0;
+    it('shows wide paddle and laser as draining timers, ending in their last 2 s, and an armed firewall as full', () => {
+      call(scene, 'activateWidePaddle');
+      scene.time.now = 4000;
+      call(scene, 'activateLaser');
+      call(scene, 'activateFirewall');
+      scene.time.now = 8500;
       call(scene, 'updateHUD');
-      expect(scene.comboText.setText).toHaveBeenCalledWith('');
+      expect(shown().timers).toEqual([
+        { type: 'widePaddle', left: 0.15, ending: true },
+        { type: 'laser', left: 0.4375, ending: false },
+        { type: 'firewall', left: 1, ending: false },
+      ]);
+    });
+
+    it.each(['widePaddle', 'laser'] as const)('picking up %s again starts its time again, so the timer tells the truth', (type) => {
+      const fns: Array<() => void> = [];
+      const events: Array<{ remove: ReturnType<typeof vi.fn> }> = [];
+      scene.time.delayedCall = vi.fn((_ms: number, fn: () => void) => {
+        fns.push(fn);
+        const event = { remove: vi.fn(() => fns.splice(fns.indexOf(fn), 1)) };
+        events.push(event);
+        return event;
+      });
+      const active = type === 'widePaddle' ? 'widePaddleActive' : 'laserActive';
+      call(scene, type === 'widePaddle' ? 'activateWidePaddle' : 'activateLaser');
+      scene.time.now = 6000;
+      call(scene, type === 'widePaddle' ? 'activateWidePaddle' : 'activateLaser');
+      expect(events[0].remove).toHaveBeenCalled();
+      expect(fns).toHaveLength(1);
+      fns[0]();
+      expect(scene[active]).toBe(false);
+    });
+
+    it('drains the bar over bullet time while it runs, so its end can be seen coming', () => {
+      scene.time.now = 1000;
+      call(scene, 'activateBulletTime');
+      scene.time.now = 1000 + POWERUP_DEFS.bulletTime.duration / 2;
+      call(scene, 'updateHUD');
+      expect(shown()).toMatchObject({ charge: 0.5, ready: false });
     });
   });
 
@@ -2167,39 +2315,6 @@ describe('CodeBreakerGameScene', () => {
       });
     });
 
-    describe('HUD painting (updateBulletTimeHUD)', () => {
-      it('charging: label shows percentage and PRIMARY colour', () => {
-        scene.bulletTimeMeter = 40;
-        scene.bulletTimeActive = false;
-        call(scene, 'updateBulletTimeHUD');
-        expect(scene.bulletTimeMeterText.setText).toHaveBeenCalledWith('BULLET TIME: 40%');
-        expect(scene.bulletTimeMeterText.setColor).toHaveBeenCalledWith('#00ff00');
-      });
-
-      it('full-idle: label shows READY [B] and YELLOW colour', () => {
-        scene.bulletTimeMeter = C.BULLET_TIME_METER_MAX;
-        scene.bulletTimeActive = false;
-        call(scene, 'updateBulletTimeHUD');
-        expect(scene.bulletTimeMeterText.setText).toHaveBeenCalledWith('BULLET TIME: READY [B]');
-        expect(scene.bulletTimeMeterText.setColor).toHaveBeenCalledWith('#ffff00');
-      });
-
-      it('active: label shows ACTIVE and CYAN colour', () => {
-        scene.bulletTimeActive = true;
-        call(scene, 'updateBulletTimeHUD');
-        expect(scene.bulletTimeMeterText.setText).toHaveBeenCalledWith('BULLET TIME: ACTIVE');
-        expect(scene.bulletTimeMeterText.setColor).toHaveBeenCalledWith('#00ffff');
-      });
-
-      it('meter bar redraws each update (clear + stroke + fill)', () => {
-        scene.bulletTimeMeter = 50;
-        call(scene, 'updateBulletTimeHUD');
-        expect(scene.bulletTimeMeterBar.clear).toHaveBeenCalled();
-        expect(scene.bulletTimeMeterBar.strokeRect).toHaveBeenCalled();
-        expect(scene.bulletTimeMeterBar.fillRect).toHaveBeenCalled();
-      });
-    });
-
     describe('Test-state exposure', () => {
       it('getTestState includes bulletTimeMeter', () => {
         scene.bulletTimeMeter = 33;
@@ -2209,31 +2324,12 @@ describe('CodeBreakerGameScene', () => {
     });
   });
 
-  // --------------------------------------------------------------------
-  // R87.K7 — power-up legend overlay on pickup.
-  //
-  // Scope: activating any of the 6 power-ups (either by field-drop pickup or
-  // by the manual B-press charge path) must paint a 6-line legend showing the
-  // active entry at ACTIVE_ALPHA + its def colour and the remaining 5 at
-  // INACTIVE_ALPHA. The overlay auto-hides after POWERUP_LEGEND.DISPLAY_MS.
-  //
-  // Back-to-back pickups must rebuild the cohort without leaking Text nodes
-  // or firing a stale hide against the newer cohort — identical reference-
-  // capture pattern to Invaders R85.I6 (hidePowerUpLegend captures
-  // `this.powerUpLegend` as a local `targets` so show() resetting the field
-  // to a fresh array produces a detached reference that the stale tween
-  // operates on in isolation).
-  // --------------------------------------------------------------------
-  describe('R87.K7 — power-up legend on pickup + menu legend contract', () => {
+  // R87.K7 — each pickup says what it does in the HUD's top band
+  describe('R87.K7 — power-up news on pickup + menu legend contract', () => {
     beforeEach(() => {
-      // Unlock activatePowerUp — the K1/K2 guard blocks effects under
-      // isGameOver/isLevelComplete so these tests need both flags cleared.
+      // the K1/K2 guard blocks effects under isGameOver/isLevelComplete
       scene.isGameOver = false;
       scene.isLevelComplete = false;
-      // Reset legend state. Fresh scene never shows the legend until an
-      // activation fires.
-      scene.powerUpLegend = [];
-      scene.powerUpLegendHideTimer = undefined;
     });
 
     describe('POWERUP_LEGEND config contract', () => {
@@ -2255,152 +2351,12 @@ describe('CodeBreakerGameScene', () => {
         const legendOrder = POWERUP_LEGEND.ENTRIES.map((e) => e.type);
         expect(legendOrder).toEqual(defOrder);
       });
-
-      it('display + fade dials are positive finite numbers', () => {
-        expect(POWERUP_LEGEND.DISPLAY_MS).toBeGreaterThan(0);
-        expect(POWERUP_LEGEND.FADE_IN_MS).toBeGreaterThan(0);
-        expect(POWERUP_LEGEND.FADE_OUT_MS).toBeGreaterThan(0);
-      });
-
-      it('DISPLAY_MS ≥ 2000 — anti-regression ratchet (below 2s reads as flicker)', () => {
-        // Tom's 4s brief matches Pong/Invaders/Frogger cadence; a future
-        // refactor that drops it to 500ms would strip the "read the effect"
-        // window and revive Tom's "guessing what power-up is what" complaint.
-        expect(POWERUP_LEGEND.DISPLAY_MS).toBeGreaterThanOrEqual(2000);
-      });
-
-      it('INACTIVE_ALPHA < ACTIVE_ALPHA so the active entry reads visually distinct', () => {
-        expect(POWERUP_LEGEND.INACTIVE_ALPHA).toBeLessThan(POWERUP_LEGEND.ACTIVE_ALPHA);
-      });
-
-      it('BASE_Y_RATIO sits in mid-canvas band 0.45–0.75 (below bricks, above paddle)', () => {
-        // Brick grid can reach y≈248 on 9-row levels → ratio 0.55. Paddle at
-        // y=420 → ratio 0.93. Legend must land strictly between these bands.
-        expect(POWERUP_LEGEND.BASE_Y_RATIO).toBeGreaterThanOrEqual(0.45);
-        expect(POWERUP_LEGEND.BASE_Y_RATIO).toBeLessThanOrEqual(0.75);
-      });
-
-      it('LINE_HEIGHT is small enough that 6 stacked rows fit under the paddle', () => {
-        // 6 rows × LINE_HEIGHT starting at BASE_Y_RATIO must stay above paddle.
-        const baseY = GAME_CONFIG.HEIGHT * POWERUP_LEGEND.BASE_Y_RATIO;
-        const lastRowY = baseY + (POWERUP_LEGEND.ENTRIES.length - 1) * POWERUP_LEGEND.LINE_HEIGHT;
-        expect(lastRowY).toBeLessThan(GAME_CONFIG.PADDLE_Y);
-      });
     });
 
-    describe('showPowerUpLegend — cohort build', () => {
-      it('creates exactly one Text per POWERUP_LEGEND entry', () => {
-        const textSpy = vi.fn().mockImplementation(() => createMockText());
-        scene.add.text = textSpy;
-        call(scene, 'showPowerUpLegend', 'multiBall' as PowerUpType);
-        expect(textSpy).toHaveBeenCalledTimes(POWERUP_LEGEND.ENTRIES.length);
-      });
-
-      it('stacks rows vertically at LINE_HEIGHT spacing from BASE_Y_RATIO', () => {
-        const textSpy = vi.fn().mockImplementation(() => createMockText());
-        scene.add.text = textSpy;
-        call(scene, 'showPowerUpLegend', 'multiBall' as PowerUpType);
-        const baseY = GAME_CONFIG.HEIGHT * POWERUP_LEGEND.BASE_Y_RATIO;
-        POWERUP_LEGEND.ENTRIES.forEach((_, i) => {
-          const [, y] = textSpy.mock.calls[i] as unknown[];
-          expect(y).toBeCloseTo(baseY + i * POWERUP_LEGEND.LINE_HEIGHT, 6);
-        });
-      });
-
-      it('populates this.powerUpLegend with one Text ref per entry', () => {
-        call(scene, 'showPowerUpLegend', 'widePaddle' as PowerUpType);
-        expect(scene.powerUpLegend).toHaveLength(POWERUP_LEGEND.ENTRIES.length);
-      });
-
-      it('schedules a hide after DISPLAY_MS', () => {
-        const delayedCallSpy = vi.fn().mockReturnValue({ destroy: vi.fn() });
-        scene.time.delayedCall = delayedCallSpy;
-        call(scene, 'showPowerUpLegend', 'laser' as PowerUpType);
-        const hideCall = delayedCallSpy.mock.calls.find(
-          (args: unknown[]) => args[0] === POWERUP_LEGEND.DISPLAY_MS,
-        );
-        expect(hideCall).toBeDefined();
-        expect(typeof hideCall?.[1]).toBe('function');
-      });
-
-      it('active entry renders at ACTIVE_ALPHA via a fade-in tween (target matches entry Text)', () => {
-        const textMocks: ReturnType<typeof createMockText>[] = [];
-        scene.add.text = vi.fn().mockImplementation(() => {
-          const t = createMockText();
-          textMocks.push(t);
-          return t;
-        });
-        const tweenSpy = vi.fn().mockReturnValue({ destroy: vi.fn() });
-        scene.tweens.add = tweenSpy;
-
-        const activated: PowerUpType = 'bulletTime';
-        call(scene, 'showPowerUpLegend', activated);
-
-        const activeIdx = POWERUP_LEGEND.ENTRIES.findIndex((e) => e.type === activated);
-        const activeText = textMocks[activeIdx];
-        const activeTween = tweenSpy.mock.calls.find(
-          (args: unknown[]) => (args[0] as { targets: unknown }).targets === activeText,
-        );
-        expect(activeTween).toBeDefined();
-        expect((activeTween?.[0] as { alpha: number }).alpha).toBe(POWERUP_LEGEND.ACTIVE_ALPHA);
-        expect((activeTween?.[0] as { duration: number }).duration).toBe(POWERUP_LEGEND.FADE_IN_MS);
-      });
-
-      it('inactive entries render at INACTIVE_ALPHA', () => {
-        const textMocks: ReturnType<typeof createMockText>[] = [];
-        scene.add.text = vi.fn().mockImplementation(() => {
-          const t = createMockText();
-          textMocks.push(t);
-          return t;
-        });
-        const tweenSpy = vi.fn().mockReturnValue({ destroy: vi.fn() });
-        scene.tweens.add = tweenSpy;
-
-        call(scene, 'showPowerUpLegend', 'multiBall' as PowerUpType);
-
-        POWERUP_LEGEND.ENTRIES.forEach((entry, i) => {
-          if (entry.type === 'multiBall') return;
-          const inactiveTweenForRow = tweenSpy.mock.calls.find(
-            (args: unknown[]) => (args[0] as { targets: unknown }).targets === textMocks[i],
-          );
-          expect(inactiveTweenForRow).toBeDefined();
-          expect((inactiveTweenForRow?.[0] as { alpha: number }).alpha).toBe(
-            POWERUP_LEGEND.INACTIVE_ALPHA,
-          );
-        });
-      });
-
-      it('active entry Text is coloured with the power-up def colour (hex)', () => {
-        const textSpy = vi.fn().mockImplementation(() => createMockText());
-        scene.add.text = textSpy;
-        call(scene, 'showPowerUpLegend', 'laser' as PowerUpType);
-
-        const laserIdx = POWERUP_LEGEND.ENTRIES.findIndex((e) => e.type === 'laser');
-        const callArgs = textSpy.mock.calls[laserIdx];
-        const style = callArgs[3] as { color: string };
-        const expectedHex = `#${POWERUP_DEFS.laser.color.toString(16).padStart(6, '0')}`;
-        expect(style.color).toBe(expectedHex);
-      });
-
-      it('Text content uses "NAME · EFFECT · DURATION" format', () => {
-        const textSpy = vi.fn().mockImplementation(() => createMockText());
-        scene.add.text = textSpy;
-        call(scene, 'showPowerUpLegend', 'multiBall' as PowerUpType);
-        const multiIdx = POWERUP_LEGEND.ENTRIES.findIndex((e) => e.type === 'multiBall');
-        const contents = textSpy.mock.calls[multiIdx][2] as string;
-        const entry = POWERUP_LEGEND.ENTRIES[multiIdx];
-        expect(contents).toBe(`${entry.name} · ${entry.effect} · ${entry.duration}`);
-      });
-    });
-
-    describe('activatePowerUp integrates the legend', () => {
-      it('calling activatePowerUp for each type surfaces the legend with that active entry', () => {
+    describe('activatePowerUp says what it picked up', () => {
+      it('says each power-up in the HUD as it is picked up', () => {
         for (const entry of POWERUP_LEGEND.ENTRIES) {
-          scene.powerUpLegend = [];
-          scene.powerUpLegendHideTimer = undefined;
-          // Stub destructive side-effects (EMP brick clears, multiBall spawns)
-          // so each activation path doesn't mutate unrelated state for the
-          // next iteration.
+          // stub the effects so one pickup doesn't change the next
           scene.activateMultiBall = vi.fn();
           scene.activateWidePaddle = vi.fn();
           scene.activateLaser = vi.fn();
@@ -2408,176 +2364,20 @@ describe('CodeBreakerGameScene', () => {
           scene.activateFirewall = vi.fn();
           scene.activateEMP = vi.fn();
           call(scene, 'activatePowerUp', entry.type);
-          expect(scene.powerUpLegend).toHaveLength(POWERUP_LEGEND.ENTRIES.length);
+          expect(scene.hud.say).toHaveBeenLastCalledWith(entry.type);
         }
       });
 
-      it('does NOT fire the legend when activatePowerUp short-circuits on isGameOver', () => {
+      it('says nothing when activatePowerUp short-circuits on isGameOver', () => {
         scene.isGameOver = true;
         call(scene, 'activatePowerUp', 'multiBall' as PowerUpType);
-        expect(scene.powerUpLegend).toHaveLength(0);
+        expect(scene.hud.say).not.toHaveBeenCalled();
       });
 
-      it('does NOT fire the legend when activatePowerUp short-circuits on isLevelComplete', () => {
+      it('says nothing when activatePowerUp short-circuits on isLevelComplete', () => {
         scene.isLevelComplete = true;
         call(scene, 'activatePowerUp', 'widePaddle' as PowerUpType);
-        expect(scene.powerUpLegend).toHaveLength(0);
-      });
-    });
-
-    describe('hidePowerUpLegend + clearPowerUpLegend lifecycle', () => {
-      it('back-to-back activations destroy the old cohort and rebuild a fresh one', () => {
-        // First activation — spy on first-cohort destroy calls.
-        call(scene, 'showPowerUpLegend', 'multiBall' as PowerUpType);
-        const firstCohort = [...scene.powerUpLegend];
-        expect(firstCohort).toHaveLength(POWERUP_LEGEND.ENTRIES.length);
-        const firstCohortDestroyCount = firstCohort.length;
-
-        // Second activation before the 4s hide fires — clearPowerUpLegend
-        // runs synchronously inside showPowerUpLegend(), destroying the
-        // first-cohort nodes before building new ones.
-        call(scene, 'showPowerUpLegend', 'laser' as PowerUpType);
-        const secondCohort = scene.powerUpLegend;
-        expect(secondCohort).toHaveLength(POWERUP_LEGEND.ENTRIES.length);
-        // None of the second cohort is a re-used reference from the first.
-        for (const t of secondCohort) {
-          expect(firstCohort.includes(t)).toBe(false);
-        }
-        // First cohort was destroyed exactly once per node.
-        for (const t of firstCohort) {
-          expect((t.destroy as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(1);
-        }
-        expect(firstCohortDestroyCount).toBe(POWERUP_LEGEND.ENTRIES.length);
-      });
-
-      it('clearPowerUpLegend removes the hide timer and empties the array', () => {
-        const hideTimer = { remove: vi.fn() };
-        scene.powerUpLegendHideTimer = hideTimer;
-        scene.powerUpLegend = [createMockText(), createMockText()];
-        call(scene, 'clearPowerUpLegend');
-        expect(hideTimer.remove).toHaveBeenCalledWith(false);
-        expect(scene.powerUpLegendHideTimer).toBeUndefined();
-        expect(scene.powerUpLegend).toHaveLength(0);
-      });
-
-      it('hidePowerUpLegend with empty cohort is a no-op', () => {
-        scene.powerUpLegend = [];
-        const tweenSpy = vi.fn().mockReturnValue({ destroy: vi.fn() });
-        scene.tweens.add = tweenSpy;
-        call(scene, 'hidePowerUpLegend');
-        expect(tweenSpy).not.toHaveBeenCalled();
-      });
-
-      it('hidePowerUpLegend schedules a fade-out tween on the current cohort', () => {
-        const cohort = [createMockText(), createMockText(), createMockText()];
-        scene.powerUpLegend = cohort;
-        const tweenSpy = vi.fn().mockReturnValue({ destroy: vi.fn() });
-        scene.tweens.add = tweenSpy;
-        call(scene, 'hidePowerUpLegend');
-        expect(tweenSpy).toHaveBeenCalledTimes(1);
-        const arg = tweenSpy.mock.calls[0][0] as { targets: unknown; alpha: number; duration: number };
-        expect(arg.targets).toBe(cohort);
-        expect(arg.alpha).toBe(0);
-        expect(arg.duration).toBe(POWERUP_LEGEND.FADE_OUT_MS);
-      });
-
-      it('hide onComplete destroys only the captured cohort, leaves a newer one alone', () => {
-        const firstCohort = [createMockText(), createMockText(), createMockText()];
-        scene.powerUpLegend = firstCohort;
-
-        let capturedOnComplete: (() => void) | undefined;
-        scene.tweens.add = vi.fn().mockImplementation((cfg: { onComplete?: () => void }) => {
-          capturedOnComplete = cfg.onComplete;
-          return { destroy: vi.fn() };
-        });
-        call(scene, 'hidePowerUpLegend');
-
-        // Before the fade completes, a second activation rebuilds the cohort.
-        const secondCohort = [createMockText(), createMockText()];
-        scene.powerUpLegend = secondCohort;
-
-        // Now let the stale tween's onComplete run.
-        capturedOnComplete?.();
-
-        // First cohort destroyed, second cohort untouched.
-        for (const t of firstCohort) {
-          expect((t.destroy as ReturnType<typeof vi.fn>)).toHaveBeenCalledTimes(1);
-        }
-        for (const t of secondCohort) {
-          expect((t.destroy as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
-        }
-        // The live field still points at the newer cohort.
-        expect(scene.powerUpLegend).toBe(secondCohort);
-      });
-    });
-
-    describe('Reduced-motion branch', () => {
-      it('instant-alpha on show when prefers-reduced-motion matches', () => {
-        scene.prefersReducedMotion = vi.fn().mockReturnValue(true);
-        const textMocks: ReturnType<typeof createMockText>[] = [];
-        scene.add.text = vi.fn().mockImplementation(() => {
-          const t = createMockText();
-          textMocks.push(t);
-          return t;
-        });
-        const tweenSpy = vi.fn().mockReturnValue({ destroy: vi.fn() });
-        scene.tweens.add = tweenSpy;
-
-        call(scene, 'showPowerUpLegend', 'multiBall' as PowerUpType);
-
-        // No tweens on the per-entry Text objects — only the hide-timer
-        // delayedCall remains.
-        for (const t of textMocks) {
-          const tweenForRow = tweenSpy.mock.calls.find(
-            (args: unknown[]) => (args[0] as { targets: unknown }).targets === t,
-          );
-          expect(tweenForRow).toBeUndefined();
-        }
-        // Active entry ran setAlpha(ACTIVE_ALPHA) via instant branch.
-        const activeIdx = POWERUP_LEGEND.ENTRIES.findIndex((e) => e.type === 'multiBall');
-        expect(textMocks[activeIdx].setAlpha).toHaveBeenCalledWith(POWERUP_LEGEND.ACTIVE_ALPHA);
-      });
-
-      it('instant-destroy on hide when prefers-reduced-motion matches (no fade-out tween)', () => {
-        scene.prefersReducedMotion = vi.fn().mockReturnValue(true);
-        const cohort = [createMockText(), createMockText(), createMockText()];
-        scene.powerUpLegend = cohort;
-        const tweenSpy = vi.fn().mockReturnValue({ destroy: vi.fn() });
-        scene.tweens.add = tweenSpy;
-
-        call(scene, 'hidePowerUpLegend');
-        // No fade-out tween — clearPowerUpLegend runs synchronously.
-        expect(tweenSpy).not.toHaveBeenCalled();
-        for (const t of cohort) {
-          expect((t.destroy as ReturnType<typeof vi.fn>)).toHaveBeenCalledTimes(1);
-        }
-        expect(scene.powerUpLegend).toHaveLength(0);
-      });
-    });
-
-    describe('shutdown + resetState cleanup', () => {
-      it('resetState zeros the legend array + clears the hide-timer ref', () => {
-        scene.powerUpLegend = [createMockText(), createMockText()];
-        scene.powerUpLegendHideTimer = { remove: vi.fn() };
-        call(scene, 'resetState');
-        expect(scene.powerUpLegend).toHaveLength(0);
-        expect(scene.powerUpLegendHideTimer).toBeUndefined();
-      });
-
-      it('shutdown flushes any in-flight legend via clearPowerUpLegend', () => {
-        const cohort = [createMockText(), createMockText()];
-        scene.powerUpLegend = cohort;
-        const hideTimer = { remove: vi.fn() };
-        scene.powerUpLegendHideTimer = hideTimer;
-        // Scope the shutdown to just the legend-cleanup contract — stub
-        // super.shutdown so we don't need a full BaseScene teardown.
-        scene.stopBackgroundMusic = vi.fn();
-        Object.getPrototypeOf(CodeBreakerGameScene.prototype).shutdown = vi.fn();
-        call(scene, 'shutdown');
-        expect(hideTimer.remove).toHaveBeenCalledWith(false);
-        for (const t of cohort) {
-          expect((t.destroy as ReturnType<typeof vi.fn>)).toHaveBeenCalledTimes(1);
-        }
+        expect(scene.hud.say).not.toHaveBeenCalled();
       });
     });
   });
@@ -3191,14 +2991,6 @@ describe('CodeBreakerGameScene', () => {
         scene.bulletTimeActive = true;
         call(scene, 'resetState');
         expect(scene.bulletTimeActive).toBe(false);
-      });
-
-      it('powerUpLegend array is emptied + hide timer nulled', () => {
-        scene.powerUpLegend = [createMockText(), createMockText()];
-        scene.powerUpLegendHideTimer = { remove: vi.fn() };
-        call(scene, 'resetState');
-        expect(scene.powerUpLegend).toEqual([]);
-        expect(scene.powerUpLegendHideTimer).toBeUndefined();
       });
     });
 
