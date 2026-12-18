@@ -441,7 +441,7 @@ test('Cloud Jumper: a 5-digit score and a 6-digit distance fit, and the HUD stay
   expect(await faultsNow(page, 'play', true), 'play against the palette').toEqual([]);
 });
 
-// the map's checks for Neo Jump: plates and bars apart on a 400 px canvas, news inside it
+// the map's checks for Neo Jump: plates and bars apart, news inside
 test('Neo Jump: the widest height and score fit their plates, the tanks keep clear, and news stays inside the canvas', async ({ page }) => {
   test.setTimeout(60_000);
   const neo = GAMES.find((g) => g.id === 'neo-jump')!;
