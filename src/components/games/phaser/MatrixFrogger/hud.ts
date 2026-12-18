@@ -3,6 +3,7 @@ import { MATRIX_FONTS } from '@/lib/phaser/types';
 import { bar, type Bar } from '@/lib/phaser/ui/bar';
 import { icon } from '@/lib/phaser/ui/icon';
 import { UI_TEXTURE, insetsOf } from '@/lib/phaser/ui/parts';
+import { track, untrack, type UiElement } from '@/lib/phaser/ui/registry';
 import { pips } from '@/lib/phaser/ui/pips';
 import { plate } from '@/lib/phaser/ui/plate';
 import { TOKENS } from '@/lib/phaser/ui/tokens';
@@ -90,7 +91,7 @@ export const createHud = (scene: Phaser.Scene): FroggerHud => {
   // every slot is made now, hidden; a bar is made when its power starts
   const slots = Array.from({ length: MOST_POWERS }, () => {
     const holder = scene.add.image(0, ROW.bottom, UI_TEXTURE, 'slot.normal').setOrigin(0).setDisplaySize(SLOT.size, SLOT.size).setDepth(HUD_DEPTH).setVisible(false);
-    return { left: 0, holder, type: undefined as PowerType | undefined, timer: undefined as Bar | undefined };
+    return { left: 0, holder, type: undefined as PowerType | undefined, timer: undefined as Bar | undefined, entry: undefined as UiElement | undefined };
   });
   const frame = scene.textures.getFrame(UI_TEXTURE, 'bar.energy.frame');
   const barWidth = frame ? (frame.width / frame.height) * SLOT.bar : 0;
@@ -129,6 +130,8 @@ export const createHud = (scene: Phaser.Scene): FroggerHud => {
         slot.type = power?.type;
         slot.left = left;
         slot.holder.setX(left);
+        if (slot.entry) untrack(slot.entry);
+        slot.entry = power && track(scene, { name: `slot ${power.type}`, part: 'slot', bounds: { x: left, y: ROW.bottom, w: SLOT.size, h: SLOT.size }, textWidth: 0, innerWidth: SLOT.size });
         if (power && power.type !== 'shield') {
           slot.timer = bar(scene, { kind: 'energy', x: slot.left + SLOT.size + SLOT.gap, y: ROW.bottom + (SLOT.size - SLOT.bar) / 2, h: SLOT.bar, value: power.left, depth: HUD_DEPTH });
         }
