@@ -60,7 +60,7 @@ test.describe('Landing page', () => {
   });
 
   for (const [width, height] of [[1280, 800], [1440, 900]]) {
-    test(`cards are 44 px targets, in the kit's panel and display face, tabbed in order at ${width}`, async ({ arcadePage }) => {
+    test(`cards are 44 px targets, in the kit's panel and display face at ${width}`, async ({ arcadePage }) => {
       await arcadePage.setViewportSize({ width, height });
       const cards = arcadePage.locator('[role="button"][aria-label^="Play "]');
       await expect(cards).toHaveCount(12);
@@ -74,13 +74,24 @@ test.describe('Landing page', () => {
         expect(look.border).toContain('panel-modal.png');
         expect(look.title).toContain('Press Start 2P');
       }
-      const labels = await cards.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
-      await cards.first().focus();
-      for (let i = 1; i < 4; i++) {
+    });
+
+    test(`Tab walks all twelve cards in page order, each ringed in mint, and Enter opens the last at ${width}`, async ({ arcadePage }) => {
+      await arcadePage.setViewportSize({ width, height });
+      const cards = arcadePage.locator('[role="button"][aria-label^="Play "]');
+      await expect(cards.first()).toHaveAttribute('aria-label', 'Play CTRL-S | The World');
+      await expect(cards.last()).toHaveAttribute('aria-label', 'Play Code Breaker');
+      // a real Tab from the last filter pill, so the ring is the keyboard's
+      await arcadePage.locator('button[aria-pressed]').last().focus();
+      for (let i = 0; i < 12; i++) {
         await arcadePage.keyboard.press('Tab');
         await expect(cards.nth(i)).toBeFocused();
+        await expect(cards.nth(i)).toHaveCSS('outline-color', 'rgb(0, 255, 170)');
+        await expect(cards.nth(i)).toHaveCSS('outline-style', 'solid');
       }
-      expect(labels[0]).toBe('Play CTRL-S | The World');
+      await arcadePage.keyboard.press('Enter');
+      await expect.poll(() => arcadePage.evaluate(() => document.body.dataset.portalGameId)).toBe('code-breaker');
+      await expect.poll(() => arcadePage.evaluate(() => document.body.dataset.portalReady)).toBe('true');
     });
   }
 });
