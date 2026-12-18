@@ -257,9 +257,10 @@ export function writeStoredDifficulty(tier: DifficultyTier): void {
   }
 }
 
-export function cycleDifficulty(current: DifficultyTier): DifficultyTier {
+export function cycleDifficulty(current: DifficultyTier, step: 1 | -1 = 1): DifficultyTier {
   const idx = DIFFICULTY_ORDER.indexOf(current);
-  return DIFFICULTY_ORDER[(idx + 1) % DIFFICULTY_ORDER.length];
+  const n = DIFFICULTY_ORDER.length;
+  return DIFFICULTY_ORDER[(idx + step + n) % n];
 }
 
 export const PHASER_CONFIG: Phaser.Types.Core.GameConfig = {
