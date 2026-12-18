@@ -88,4 +88,11 @@ describe('button', () => {
     expect([rect.width, rect.height, rect.originX, rect.fill, rect.stroke]).toEqual([200, 40, 0.5, fill, stroke]);
     expect(shown('Text')[0].colour).toBe(colour);
   });
+
+  it('writes its label at the font size it is given, 14 unless asked', () => {
+    const { scene, shown } = fakeScene();
+    button(scene, start);
+    button(scene, { ...start, kind: 'secondary', label: 'START FROM BEGINNING', fontSize: 8 });
+    expect(shown('Text').map((t) => t.fontSize)).toEqual([14, 8]);
+  });
 });

@@ -13,6 +13,7 @@ export interface ButtonOptions {
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  fontSize?: number;
 }
 
 const states = { primary: ['normal', 'hover', 'pressed'], secondary: ['normal', 'hover', 'pressed', 'disabled'] };
@@ -37,7 +38,7 @@ export const button = (scene: Phaser.Scene, o: ButtonOptions): UiButton => {
   // the primary body is bright lime, so its label is dark
   const label = scene.add.text(0, 0, o.label, {
     fontFamily: MATRIX_FONTS.PRIMARY,
-    fontSize: '14px',
+    fontSize: `${o.fontSize ?? 14}px`,
     color: o.kind === 'primary' ? TOKENS.dark : TOKENS.primary,
   }).setOrigin(0.5);
   const box = scene.add.container(o.x, o.y, [...faces, label]).setSize(o.w, o.h).setInteractive({ useHandCursor: true });
