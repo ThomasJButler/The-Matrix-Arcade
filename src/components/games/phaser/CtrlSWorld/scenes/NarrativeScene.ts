@@ -222,7 +222,7 @@ export class CtrlSNarrativeScene extends BaseScene {
   // mid-fade when the scene tears down.
   private fadingParagraphGhosts: Phaser.GameObjects.Text[] = [];
   private asciiPanels: Phaser.GameObjects.Text[] = [];
-  private cursorBlink?: Phaser.GameObjects.Text;
+  private cursorBlink?: Phaser.GameObjects.Rectangle;
   private promptText?: Phaser.GameObjects.Text;
   private rainGroup?: Phaser.GameObjects.Group;
   private engine: TypewriterEngine;
@@ -435,13 +435,10 @@ export class CtrlSNarrativeScene extends BaseScene {
 
     // R83.CTRLS.17 — cursor tracks the body text palette so it never pulls
     // the eye off the text; it sits after the last typed character
-    this.cursorBlink = this.add.text(LAYOUT.BODY_TEXT_X, LAYOUT.BLOCK_CENTRE_Y, '█', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: `${LAYOUT.BODY_FONT_PX}px`,
-      color: TOKENS.light,
-    });
-    this.cursorBlink.setResolution(TEXT_RESOLUTION);
-    this.applyPhosphorBloom(this.cursorBlink, PHOSPHOR_BLOOM_BLUR);
+    // a block, not a text glyph, so it is not text set against the passage
+    const cursorSize = LAYOUT.BODY_FONT_PX;
+    this.cursorBlink = this.add.rectangle(LAYOUT.BODY_TEXT_X, LAYOUT.BLOCK_CENTRE_Y, cursorSize, cursorSize, toNumber(TOKENS.light));
+    this.cursorBlink.setOrigin(0, 0);
     this.cursorTween = this.tweens.add({
       targets: this.cursorBlink,
       alpha: { from: 1, to: 0 },
