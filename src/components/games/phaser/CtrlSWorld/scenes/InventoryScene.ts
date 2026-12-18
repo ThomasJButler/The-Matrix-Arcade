@@ -6,7 +6,7 @@ import { UI_TEXTURE } from '../../../../../lib/phaser/ui/parts';
 import { panel } from '../../../../../lib/phaser/ui/panel';
 import { MUTED, TOKENS } from '../../../../../lib/phaser/ui/tokens';
 import { iconFor } from '../inventoryIcons';
-import { slotImage } from '../kit';
+import { keyHint, slotImage } from '../kit';
 import type { CtrlSGameItem } from '../types';
 
 const PANEL_WIDTH = 560;
@@ -116,19 +116,10 @@ export class CtrlSInventoryScene extends BaseScene {
       this.renderDetail();
     }
 
-    this.add
-      .text(
-        this.inner.x + this.inner.w / 2,
-        this.inner.y + this.inner.h - 8,
-        '↑↓ browse   ESC / I close',
-        {
-          fontFamily: MATRIX_FONTS.PRIMARY,
-          fontSize: '8px',
-          color: MUTED,
-        },
-      )
-      .setOrigin(0.5, 0.5)
-      .setResolution(TEXT_RESOLUTION);
+    keyHint(this, this.inner.x + this.inner.w / 2, this.inner.y + this.inner.h - 8, [
+      ['↑↓', 'browse'],
+      ['esc / i', 'close'],
+    ]);
 
     // nothing calls shutdown(), so the key handler would stay on window
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
