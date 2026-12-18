@@ -147,6 +147,11 @@
       "strips": {
         "sparks": "Effects/Free Effects for Platformer/3 Sparks/1.png"
       }
+    },
+    "vortex-pong": {
+      "strips": {
+        "sparks": "Effects/Free Effects for Platformer/3 Sparks/1.png"
+      }
     }
   }
 }
