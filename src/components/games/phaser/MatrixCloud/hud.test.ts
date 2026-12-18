@@ -4,7 +4,7 @@ import { createHud, type HudState } from './hud';
 
 type Pictured = FakeObject & { texture?: string };
 
-// the fake draws atlas frames only; shield and slow are the game's own
+// the fake draws atlas frames only; the slow picture is the game's own
 const cloudScene = () => {
   const fake = fakeScene({ key: 'GameScene' });
   const add = fake.scene.add as unknown as { image: (x: number, y: number, key: string, frame?: string) => FakeObject };
@@ -18,7 +18,7 @@ const cloudScene = () => {
   return fake;
 };
 
-const state: HudState = { score: 0, highScore: 0, level: 1, lives: 3, shield: false, timers: [], time: 0 };
+const state: HudState = { score: 0, highScore: 0, level: 1, lives: 3, timers: [], time: 0 };
 
 describe('Matrix Cloud HUD', () => {
   it('puts SCORE, HI and LV on plates in the ground strip, filled the moment it is made, a six-digit score inside the slashes', () => {
@@ -40,9 +40,9 @@ describe('Matrix Cloud HUD', () => {
   it('keeps every plate, the tray and the lives apart, and inside the 800 px strip', () => {
     const { scene, shown } = cloudScene();
     const hud = createHud(scene);
-    hud.update({ ...state, lives: 5, shield: true, timers: [{ type: 'timeSlow', left: 1 }, { type: 'doublePoints', left: 1 }] });
+    hud.update({ ...state, lives: 5, timers: [{ type: 'timeSlow', left: 1 }, { type: 'doublePoints', left: 1 }] });
     const parts = shown('NineSlice').filter((o) => o.visible && o.y > 400).map((o) => [o.x, o.x + o.displayWidth])
-      .concat(shown('Image').filter((o) => o.frame === 'slot.normal').map((o) => [o.x - 11, o.x + 11]))
+      .concat(shown('Image').filter((o) => o.frame === 'slot.normal').map((o) => [o.x - 10, o.x + 10]))
       .concat(shown('Image').filter((o) => o.frame === 'bar.energy.frame' || o.frame === 'pips.unlit').map((o) => [o.x, o.x + (o.crop?.w ?? o.width) * o.scaleX]))
       .sort((a, b) => a[0] - b[0]);
     parts.forEach(([, right], i) => {
@@ -55,7 +55,7 @@ describe('Matrix Cloud HUD', () => {
     const { scene, shown } = cloudScene();
     const hud = createHud(scene);
     const [unlit, lit] = shown('Image').filter((o) => o.frame?.startsWith('pips'));
-    expect([unlit.x, unlit.y, unlit.displayHeight]).toEqual([700, 423, 14]);
+    expect([unlit.x, unlit.y, unlit.displayHeight]).toEqual([705, 424, 13]);
     const three = lit.crop!.w;
     hud.update({ ...state, lives: 2 });
     expect(lit.crop!.w).toBeLessThan(three);
@@ -63,15 +63,17 @@ describe('Matrix Cloud HUD', () => {
     expect(lit.crop!.w).toBe(0);
   });
 
-  it('lines up a slot for the shield and a slot and draining bar for each timed power-up, after LV', () => {
+  it('lines up a slot and a 10 px draining bar for each timed power-up, after LV', () => {
     const { scene, shown } = cloudScene();
     const hud = createHud(scene);
     expect(shown('Image').filter((o) => o.frame === 'slot.normal')).toEqual([]);
-    hud.update({ ...state, shield: true, timers: [{ type: 'timeSlow', left: 0.5 }, { type: 'doublePoints', left: 1 }] });
+    hud.update({ ...state, timers: [{ type: 'timeSlow', left: 0.5 }, { type: 'doublePoints', left: 1 }] });
     const slots = shown('Image').filter((o) => o.frame === 'slot.normal');
-    expect(slots.map((o) => [o.x, o.y, o.displayWidth])).toEqual([[465, 430, 22], [491, 430, 22], [600, 430, 22]]);
+    expect(slots.map((o) => [o.x, o.y, o.displayWidth])).toEqual([[460, 430, 20], [587, 430, 20]]);
+    const frames = shown('Image').filter((o) => o.frame === 'bar.energy.frame');
+    expect(frames.map((o) => [o.x, o.y, o.displayHeight])).toEqual([[473, 425, 10], [600, 425, 10]]);
     const pictures = (shown('Image') as Pictured[]).filter((o) => o.texture?.startsWith('powerup_') || o.frame === 'icon.credits');
-    expect(pictures.map((o) => o.texture === 'ui' || !o.texture ? o.frame : o.texture)).toEqual(['powerup_shield', 'powerup_timeSlow', 'icon.credits']);
+    expect(pictures.map((o) => o.texture === 'ui' || !o.texture ? o.frame : o.texture)).toEqual(['powerup_timeSlow', 'icon.credits']);
     const fills = shown('Image').filter((o) => o.frame === 'bar.energy.full');
     expect(fills[0].crop!.w).toBeCloseTo(fills[0].width * 0.5);
     expect(fills[1].crop!.w).toBe(fills[1].width);
@@ -124,7 +126,7 @@ describe('Matrix Cloud HUD', () => {
     const hud = createHud(scene);
     const texts = () => made.filter((o) => o.type === 'Text').length;
     expect(texts()).toBe(4);
-    hud.update({ ...state, shield: true, timers: [{ type: 'timeSlow', left: 1 }] });
+    hud.update({ ...state, timers: [{ type: 'timeSlow', left: 1 }] });
     hud.warnBoss('sentinel');
     hud.showBoss();
     hud.hideBoss();

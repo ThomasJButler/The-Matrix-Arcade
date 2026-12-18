@@ -23,7 +23,7 @@ import {
 } from '../config';
 import { SMOKE, createHud, type CloudHud, type Timer } from '../hud';
 import { UI_TEXTURE } from '@/lib/phaser/ui/parts';
-import { MUTED, TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
+import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
 
 // the edge drawn on each side of a gap, inside the pipe it belongs to
 const LIP = 5;
@@ -469,7 +469,6 @@ export class MatrixCloudGameScene extends BaseScene {
       highScore: this.highScore,
       level: this.level,
       lives: this.lives,
-      shield: this.shieldActive,
       timers: this.timersRunning(),
       time,
     });
@@ -1407,8 +1406,8 @@ export class MatrixCloudGameScene extends BaseScene {
   // the pack's smoke where the bird went down; the ring alone without it
   private smoke(): void {
     if (!this.textures.exists(SMOKE)) return;
-    if (!this.anims.exists(SMOKE)) this.anims.create({ key: SMOKE, frames: this.anims.generateFrameNumbers(SMOKE), frameRate: 12 });
-    const puff = this.add.sprite(GAME_CONFIG.PLAYER_X, this.playerY, SMOKE).setDisplaySize(72, 72).setTint(toNumber(MUTED)).setDepth(11);
+    if (!this.anims.exists(SMOKE)) this.anims.create({ key: SMOKE, frames: this.anims.generateFrameNumbers(SMOKE), frameRate: 8 });
+    const puff = this.add.sprite(GAME_CONFIG.PLAYER_X, this.playerY, SMOKE).setDisplaySize(96, 96).setTint(toNumber(TOKENS.light)).setDepth(11);
     puff.play(SMOKE);
     puff.once('animationcomplete', () => puff.destroy());
   }

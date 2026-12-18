@@ -15,11 +15,11 @@ const PLATES = { score: { x: 6, w: 176 }, hi: { x: 188, w: 146 }, level: { x: 34
 // over the ground (5), under the boss's shots (7), boss (8) and bird
 export const HUD_DEPTH = 6;
 
-// after LV: a 22 px slot, then an 8 px bar the kit's aspect makes 80 long
-const TRAY = { x: 454, slot: 22, picture: 16, gap: 3, bar: 8, long: 80, space: 4 };
+// after LV: a 20 px slot, then a 10 px bar the kit's aspect makes 100 long
+const TRAY = { x: 450, slot: 20, picture: 14, gap: 3, bar: 10, long: 100, space: 4 };
 
-// five pips at 14 px end at the strip's right edge
-const LIVES = { x: 700, y: 423, h: 14 };
+// five pips at 13 px end at the strip's right edge
+const LIVES = { x: 705, y: 424, h: 13 };
 
 // the boss's name on a plate, its bar beside it, centred at the top
 const BOSS = { plate: { x: 214, y: 4, w: 216 }, bar: { x: 436, y: 6, h: 18 } };
@@ -33,6 +33,8 @@ const pulse = (time: number): number => 0.7 + 0.3 * Math.sin(time * 0.006);
 
 export type Timed = 'timeSlow' | 'doublePoints';
 
+// the shield has no clock: it shows as the ring round the bird
+
 export interface Timer {
   type: Timed;
   // share of its time still to run, 1 to 0
@@ -44,7 +46,6 @@ export interface HudState {
   highScore: number;
   level: number;
   lives: number;
-  shield: boolean;
   timers: Timer[];
   time: number;
 }
@@ -58,22 +59,21 @@ export interface CloudHud {
 }
 
 interface Item {
-  key: 'shield' | Timed;
+  key: Timed;
   parts: Phaser.GameObjects.Image[];
-  timer?: Bar;
+  timer: Bar;
 }
 
 // the tray's own pictures: the kit's credits chip for double points
-const pictureOf = (scene: Phaser.Scene, key: Item['key'], x: number, y: number): Phaser.GameObjects.Image => {
+const pictureOf = (scene: Phaser.Scene, key: Timed, x: number, y: number): Phaser.GameObjects.Image => {
   if (key === 'doublePoints') return scene.add.image(x, y, UI_TEXTURE, 'icon.credits');
   return scene.add.image(x, y, `powerup_${key}`);
 };
 
-const itemFor = (scene: Phaser.Scene, key: Item['key'], left: number): Item => {
+const itemFor = (scene: Phaser.Scene, key: Timed, left: number): Item => {
   const cx = left + TRAY.slot / 2;
   const holder = scene.add.image(cx, STRIP.mid, UI_TEXTURE, 'slot.normal').setDisplaySize(TRAY.slot, TRAY.slot).setDepth(HUD_DEPTH);
   const picture = pictureOf(scene, key, cx, STRIP.mid).setDisplaySize(TRAY.picture, TRAY.picture).setDepth(HUD_DEPTH);
-  if (key === 'shield') return { key, parts: [holder, picture] };
   const timer = bar(scene, { kind: 'energy', x: left + TRAY.slot + TRAY.gap, y: STRIP.mid - TRAY.bar / 2, h: TRAY.bar, value: 1, depth: HUD_DEPTH });
   return { key, parts: [holder, picture], timer };
 };
@@ -92,7 +92,7 @@ export const createHud = (scene: Phaser.Scene): CloudHud => {
   let bossBar: Bar | undefined;
   let warning = false;
   let items: Item[] = [];
-  const showTray = (keys: Item['key'][]): void => {
+  const showTray = (keys: Timed[]): void => {
     if (keys.length === items.length && keys.every((k, i) => k === items[i].key)) return;
     for (const item of items) {
       item.parts.forEach((p) => p.destroy());
@@ -101,7 +101,7 @@ export const createHud = (scene: Phaser.Scene): CloudHud => {
     let left = TRAY.x;
     items = keys.map((key) => {
       const item = itemFor(scene, key, left);
-      left += TRAY.slot + TRAY.space + (item.timer ? TRAY.gap + TRAY.long : 0);
+      left += TRAY.slot + TRAY.gap + TRAY.long + TRAY.space;
       return item;
     });
   };
@@ -111,11 +111,11 @@ export const createHud = (scene: Phaser.Scene): CloudHud => {
       hi.setValue(state.highScore);
       level.setValue(state.level);
       lives.setCount(state.lives);
-      showTray([...(state.shield ? ['shield' as const] : []), ...state.timers.map((t) => t.type)]);
+      showTray(state.timers.map((t) => t.type));
       for (const t of state.timers) {
         const item = items.find((i) => i.key === t.type)!;
         const alpha = t.left < ENDING ? blink(state.time) : 1;
-        item.timer!.setValue(t.left).setFillAlpha(alpha);
+        item.timer.setValue(t.left).setFillAlpha(alpha);
         item.parts.forEach((p) => p.setAlpha(alpha));
       }
       if (warning) boss.setAlpha(pulse(state.time));
