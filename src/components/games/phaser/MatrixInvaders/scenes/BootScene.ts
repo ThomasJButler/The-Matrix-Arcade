@@ -52,6 +52,8 @@ export class MatrixInvadersBootScene extends BootScene {
     if (!this.textures.exists('sprite_bullet_player')) {
       this.createBulletTextures();
     }
+    // play draws every enemy shot with this, PNGs or not
+    this.createEnemyBulletTexture();
     this.createPowerUpTextures();
     super.create();
   }
@@ -225,7 +227,9 @@ export class MatrixInvadersBootScene extends BootScene {
     gp.fillRect(0, 0, GAME_CONFIG.PLAYER_BULLET_WIDTH, GAME_CONFIG.PLAYER_BULLET_HEIGHT);
     gp.generateTexture('bullet_player', GAME_CONFIG.PLAYER_BULLET_WIDTH, GAME_CONFIG.PLAYER_BULLET_HEIGHT);
     gp.destroy();
+  }
 
+  private createEnemyBulletTexture(): void {
     // R85.I3: enemy bullet as a layered threat — outer red halo, red body,
     // bright white-hot core column. Three layers give the bullet edge
     // anti-aliasing against the matrix-rain + scanline backdrop that the

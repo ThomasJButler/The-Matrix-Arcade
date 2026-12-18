@@ -17,7 +17,7 @@ import {
   type PowerUpType,
 } from '../config';
 import { createHud, type InvadersHud } from '../hud';
-import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
+import { MUTED, TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
 import { UI_TEXTURE } from '@/lib/phaser/ui/parts';
 
 // not icon(): a falling pickup is no HUD part for the glitch run to hold
@@ -25,6 +25,7 @@ const KIT_PICKUPS: Partial<Record<PowerUpType, string>> = { bomb: 'icon.grenade'
 
 // the site's tokens, which this game draws in since its reskin
 const ERROR = toNumber(TOKENS.error);
+const SMOKE = toNumber(MUTED);
 const LIGHT = toNumber(TOKENS.light);
 
 export class MatrixInvadersGameScene extends BaseScene {
@@ -130,7 +131,7 @@ export class MatrixInvadersGameScene extends BaseScene {
   // under the rain (depth 0), and only when the free pack is on disk
   private createSkyline(): void {
     if (!this.textures.exists('invaders_skyline')) return;
-    this.add.image(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT, 'invaders_skyline').setOrigin(0.5, 1).setAlpha(0.6).setDepth(-1);
+    this.add.image(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT, 'invaders_skyline').setOrigin(0.5, 1).setAlpha(0.3).setDepth(-1);
   }
 
   // R85.I7: horizontal CRT scanlines painted as a single Graphics object.
@@ -389,17 +390,11 @@ export class MatrixInvadersGameScene extends BaseScene {
 
     for (const enemy of this.enemies) {
       if (Math.random() < fireChance * dt) {
-        // R85.I3: single source of truth for bullet size. Texture-key
-        // selection still prefers the artwork PNGs, but dimensions come
-        // from config so all three render paths agree.
-        const hasLaserRed = this.textures?.exists('laser_red') ?? false;
-        const texKey = hasLaserRed
-          ? 'laser_red'
-          : this._spriteMode ? 'sprite_bullet_enemy' : 'bullet_enemy';
+        // the drawn halo and core read at speed; both PNGs are dark specks
         const img = this.add.image(
           enemy.sprite.x,
           enemy.sprite.y + enemy.height / 2,
-          texKey
+          'bullet_enemy'
         );
         img.setDisplaySize(GAME_CONFIG.ENEMY_BULLET_WIDTH, GAME_CONFIG.ENEMY_BULLET_HEIGHT);
         img.setDepth(5);
@@ -451,11 +446,12 @@ export class MatrixInvadersGameScene extends BaseScene {
     }
   }
 
-  // R85.I3: trail ghost — small red rect that fades via the existing
+  // R85.I3: trail ghost, a red streak that fades via the existing
   // particle decay loop. Depth 4 keeps it below the bullet (depth 5) so
   // the bright core stays readable on top of the glow tail.
   private spawnEnemyBulletTrail(x: number, y: number): void {
-    const rect = this.add.rectangle(x, y, 3, 3, ERROR, 0.7);
+    // 12 px is one trail interval of travel, so the ghosts join up
+    const rect = this.add.rectangle(x, y, 4, 12, ERROR, 0.7);
     rect.setDepth(4);
     this.particles.push({ rect, vx: 0, vy: 0, life: 0.5 });
   }
@@ -834,11 +830,14 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.playSound(SOUND_KEYS.HIT);
     this.cameras.main.shake(200, 0.005);
 
-    this.spawnExplosion(this.player.x, this.player.y, ERROR, 10);
+    const dying = this.playerHealth <= 0;
+    const foot = this.player.y + GAME_CONFIG.PLAYER_HEIGHT / 2;
+    // the game-over screen waits for the puff, or nobody would see it
+    const smoke = dying ? this.playHeld('invaders_smoke', this.player.x, foot) : undefined;
+    // red squares over the smoke read as debris, so a death has none
+    if (!smoke) this.spawnExplosion(this.player.x, this.player.y, ERROR, 10);
 
-    if (this.playerHealth <= 0) {
-      // the game-over screen waits for the puff, or nobody would see it
-      const smoke = this.playHeld('invaders_smoke', this.player.x, this.player.y + GAME_CONFIG.PLAYER_HEIGHT / 2);
+    if (dying) {
       if (!smoke) {
         this.handleGameOver();
         return;
@@ -848,7 +847,11 @@ export class MatrixInvadersGameScene extends BaseScene {
       this.player.setVisible(false);
       this.updateHUD(this.time.now);
       // the pack's puff is a few px at the foot of its frame, left of centre
-      smoke.setScale(4).setOrigin(0.33, 1).once('animationcomplete', () => this.endGame());
+      smoke.setScale(4).setOrigin(0.33, 1).setTint(SMOKE).once('animationcomplete', () => this.endGame());
+      // two smaller puffs either side make one cloud of the wisp
+      for (const dx of [-18, 18]) {
+        this.playHeld('invaders_smoke', this.player.x + dx, foot - 4)?.setScale(3).setOrigin(0.33, 1).setTint(SMOKE);
+      }
       return;
     }
 

@@ -36,3 +36,22 @@ describe('Invaders boot: what it asks the loader for', () => {
     ]);
   });
 });
+
+describe('Invaders boot: what it draws', () => {
+  it('draws the bright enemy shot even when the PNG sprites are loaded, as play always uses it', () => {
+    const made: string[] = [];
+    const graphics = new Proxy({}, {
+      get: (_, name) => (name === 'generateTexture' ? (key: string) => { made.push(key); } : () => graphics),
+    });
+    const scene = Object.assign(Object.create(MatrixInvadersBootScene.prototype), {
+      textures: { exists: () => true },
+      game: { registry: { set: vi.fn() } },
+      make: { graphics: () => graphics },
+    });
+    const parent = Object.getPrototypeOf(MatrixInvadersBootScene.prototype);
+    const create = vi.spyOn(parent, 'create').mockImplementation(() => {});
+    (MatrixInvadersBootScene.prototype as any).create.call(scene);
+    create.mockRestore();
+    expect(made).toContain('bullet_enemy');
+  });
+});

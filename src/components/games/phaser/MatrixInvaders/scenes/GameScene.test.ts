@@ -260,11 +260,11 @@ describe('MatrixInvadersGameScene', () => {
       return scene.add.image.mock.calls.filter((c: unknown[]) => c[2] === 'invaders_skyline');
     };
 
-    it('stands the skyline along the bottom, dim and under the rain, when the checkout has it', () => {
+    it('stands the skyline along the bottom at 0.3, far back and under the rain, when the checkout has it', () => {
       expect(skyline(true)).toEqual([[400, 450, 'invaders_skyline']]);
       const img = scene.add.image.mock.results.at(-1).value;
       expect(img.setOrigin).toHaveBeenCalledWith(0.5, 1);
-      expect(img.setAlpha).toHaveBeenCalledWith(0.6);
+      expect(img.setAlpha).toHaveBeenCalledWith(0.3);
       // the rain's glyphs sit at depth 0
       expect(img.setDepth.mock.calls[0][0]).toBeLessThan(0);
     });
@@ -650,6 +650,17 @@ describe('MatrixInvadersGameScene', () => {
       vi.restoreAllMocks();
     });
 
+    it('draws an enemy shot in the bright drawn texture even when the dark PNG shots are loaded', () => {
+      scene.textures = { exists: vi.fn(() => true) };
+      scene._spriteMode = true;
+      const sprite = createMockSprite(200, 100);
+      scene.enemies = [{ sprite, type: 'code', health: 1, maxHealth: 1, value: 10, speedMultiplier: 1.0, width: 40, height: 30 }];
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      call(scene, 'handleEnemyShooting', 1 / 60);
+      expect(scene.add.image.mock.calls.at(-1)[2]).toBe('bullet_enemy');
+      vi.restoreAllMocks();
+    });
+
     it('spawns a trail particle once per interval when bullets alive', () => {
       scene.enemyBullets = [{ sprite: createMockRect(400, 200, C.ENEMY_BULLET_WIDTH, C.ENEMY_BULLET_HEIGHT), vy: C.ENEMY_BULLET_SPEED, damage: 5, isPlayer: false }];
       scene.particles = [];
@@ -683,6 +694,13 @@ describe('MatrixInvadersGameScene', () => {
       expect(scene.particles[0].rect.x).toBe(400);
       // Trail is nudged upward by HEIGHT/2 so it sits "behind" the downward-moving bullet.
       expect(scene.particles[0].rect.y).toBeLessThan(scene.enemyBullets[0].sprite.y);
+    });
+
+    it('lays each trail ghost as a 4 x 12 streak, one interval of travel, so the tail is a line and not dots', () => {
+      scene.enemyBullets = [{ sprite: createMockRect(400, 200, C.ENEMY_BULLET_WIDTH, C.ENEMY_BULLET_HEIGHT), vy: C.ENEMY_BULLET_SPEED, damage: 5, isPlayer: false }];
+      scene.particles = [];
+      call(scene, 'updateEnemyBullets', C.ENEMY_BULLET_TRAIL_INTERVAL + 0.001);
+      expect([scene.particles[0].rect.width, scene.particles[0].rect.height]).toEqual([4, 12]);
     });
 
     it('trail rect uses particles pool (decays through updateParticles)', () => {
@@ -918,6 +936,21 @@ describe('MatrixInvadersGameScene', () => {
       expect(scene.hud.update.mock.lastCall?.[0].health).toBe(0);
       const smoke = scene.add.sprite.mock.results[at].value;
       for (const [event, done] of smoke.once.mock.calls) if (event === 'animationcomplete') done();
+      expect(scene.gameOver).toHaveBeenCalledTimes(1);
+    });
+
+    it('dies in three soft puffs of smoke and no red debris, ending the game once', () => {
+      scene.textures.exists.mockImplementation((key: string) => key === 'invaders_smoke');
+      const burst = vi.spyOn(scene, 'spawnExplosion');
+      scene.playerHealth = C.PLAYER_HIT_DAMAGE;
+      call(scene, 'hitPlayer');
+      expect(burst).not.toHaveBeenCalled();
+      const puffs = scene.add.sprite.mock.results
+        .filter((_: unknown, i: number) => scene.add.sprite.mock.calls[i][2] === 'invaders_smoke')
+        .map((r: { value: Record<string, { mock: { calls: unknown[][] } }> }) => r.value);
+      expect(puffs).toHaveLength(3);
+      for (const puff of puffs) expect(puff.setTint.mock.calls).toEqual([[0x6ea16e]]);
+      for (const puff of puffs) for (const [event, done] of puff.once.mock.calls) if (event === 'animationcomplete') (done as () => void)();
       expect(scene.gameOver).toHaveBeenCalledTimes(1);
     });
 
