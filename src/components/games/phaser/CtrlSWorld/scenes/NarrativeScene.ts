@@ -374,6 +374,8 @@ export class CtrlSNarrativeScene extends BaseScene {
   }
 
   create(): void {
+    // phaser never calls shutdown() itself, so a second visit kept dead refs
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
     this.createMatrixBackground();
     this.createParallaxBackground();
     this.createThemeParticles();
