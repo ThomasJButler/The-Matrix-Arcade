@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { fakeScene } from '@/lib/phaser/ui/fake-scene';
+import { createHud, type HudState } from './hud';
+
+// a fresh game: nothing held, the meter empty, the stack low
+const calm: HudState = {
+  score: 0, highScore: 0, level: 1, lines: 0, combo: 0,
+  hold: null, canHold: true, next: 'T',
+  charge: 0, ready: false, active: false, secondsLeft: 0,
+  danger: false, time: 0,
+};
+
+describe('Metris HUD', () => {
+  it('fills SCORE, LEVEL, LINES and COMBO on four plates down the left the moment it is made, values lined up on the right', () => {
+    const { scene, shown } = fakeScene({ key: 'GameScene' });
+    createHud(scene);
+    const plates = shown('NineSlice').filter((o) => o.frame === 'plate');
+    expect(plates.map((p) => [p.x, p.y, p.displayWidth])).toEqual([[55, 146, 190], [55, 170, 190], [55, 194, 190], [55, 218, 190], [555, 146, 190]]);
+    const words = shown('Text').map((t) => t.text);
+    expect(words).toEqual(expect.arrayContaining(['SCORE       0', 'LEVEL       1', 'LINES       0', 'COMBO       0', 'HIGH        0']));
+  });
+
+  it('keeps a 7-digit score inside its plate\'s slashes and shows the combo as x3', () => {
+    const { scene, shown } = fakeScene({ key: 'GameScene' });
+    const hud = createHud(scene);
+    hud.update({ ...calm, score: 1234567, level: 12, lines: 118, combo: 3, highScore: 2000000 });
+    const words = shown('Text').map((t) => t.text);
+    expect(words).toEqual(expect.arrayContaining(['SCORE 1234567', 'LEVEL      12', 'LINES     118', 'COMBO      x3', 'HIGH  2000000']));
+    const score = shown('Text').find((t) => t.text.startsWith('SCORE'))!;
+    expect(score.displayWidth).toBeLessThanOrEqual(190 - 53);
+  });
+
+  it('draws the next piece from the board\'s own tiles, 20 px a cell, centred on the cells it fills in a 112x96 panel', () => {
+    const { scene, shown } = fakeScene({ key: 'GameScene' });
+    const hud = createHud(scene);
+    hud.update({ ...calm, next: 'I' });
+    const panels = shown('NineSlice').filter((o) => o.frame === 'panel.small');
+    expect(panels.slice(0, 2).map((p) => [p.x, p.y, p.displayWidth, p.displayHeight].map(Math.round))).toEqual([[94, 38, 112, 96], [594, 38, 112, 96]]);
+    const tiles = shown('Image').filter((o) => o.texture === 'tile_i' && o.visible);
+    expect(tiles.map((t) => [t.x, t.y, t.displayWidth])).toEqual([[620, 86, 18], [640, 86, 18], [660, 86, 18], [680, 86, 18]]);
+  });
+
+  it('dims the held piece once hold is spent for this drop, and lights it again when hold comes back', () => {
+    const { scene, shown } = fakeScene({ key: 'GameScene' });
+    const hud = createHud(scene);
+    const held = () => shown('Image').filter((o) => o.texture === 'tile_o').map((t) => [t.x, t.alpha]);
+    hud.update({ ...calm, hold: 'O', canHold: false });
+    expect(held()).toEqual([[140, 0.35], [160, 0.35], [140, 0.35], [160, 0.35]]);
+    hud.update({ ...calm, hold: 'O', canHold: true });
+    expect(held().map(([, alpha]) => alpha)).toEqual([1, 1, 1, 1]);
+  });
+
+  it('shows bullet time as a 14 px energy bar that starts empty, says PRESS B in amber when full and counts down in mint while it runs', () => {
+    const { scene, shown } = fakeScene({ key: 'GameScene' });
+    const hud = createHud(scene);
+    const [frame, fill] = shown('Image').filter((o) => o.frame?.startsWith('bar.energy'));
+    expect([Math.round(frame.x), frame.y, frame.displayHeight, fill.crop?.w]).toEqual([80, 260, 14, 0]);
+    const label = () => shown('Text').find((t) => t.text === 'BULLET TIME [B]')!;
+    const timer = () => shown('Text').find((t) => t.y === 280)!;
+    hud.update({ ...calm, charge: 1, ready: true });
+    expect([label().colour, timer().text, timer().colour]).toEqual(['#FFAA00', 'PRESS B', '#FFAA00']);
+    hud.update({ ...calm, charge: 0.5, active: true, secondsLeft: 4 });
+    expect([label().colour, timer().text, timer().colour, fill.crop?.w]).toEqual(['#00FFAA', '4.0s', '#00FFAA', fill.width * 0.5]);
+  });
+
+  it('names the previews HOLD [C] and NEXT in 10 px over their panels, and lists the keys in a panel under HIGH', () => {
+    const { scene, shown } = fakeScene({ key: 'GameScene' });
+    createHud(scene);
+    const text = (t: string) => shown('Text').find((o) => o.text === t)!;
+    expect([text('HOLD [C]').x, text('HOLD [C]').y, text('HOLD [C]').fontSize]).toEqual([150, 24, 10]);
+    expect([text('NEXT').x, text('NEXT').y, text('NEXT').fontSize]).toEqual([650, 24, 10]);
+    const sheet = shown('NineSlice').filter((o) => o.frame === 'panel.small')[2];
+    expect([sheet.x, sheet.y, Math.round(sheet.displayWidth), Math.round(sheet.displayHeight)]).toEqual([565, 176, 170, 108]);
+    const keys = ['←→', '↑ X', 'Z', '↓', 'SPACE', 'C', 'B'].map((k) => text(k));
+    expect(keys.map((k) => [k.y, k.colour])).toEqual([188, 200, 212, 224, 236, 248, 260].map((y) => [y, '#00FFAA']));
+    expect(['MOVE', 'ROTATE', 'ROTATE BACK', 'SOFT DROP', 'HARD DROP', 'HOLD', 'BULLET TIME'].map((a) => text(a).colour)).toEqual(Array(7).fill('#6EA16E'));
+  });
+});

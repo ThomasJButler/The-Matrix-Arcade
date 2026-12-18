@@ -1,5 +1,5 @@
 import { BaseScene } from '@/lib/phaser/scenes/BaseScene';
-import { SCENE_KEYS, MATRIX_COLORS, MATRIX_FONTS, SOUND_KEYS, REGISTRY_KEYS } from '@/lib/phaser/types';
+import { SCENE_KEYS, MATRIX_COLORS, SOUND_KEYS, REGISTRY_KEYS } from '@/lib/phaser/types';
 import {
   GAME_CONFIG as C,
   ACHIEVEMENTS,
@@ -13,6 +13,7 @@ import {
   type PieceState,
   type ParticleData,
 } from '../config';
+import { createHud, type HudState, type MetrisHud } from '../hud';
 
 export class MetrisGameScene extends BaseScene {
   private grid: (CellData | null)[][] = [];
@@ -46,19 +47,10 @@ export class MetrisGameScene extends BaseScene {
 
   private gridGraphics!: Phaser.GameObjects.Graphics;
   private overlayGraphics!: Phaser.GameObjects.Graphics;
-  private holdGraphics!: Phaser.GameObjects.Graphics;
-  private nextGraphics!: Phaser.GameObjects.Graphics;
-  private meterGraphics!: Phaser.GameObjects.Graphics;
   private cellImages: Phaser.GameObjects.Image[][] = [];
   private activeImages: Phaser.GameObjects.Image[] = [];
   private ghostImages: Phaser.GameObjects.Image[] = [];
-  private scoreText!: Phaser.GameObjects.Text;
-  private levelText!: Phaser.GameObjects.Text;
-  private linesText!: Phaser.GameObjects.Text;
-  private comboText!: Phaser.GameObjects.Text;
-  private highScoreText!: Phaser.GameObjects.Text;
-  private meterLabel!: Phaser.GameObjects.Text;
-  private bulletTimeTimerText!: Phaser.GameObjects.Text;
+  private hud!: MetrisHud;
   private matrixRainGroup?: Phaser.GameObjects.Group;
 
   private dasState = { left: 0, right: 0 };
@@ -141,47 +133,6 @@ export class MetrisGameScene extends BaseScene {
   private createGraphics(): void {
     this.gridGraphics = this.add.graphics().setDepth(0);
     this.overlayGraphics = this.add.graphics().setDepth(10);
-    this.holdGraphics = this.add.graphics();
-    this.nextGraphics = this.add.graphics();
-    this.meterGraphics = this.add.graphics();
-
-    // R85.M4 — symmetric preview-panel backdrops for HOLD (left) and NEXT
-    // (right). Both use the same 80×80 dimensions so the two HUD wings read
-    // as matched; the pre-R85.M4 NEXT panel was 80×240 (3× the HOLD height),
-    // which made the right column look top-heavy and the left cramped.
-    if (this.textures?.exists('panel_tall')) {
-      this.add.image(C.HOLD_X, C.HOLD_Y + C.PREVIEW_PANEL_Y_OFFSET)
-        .setTexture('panel_tall')
-        .setDisplaySize(C.PREVIEW_PANEL_W, C.PREVIEW_PANEL_H)
-        .setAlpha(0.3)
-        .setDepth(0);
-      this.add.image(C.NEXT_X, C.NEXT_Y + C.PREVIEW_PANEL_Y_OFFSET)
-        .setTexture('panel_tall')
-        .setDisplaySize(C.PREVIEW_PANEL_W, C.PREVIEW_PANEL_H)
-        .setAlpha(0.3)
-        .setDepth(0);
-
-      // Secondary backing panels — group the stats + bullet-time stack (left)
-      // and the HIGH SCORE + controls list (right) so they read as deliberate
-      // HUD blocks rather than loose text floating over black. 0.18 α keeps
-      // the primary focal points (previews + meter fill + value digits)
-      // clearly dominant; the panels just frame the eye.
-      // Left: top-edge 8 px above STATS_Y_START so the SCORE label has a little
-      // breathing room inside the panel.
-      const statsPanelTop = C.STATS_Y_START - 8;
-      this.add.image(C.HOLD_X, statsPanelTop + C.STATS_PANEL_H / 2)
-        .setTexture('panel_tall')
-        .setDisplaySize(C.STATS_PANEL_W, C.STATS_PANEL_H)
-        .setAlpha(0.18)
-        .setDepth(0);
-      // Right: top-edge aligned with HIGH_SCORE_LABEL_Y minus the same 8 px.
-      const controlsPanelTop = C.HIGH_SCORE_LABEL_Y - 8;
-      this.add.image(C.NEXT_X, controlsPanelTop + C.CONTROLS_PANEL_H / 2)
-        .setTexture('panel_tall')
-        .setDisplaySize(C.CONTROLS_PANEL_W, C.CONTROLS_PANEL_H)
-        .setAlpha(0.18)
-        .setDepth(0);
-    }
 
     this.cellImages = [];
     for (let r = 0; r < C.ROWS; r++) {
@@ -218,51 +169,8 @@ export class MetrisGameScene extends BaseScene {
   }
 
   private createHUD(): void {
-    const font = { fontFamily: MATRIX_FONTS.PRIMARY, fontSize: '8px', color: MATRIX_COLORS.PRIMARY_HEX };
-    const valFont = { ...font, fontSize: '10px' };
-
-    // --- LEFT WING: HOLD preview + stats stack + bullet-time meter ---
-    this.add.text(C.HOLD_X, C.HOLD_Y, 'HOLD [C]', font).setOrigin(0.5, 0);
-
-    // R85.M4 — stats use uniform STATS_ROW_H rhythm starting STATS_Y_START.
-    // Each row = label at `y`, value at `y + STATS_LABEL_VALUE_GAP`.
-    const statLabels = ['SCORE', 'LEVEL', 'LINES', 'COMBO'] as const;
-    const statValues: Phaser.GameObjects.Text[] = [];
-    statLabels.forEach((label, i) => {
-      const y = C.STATS_Y_START + i * C.STATS_ROW_H;
-      this.add.text(C.HOLD_X, y, label, font).setOrigin(0.5, 0);
-      const value = this.add.text(C.HOLD_X, y + C.STATS_LABEL_VALUE_GAP, '0', valFont).setOrigin(0.5, 0);
-      statValues.push(value);
-    });
-    this.scoreText = statValues[0];
-    this.levelText = statValues[1];
-    this.linesText = statValues[2];
-    this.comboText = statValues[3];
-    this.levelText.setText('1');
-
-    this.meterLabel = this.add.text(C.HOLD_X, C.BULLET_TIME_LABEL_Y, 'BULLET TIME [B]', font).setOrigin(0.5, 0);
-    this.bulletTimeTimerText = this.add.text(C.HOLD_X, C.BULLET_TIME_TIMER_Y, '', { ...font, color: MATRIX_COLORS.CYAN_HEX }).setOrigin(0.5, 0);
-
-    // --- RIGHT WING: NEXT preview + HIGH SCORE + controls list ---
-    this.add.text(C.NEXT_X, C.NEXT_Y, 'NEXT', font).setOrigin(0.5, 0);
-    this.add.text(C.NEXT_X, C.HIGH_SCORE_LABEL_Y, 'HIGH SCORE', font).setOrigin(0.5, 0);
-    this.highScoreText = this.add.text(C.NEXT_X, C.HIGH_SCORE_VALUE_Y, String(this.highScore), { ...font, fontSize: '10px', color: MATRIX_COLORS.YELLOW_HEX }).setOrigin(0.5, 0);
-
-    // R85.M4 — control hints use DREAD_GREEN (brighter than pre-R85.M4's
-    // #005500) and tight CONTROLS_ROW_H rhythm starting at CONTROLS_Y_START.
-    const ctrlFont = { ...font, fontSize: '7px', color: MATRIX_COLORS.DREAD_GREEN_HEX };
-    const ctrlLines = [
-      '←→  MOVE',
-      '↑/X  ROTATE CW',
-      'Z    ROTATE CCW',
-      '↓    SOFT DROP',
-      'SPACE HARD DROP',
-      'C    HOLD',
-      'B    BULLET TIME',
-    ];
-    ctrlLines.forEach((line, i) => {
-      this.add.text(C.NEXT_X, C.CONTROLS_Y_START + i * C.CONTROLS_ROW_H, line, ctrlFont).setOrigin(0.5, 0);
-    });
+    this.hud = createHud(this);
+    this.hud.update(this.hudState());
   }
 
   private setupInput(): void {
@@ -919,58 +827,6 @@ export class MetrisGameScene extends BaseScene {
     ov.strokeRect(C.GRID_X, C.GRID_Y, gridW, gridH);
   }
 
-  private drawPiecePreview(g: Phaser.GameObjects.Graphics, type: TetrominoType | null, cx: number, cy: number): void {
-    g.clear();
-
-    const boxSize = 80;
-    g.lineStyle(1, MATRIX_COLORS.DARK_GREEN, 0.5);
-    g.strokeRect(cx - boxSize / 2, cy, boxSize, boxSize);
-
-    if (!type) return;
-
-    const def = TETROMINO_DEFS[type];
-    const shape = def.shape;
-    const rows = shape.length;
-    const cols = shape[0].length;
-    const cs = C.PREVIEW_CELL;
-
-    const totalW = cols * cs;
-    const totalH = rows * cs;
-    const ox = cx - totalW / 2;
-    const oy = cy + boxSize / 2 - totalH / 2;
-
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        if (shape[r][c]) {
-          g.fillStyle(def.color, 1);
-          g.fillRect(ox + c * cs + 1, oy + r * cs + 1, cs - 2, cs - 2);
-        }
-      }
-    }
-  }
-
-  private drawBulletTimeMeter(): void {
-    const g = this.meterGraphics;
-    g.clear();
-
-    // R85.M4 — meter bar uses named BULLET_TIME_BAR_{W,H,Y} constants so
-    // the layout tests can assert (a) bar is horizontally centred under
-    // HOLD_X, and (b) bar y matches one STATS_ROW_H below the BULLET_TIME
-    // label — same rhythm as the stats stack.
-    const barX = C.HOLD_X - C.BULLET_TIME_BAR_W / 2;
-    const barY = C.BULLET_TIME_BAR_Y;
-    const barW = C.BULLET_TIME_BAR_W;
-    const barH = C.BULLET_TIME_BAR_H;
-
-    g.lineStyle(1, MATRIX_COLORS.DARK_GREEN, 1);
-    g.strokeRect(barX, barY, barW, barH);
-
-    const fillW = (this.bulletTimeMeter / C.BULLET_TIME_MAX_METER) * barW;
-    const fillColor = this.bulletTimeActive ? MATRIX_COLORS.CYAN : (this.bulletTimeMeter >= C.BULLET_TIME_MAX_METER ? MATRIX_COLORS.YELLOW : MATRIX_COLORS.PRIMARY);
-    g.fillStyle(fillColor, 0.8);
-    g.fillRect(barX + 1, barY + 1, fillW - 2, barH - 2);
-  }
-
   private updateParticles(dt: number): void {
     const g = this.overlayGraphics;
     for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -999,24 +855,26 @@ export class MetrisGameScene extends BaseScene {
     }
   }
 
-  private updateHUD(): void {
-    this.scoreText.setText(String(this.score));
-    this.levelText.setText(String(this.level));
-    this.linesText.setText(String(this.lines));
-    this.comboText.setText(this.combo > 0 ? String(this.combo) : '0');
-    this.highScoreText.setText(String(this.highScore));
-
-    if (this.bulletTimeActive) {
-      const remaining = Math.max(0, this.bulletTimeTimer / 1000);
-      this.bulletTimeTimerText.setText(remaining.toFixed(1) + 's');
-      this.meterLabel.setColor(MATRIX_COLORS.CYAN_HEX);
-    } else if (this.bulletTimeMeter >= C.BULLET_TIME_MAX_METER) {
-      this.bulletTimeTimerText.setText('READY!');
-      this.meterLabel.setColor(MATRIX_COLORS.YELLOW_HEX);
-    } else {
-      this.bulletTimeTimerText.setText('');
-      this.meterLabel.setColor(MATRIX_COLORS.PRIMARY_HEX);
-    }
+  private hudState(): HudState {
+    const charge = this.bulletTimeActive
+      ? this.bulletTimeTimer / C.BULLET_TIME_DURATION
+      : this.bulletTimeMeter / C.BULLET_TIME_MAX_METER;
+    return {
+      score: this.score,
+      highScore: this.highScore,
+      level: this.level,
+      lines: this.lines,
+      combo: this.combo,
+      hold: this.holdPieceType,
+      canHold: this.canHold,
+      next: this.nextPieceType,
+      charge: Math.max(0, charge),
+      ready: this.bulletTimeMeter >= C.BULLET_TIME_MAX_METER,
+      active: this.bulletTimeActive,
+      secondsLeft: Math.max(0, this.bulletTimeTimer / 1000),
+      danger: false,
+      time: this.time.now,
+    };
   }
 
   // --- Main Loop ---
@@ -1046,10 +904,7 @@ export class MetrisGameScene extends BaseScene {
 
     this.drawPlayfield();
     this.updateParticles(dt);
-    this.drawPiecePreview(this.holdGraphics, this.holdPieceType, C.HOLD_X, C.HOLD_Y + 18);
-    this.drawPiecePreview(this.nextGraphics, this.nextPieceType, C.NEXT_X, C.NEXT_Y + 18);
-    this.drawBulletTimeMeter();
-    this.updateHUD();
+    this.hud.update(this.hudState());
 
     this.exposeTestState(this.getTestState());
   }
@@ -1090,9 +945,6 @@ export class MetrisGameScene extends BaseScene {
     this.glowMap.clear();
     if (this.gridGraphics) this.gridGraphics.destroy();
     if (this.overlayGraphics) this.overlayGraphics.destroy();
-    if (this.holdGraphics) this.holdGraphics.destroy();
-    if (this.nextGraphics) this.nextGraphics.destroy();
-    if (this.meterGraphics) this.meterGraphics.destroy();
     for (const row of this.cellImages) {
       for (const img of row) img.destroy();
     }
