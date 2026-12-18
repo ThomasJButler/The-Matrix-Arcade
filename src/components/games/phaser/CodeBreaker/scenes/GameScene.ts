@@ -328,7 +328,7 @@ export class CodeBreakerGameScene extends BaseScene {
     this.hud = createHud(this);
     // bullet time tints the field, so slow play looks slow on purpose
     this.wash = this.add.rectangle(
-      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT, toNumber(TOKENS.accent), 0.08
+      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT, toNumber(TOKENS.accent), 0.14
     );
     this.wash.setDepth(1).setVisible(false);
     // play's first update waits out the countdown

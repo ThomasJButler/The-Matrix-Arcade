@@ -653,7 +653,7 @@ describe('CodeBreakerGameScene', () => {
       scene.add.rectangle.mockImplementation((...a: number[]) => ({ ...createMockSprite(a[0], a[1]), args: a }));
       call(scene, 'createHUD');
       const wash = scene.add.rectangle.mock.results.at(-1).value;
-      expect(wash.args).toEqual([C.WIDTH / 2, C.HEIGHT / 2, C.WIDTH, C.HEIGHT, 0x00ffaa, 0.08]);
+      expect(wash.args).toEqual([C.WIDTH / 2, C.HEIGHT / 2, C.WIDTH, C.HEIGHT, 0x00ffaa, 0.14]);
       expect(wash.setDepth).toHaveBeenCalledWith(1);
       expect(wash.visible).toBe(false);
       call(scene, 'activateBulletTime');
