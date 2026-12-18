@@ -6,7 +6,7 @@
  * can instantiate and that config wiring is correct.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { PHASER_CONFIG, CTRLS_SCENE_KEYS, CTRLS_REGISTRY_KEYS, GAME_CONFIG, CHARACTERS, PORTRAIT_CONFIG, LAYOUT, HUB_CONFIG, MUSIC_TRACKS, CHARACTER_TICK_MAP, NARRATOR_TICK, STINGER_KEYS, type ChapterStatus } from '../config';
 import { getPuzzleById } from '../../../../../data/puzzles';
 import { getChapter, getPuzzleTriggersForParagraph } from '../../../../../data/ctrlsChapters';
@@ -56,6 +56,34 @@ describe('CTRL-S World Phaser — Config', () => {
     expect(render.mipmapFilter).toBe('');
   });
 
+});
+
+describe('CTRL-S World Phaser — random seed in test mode', () => {
+  afterEach(() => {
+    delete window.__TEST__;
+    delete window.__SEED__;
+    vi.resetModules();
+  });
+
+  const configWith = async () => {
+    vi.resetModules();
+    return (await import('../config')).PHASER_CONFIG;
+  };
+
+  it('has no seed outside test mode, so a player gets a different story run each time', async () => {
+    expect((await configWith()).seed).toBeUndefined();
+  });
+
+  it('seeds Phaser.Math.RND from the test seed in test mode', async () => {
+    window.__TEST__ = true;
+    window.__SEED__ = 42;
+    expect((await configWith()).seed).toEqual(['42']);
+  });
+
+  it('seeds with 42 when test mode gives no seed', async () => {
+    window.__TEST__ = true;
+    expect((await configWith()).seed).toEqual(['42']);
+  });
 });
 
 describe('CTRL-S World Phaser — Scene Construction', () => {
