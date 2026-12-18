@@ -4,6 +4,8 @@
 
 import { BootScene } from '../../../../../lib/phaser/scenes/BootScene';
 import { SCENE_KEYS, MATRIX_COLORS } from '../../../../../lib/phaser/types';
+import { loadHeld } from '../../../../../lib/phaser/held-art';
+import { TOKENS, toNumber } from '../../../../../lib/phaser/ui/tokens';
 import { GAME_CONFIG } from '../config';
 
 const CLOUD_SPRITES = [
@@ -13,17 +15,25 @@ const CLOUD_SPRITES = [
   { key: 'cloud_sprite_storm', path: 'assets/cloud-jumper/cloud-peak.png' },
 ];
 
-const PLAYER_SPRITES = [
-  { key: 'player_sprite_idle', path: 'assets/cloud-jumper/player-idle.png' },
-  { key: 'player_sprite_jump', path: 'assets/cloud-jumper/player-jump.png' },
-  { key: 'player_sprite_fall', path: 'assets/cloud-jumper/player-fall.png' },
-];
+// free-pack art this checkout may lack; the game plays the same without
+const HELD_FILES = [{ key: 'cloud_jumper_sparks', path: 'cloud-jumper/sparks.png', frame: 48 }];
 
-const COLLECTIBLE_SPRITES = [
-  { key: 'collectible_sprite_coin', path: 'assets/cloud-jumper/collectible-coin.png' },
-  { key: 'collectible_sprite_gem', path: 'assets/cloud-jumper/collectible-gem.png' },
-  { key: 'collectible_sprite_star', path: 'assets/cloud-jumper/collectible-star.png' },
-];
+// The player and the pickups are drawn here, on the tokens, at the sizes the
+// old art had (24, 24 and 16 px, drawn at 32 and 1.5 times), so each keeps
+// the hit area it had. L light, A accent, P primary.
+const PLAYER_ART: Record<string, string[]> = {
+  player_sprite_idle: ['....LLLL....', '...LLLLLL...', '...LLLLLL...', '....LLLL....', '..PAAAAAAP..', '..PAAAAAAP..', '..PAAAAAAP..', '..P.AAAA.P..', '....AAAA....', '....P..P....', '....P..P....', '...PP..PP...'],
+  player_sprite_jump: ['.P..LLLL..P.', '.P.LLLLLL.P.', '.PP.LLLL.PP.', '..PAAAAAAP..', '..PAAAAAAP..', '....AAAA....', '....AAAA....', '...P....P...', '...PP..PP...', '............', '............', '............'],
+  player_sprite_fall: ['....LLLL....', '...LLLLLL...', '....LLLL....', 'PPPAAAAAAPPP', '...AAAAAA...', '...AAAAAA...', '....AAAA....', '...PP..PP...', '..PP....PP..', '..P......P..', '............', '............'],
+};
+
+const PICKUP_ART: Record<string, string[]> = {
+  collectible_sprite_star: ['.....PP.....', '.....PP.....', '....PPPP....', 'PPPPPLLPPPPP', '.PPPLLLLPPP.', '..PPLLLLPP..', '...PPLLPP...', '..PPPPPPPP..', '..PPP..PPP..', '.PPP....PPP.', '.PP......PP.', '............'],
+  collectible_sprite_gem: ['.....PP.....', '....PLLP....', '...PLLPPP...', '..PLLPPPPP..', '.PLLPPPPPPP.', 'PPPPPPPPPPPP', '.PPPPPPPPPP.', '..PPPPPPPP..', '...PPPPPP...', '....PPPP....', '.....PP.....', '............'],
+  collectible_sprite_coin: ['..PPPP..', '.PLLPPP.', 'PLLPPPPP', 'PLPPLPPP', 'PPPPLPPP', 'PPPPPPPP', '.PPPPPP.', '..PPPP..'],
+};
+
+const INK: Record<string, number> = { L: toNumber(TOKENS.light), A: toNumber(TOKENS.accent), P: toNumber(TOKENS.primary) };
 
 const OBSTACLE_SPRITES = [
   { key: 'obstacle_sprite_bird', path: 'assets/cloud-jumper/obstacle-bird.png' },
@@ -44,14 +54,7 @@ export class CloudJumperBootScene extends BootScene {
   }
 
   protected loadCommonAssets(): void {
-    this.load.image('cloud_base', '/assets/Treasure Hunters/Palm Tree Island/Sprites/Background/Big Clouds.png');
     for (const { key, path } of CLOUD_SPRITES) {
-      this.load.image(key, path);
-    }
-    for (const { key, path } of PLAYER_SPRITES) {
-      this.load.image(key, path);
-    }
-    for (const { key, path } of COLLECTIBLE_SPRITES) {
       this.load.image(key, path);
     }
     for (const { key, path } of OBSTACLE_SPRITES) {
@@ -60,9 +63,11 @@ export class CloudJumperBootScene extends BootScene {
     for (const { key, path } of BG_SPRITES) {
       this.load.image(key, path);
     }
+    loadHeld(this, HELD_FILES);
   }
 
   create(): void {
+    this.createDrawnSprites();
     const spritesLoaded = this.textures.exists('cloud_sprite_normal');
     this.game.registry.set('spriteMode', spritesLoaded);
 
@@ -93,6 +98,35 @@ export class CloudJumperBootScene extends BootScene {
     }
 
     super.create();
+  }
+
+  // pictures in dots of 2 px, so a 12 by 12 picture is a 24 px texture
+  private createDrawnSprites(): void {
+    const draw = (key: string, rows: string[]): void => {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      rows.forEach((row, y) => {
+        [...row].forEach((dot, x) => {
+          if (dot === '.') return;
+          g.fillStyle(INK[dot], 1);
+          g.fillRect(x * 2, y * 2, 2, 2);
+        });
+      });
+      g.generateTexture(key, rows[0].length * 2, rows.length * 2);
+      g.destroy();
+    };
+    for (const [key, rows] of Object.entries({ ...PLAYER_ART, ...PICKUP_ART })) draw(key, rows);
+
+    // a soft ring behind the player, so it reads against clouds and dark alike
+    const halo = this.make.graphics({ x: 0, y: 0 });
+    const accent = toNumber(TOKENS.accent);
+    halo.fillStyle(accent, 0.1);
+    halo.fillCircle(32, 32, 30);
+    halo.fillStyle(accent, 0.14);
+    halo.fillCircle(32, 32, 22);
+    halo.lineStyle(2, accent, 0.9);
+    halo.strokeCircle(32, 32, 29);
+    halo.generateTexture('cj_halo', 64, 64);
+    halo.destroy();
   }
 
   /**
@@ -137,23 +171,21 @@ export class CloudJumperBootScene extends BootScene {
     fg.generateTexture('player_fall', size, size);
     fg.destroy();
 
-    // Player death texture — glitch/dissolve effect
+    // Player death texture: broken into pieces, in the danger colour
     const dg = this.add.graphics();
-    // Fragmented body — glitch blocks scattered
-    dg.fillStyle(0x660000, 0.8);
+    const error = toNumber(TOKENS.error);
+    dg.fillStyle(error, 0.8);
     dg.fillRect(6, 10, 8, 8);
     dg.fillRect(18, 14, 6, 6);
     dg.fillRect(10, 22, 10, 4);
-    // Static noise fragments
-    dg.fillStyle(MATRIX_COLORS.PRIMARY, 0.4);
+    dg.fillStyle(toNumber(TOKENS.light), 0.6);
     dg.fillRect(4, 6, 4, 4);
     dg.fillRect(24, 8, 4, 4);
     dg.fillRect(14, 2, 4, 4);
-    dg.fillStyle(0xff0000, 0.6);
+    dg.fillStyle(error, 1);
     dg.fillRect(12, 16, 4, 4);
     dg.fillRect(20, 22, 4, 4);
-    // X-eyes
-    dg.lineStyle(2, 0xff0000, 1);
+    dg.lineStyle(2, toNumber(TOKENS.light), 1);
     dg.lineBetween(12, 6, 16, 10);
     dg.lineBetween(16, 6, 12, 10);
     dg.lineBetween(20, 6, 24, 10);
