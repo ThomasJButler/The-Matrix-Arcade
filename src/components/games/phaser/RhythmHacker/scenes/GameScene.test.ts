@@ -59,25 +59,11 @@ function createTestScene(trackIndex = 0) {
   scene.gameOver = vi.fn();
   scene.getGameDuration = vi.fn().mockReturnValue(1000);
 
-  // UI text / graphics objects
-  scene.scoreText = { setText: vi.fn() };
-  scene.comboText = { setText: vi.fn(), setVisible: vi.fn(), setAlpha: vi.fn(), setScale: vi.fn() };
-  scene.healthBar = { clear: vi.fn(), fillStyle: vi.fn(), fillRect: vi.fn(), fillRoundedRect: vi.fn() };
-  scene.gradeText = { setText: vi.fn(), setColor: vi.fn(), setAlpha: vi.fn(), setScale: vi.fn() };
-  scene.timeText = { setText: vi.fn(), setColor: vi.fn() };
-  scene.multiplierText = { setText: vi.fn(), setVisible: vi.fn() };
+  // the HUD is its own module with its own tests; here it only listens
+  scene.hud = { update: vi.fn(), grade: vi.fn(), milestone: vi.fn(), complete: vi.fn() };
+  scene.keyLabels = [];
   scene.laneFlashes = [];
-  scene.laneBackgrounds = [
-    { setTint: vi.fn(), clearTint: vi.fn() },
-    { setTint: vi.fn(), clearTint: vi.fn() },
-    { setTint: vi.fn(), clearTint: vi.fn() },
-    { setTint: vi.fn(), clearTint: vi.fn() },
-  ];
-  scene.matrixRainChars = [];
-  scene.laneCyanTinted = false;
   scene.cameras = { main: { shake: vi.fn(), flash: vi.fn() } };
-  scene.useParticleSprites = false;
-  scene.useUiSprites = false;
 
   // Tweens and add (used by showGrade, createHitEffect, showComboMilestone)
   scene.tweens = { add: vi.fn() };
@@ -1431,15 +1417,8 @@ describe('RhythmHackerGameScene', () => {
 
         scene.trackComplete();
 
-        // Banner creation: scene.add.text was called with 'TRACK COMPLETE'
-        const addTextCalls = (scene.add.text as any).mock.calls;
-        const bannerCall = addTextCalls.find((c: any[]) => c[2] === 'TRACK COMPLETE');
-        expect(bannerCall).toBeDefined();
-        // Banner is centred (WIDTH/2, HEIGHT/2) — matches config dimensions.
-        expect(bannerCall[0]).toBe(GAME_CONFIG.WIDTH / 2);
-        expect(bannerCall[1]).toBe(GAME_CONFIG.HEIGHT / 2);
-        // gameOver has NOT yet fired (delayedCall captured but not invoked).
-        expect(scene.gameOver).not.toHaveBeenCalled();
+        // the banner is the HUD's toast now, held for the banner time
+        expect(scene.hud.complete).toHaveBeenCalledWith(GAME_CONFIG.TRACK_COMPLETE.BANNER_HOLD_MS);
       });
 
       it('schedules gameOver via time.delayedCall using TRACK_COMPLETE.BANNER_HOLD_MS', () => {
@@ -1792,7 +1771,7 @@ describe('RhythmHackerGameScene', () => {
 
         s.updateUI();
 
-        expect(s.timeText.setText).toHaveBeenCalledWith('TIME\n90s');
+        expect(s.hud.update).toHaveBeenCalledWith(expect.objectContaining({ seconds: 90 }));
       });
 
       it('updateUI displays the track-relative countdown for a sub-cap chart', () => {
@@ -1803,7 +1782,7 @@ describe('RhythmHackerGameScene', () => {
 
         s.updateUI();
 
-        expect(s.timeText.setText).toHaveBeenCalledWith('TIME\n40s');
+        expect(s.hud.update).toHaveBeenCalledWith(expect.objectContaining({ seconds: 40 }));
       });
 
       it('clamps the countdown at 0 (no negative display) past the cap boundary', () => {
@@ -1815,7 +1794,7 @@ describe('RhythmHackerGameScene', () => {
 
         s.updateUI();
 
-        expect(s.timeText.setText).toHaveBeenCalledWith('TIME\n0s');
+        expect(s.hud.update).toHaveBeenCalledWith(expect.objectContaining({ seconds: 0 }));
       });
     });
   });
@@ -1979,14 +1958,12 @@ describe('RhythmHackerGameScene', () => {
     });
 
     describe('Banner cleanup contract', () => {
-      it('showTrackCompleteBanner schedules a tween with `onComplete: () => banner.destroy()`', async () => {
-        // Without destroy, every track-complete cycle leaves an orphaned
-        // depth-300 text node on the scene graph. A 5-session arcade day
-        // stacks 5 dead banner nodes in DOM. This test mirrors the
-        // R86.F6+++ showLevelUpText banner-cleanup tripwire applied to
-        // Rhythm Hacker's win beat.
+      it('showTrackCompleteBanner hands the banner to the HUD toast, which takes itself down after the hold', async () => {
+        // The toast destroys its own plate and text when its time is up, so
+        // the scene keeps no banner node of its own to leak.
         const src = await readGameSceneSource();
-        expect(src).toMatch(/onComplete:\s*\(\)\s*=>\s*banner\.destroy\(\)/);
+        expect(src).toMatch(/this\.hud\.complete\(GAME_CONFIG\.TRACK_COMPLETE\.BANNER_HOLD_MS\)/);
+        expect(src).not.toMatch(/banner\.destroy\(\)/);
       });
     });
 
