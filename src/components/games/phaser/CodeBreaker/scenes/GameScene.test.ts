@@ -102,6 +102,7 @@ function createMockRect(x = 0, y = 0, w = 10, h = 10) {
     setDepth: vi.fn().mockReturnThis(),
     setStrokeStyle: vi.fn().mockReturnThis(),
     setFillStyle: vi.fn().mockReturnThis(),
+    setVisible: vi.fn().mockReturnThis(),
     destroy: vi.fn(),
   };
 }
@@ -143,6 +144,7 @@ function createTestScene(): any {
 
   scene.cameras = { main: { shake: vi.fn(), flash: vi.fn(), setBackgroundColor: vi.fn() } };
   scene.textures = { exists: vi.fn().mockReturnValue(false) };
+  scene.wash = createMockSprite();
   scene.anims = { exists: vi.fn().mockReturnValue(false), create: vi.fn(), generateFrameNumbers: vi.fn().mockReturnValue([]) };
   scene.tweens = {
     add: vi.fn().mockReturnValue({ destroy: vi.fn() }),
@@ -645,6 +647,21 @@ describe('CodeBreakerGameScene', () => {
     // block below for the gate + meter-accumulation behaviour tests.
     beforeEach(() => {
       scene.bulletTimeMeter = C.BULLET_TIME_METER_MAX;
+    });
+
+    it('washes play faintly in accent while bullet time runs, and only then', () => {
+      scene.add.rectangle.mockImplementation((...a: number[]) => ({ ...createMockSprite(a[0], a[1]), args: a }));
+      call(scene, 'createHUD');
+      const wash = scene.add.rectangle.mock.results.at(-1).value;
+      expect(wash.args).toEqual([C.WIDTH / 2, C.HEIGHT / 2, C.WIDTH, C.HEIGHT, 0x00ffaa, 0.08]);
+      expect(wash.setDepth).toHaveBeenCalledWith(1);
+      expect(wash.visible).toBe(false);
+      call(scene, 'activateBulletTime');
+      call(scene, 'updateHUD');
+      expect(wash.visible).toBe(true);
+      scene.bulletTimeActive = false;
+      call(scene, 'updateHUD');
+      expect(wash.visible).toBe(false);
     });
 
     it('activates on B key press', () => {

@@ -92,6 +92,7 @@ export class CodeBreakerGameScene extends BaseScene {
   private lastBrickSfxAt = Number.NEGATIVE_INFINITY;
 
   private hud!: CodeBreakerHud;
+  private wash!: Phaser.GameObjects.Rectangle;
   private attachHintText!: Phaser.GameObjects.Text;
 
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
@@ -325,6 +326,11 @@ export class CodeBreakerGameScene extends BaseScene {
 
   private createHUD(): void {
     this.hud = createHud(this);
+    // bullet time tints the field, so slow play looks slow on purpose
+    this.wash = this.add.rectangle(
+      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT, toNumber(TOKENS.accent), 0.08
+    );
+    this.wash.setDepth(1).setVisible(false);
     // play's first update waits out the countdown
     this.updateHUD();
 
@@ -1407,6 +1413,7 @@ export class CodeBreakerGameScene extends BaseScene {
 
   private updateHUD(): void {
     const max = GAME_CONFIG.BULLET_TIME_METER_MAX;
+    this.wash.setVisible(this.bulletTimeActive);
     this.hud.update({
       score: this.score,
       level: this.level,
