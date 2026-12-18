@@ -24,4 +24,12 @@ describe('pips', () => {
     lives.setCount(3);
     expect(showing()).toHaveLength(3);
   });
+
+  it('draws at the depth it is given, both ways, and at 0 without one', () => {
+    const { scene, shown } = fakeScene();
+    pips(scene, { x: 8, y: 4, h: 16, max: 3, count: 2, depth: 100 });
+    pips(scene, { x: 8, y: 30, h: 16, max: 8, count: 6, icon: 'medkit', depth: 100 });
+    pips(scene, { x: 8, y: 60, h: 16, max: 3, count: 3 });
+    expect(shown('Image').map((i) => i.depth)).toEqual([...Array(10).fill(100), 0, 0]);
+  });
 });
