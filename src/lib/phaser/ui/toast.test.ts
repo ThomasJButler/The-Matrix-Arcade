@@ -67,4 +67,15 @@ describe('toast', () => {
     expect(medkit.x + medkit.displayWidth / 2).toBeLessThan(text.x - text.displayWidth / 2);
     expect(text.x + text.displayWidth / 2).toBeLessThan(back.x + back.displayWidth);
   });
+
+  it('draws a game\'s own image in place of a kit icon, 16 px, before the text', () => {
+    const { scene, shown } = fakeScene();
+    toast(scene, { text: 'LASER FIRES 8s', image: 'powerup_laser' });
+    const [back] = shown('NineSlice');
+    const [laser] = shown('Image');
+    const [text] = shown('Text');
+    expect([laser.texture, Math.round(laser.displayWidth), Math.round(laser.displayHeight)]).toEqual(['powerup_laser', 16, 16]);
+    expect(laser.x - laser.displayWidth / 2).toBeGreaterThan(back.x);
+    expect(laser.x + laser.displayWidth / 2).toBeLessThan(text.x - text.displayWidth / 2);
+  });
 });

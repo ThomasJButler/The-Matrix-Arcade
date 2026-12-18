@@ -31,6 +31,7 @@ export class FakeObject {
   alpha = 1;
   depth = 0;
   frame?: string;
+  texture?: string;
   crop?: { x: number; y: number; w: number; h: number };
   text = '';
   fontSize = 0;
@@ -203,7 +204,12 @@ export const fakeScene = ({ renderer = 'webgl', width = 800, height = 450, key =
       const three = frames[frame]?.scale9Borders?.h === size.h;
       return object.setSize(w, three ? size.h : h);
     },
-    image: (x: number, y: number, _key: string, frame: string) => keep(new FakeObject('Image', x, y)).setFrame(frame),
+    image: (x: number, y: number, key: string, frame?: string) => {
+      const object = keep(new FakeObject('Image', x, y));
+      object.texture = key;
+      // a game's own texture is not in ui.json; 32 px stands in for its size
+      return frame ? object.setFrame(frame) : object.setSize(32, 32);
+    },
     rectangle: (x: number, y: number, w: number, h: number, fill?: number) => {
       const object = keep(new FakeObject('Rectangle', x, y)).setSize(w, h);
       object.fill = fill;

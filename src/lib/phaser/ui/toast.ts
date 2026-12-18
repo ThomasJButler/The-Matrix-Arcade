@@ -7,6 +7,8 @@ import { TOKENS } from './tokens';
 export interface ToastOptions {
   text: string;
   icon?: string;
+  // a texture of the game's own, drawn where a kit icon would be
+  image?: string;
   colour?: string;
   ms?: number;
   x?: number;
@@ -32,14 +34,15 @@ const show = (scene: Phaser.Scene, line: Line): void => {
     fontSize: '10px',
     color: o.colour ?? TOKENS.primary,
   }).setOrigin(0.5).setDepth(151);
-  const lead = o.icon ? 16 + 6 : 0;
+  const lead = o.icon || o.image ? 16 + 6 : 0;
   const i = insetsOf(scene, 'plate');
   const h = (scene.textures.getFrame(UI_TEXTURE, 'plate')?.height ?? 44) * ATLAS_SCALE;
   const w = lead + text.width + i.left + i.right + 16;
   const [x, top] = [centre - w / 2, y - h / 2];
   const back = (isCanvas(scene) ? plainRect(scene, x, top, w, h) : slice(scene, 'plate', x, top, w, h).setOrigin(0)).setDepth(150);
   const start = x + i.left + 8;
-  const badge = o.icon ? scene.add.image(start + 8, y, UI_TEXTURE, `icon.${o.icon}`).setDisplaySize(16, 16).setDepth(151) : undefined;
+  const look = o.image ? [o.image] : o.icon ? [UI_TEXTURE, `icon.${o.icon}`] : undefined;
+  const badge = look ? scene.add.image(start + 8, y, look[0], look[1]).setDisplaySize(16, 16).setDepth(151) : undefined;
   text.setX(start + lead + text.width / 2);
   const entry = track(scene, { name: o.text, part: 'plate', bounds: { x, y: top, w, h }, textWidth: lead + text.width, innerWidth: w - i.left - i.right });
   scene.time.delayedCall(o.ms ?? 2000, () => {
