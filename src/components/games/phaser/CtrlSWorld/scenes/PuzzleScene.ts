@@ -201,7 +201,7 @@ export class CtrlSPuzzleScene extends BaseScene {
     if (this.isMultipleChoice()) {
       return [['1-4', 'select'], ['enter', 'submit'], ['h', 'hint'], ['esc', 'give up']];
     }
-    return [['type', 'answer'], ['enter', 'submit'], ['bksp', 'delete'], ['h', 'hint'], ['esc', 'give up']];
+    return [['enter', 'submit'], ['bksp', 'delete'], ['h', 'hint'], ['esc', 'give up']];
   }
 
   private isMultipleChoice(): boolean {
