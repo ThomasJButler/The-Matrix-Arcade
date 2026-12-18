@@ -839,7 +839,7 @@ describe('GamePortal wears the kit', () => {
     expect(container.querySelector('.ipod-screen')).toHaveClass('skin-panel-screen');
   });
 
-  it('lays the dashbar on the kit\'s strip, every button a secondary button', () => {
+  it('lays the dashbar on the kit\'s strip, pause the one primary button among secondaries', () => {
     render(<GamePortal {...makeProps({ games, isPlaying: true })} />);
     const dashbar = screen.getByRole('toolbar', { name: 'In-game controls' });
     expect(dashbar).toHaveClass('skin-strip');
@@ -847,7 +847,10 @@ describe('GamePortal wears the kit', () => {
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
       'Exit game', 'Show game instructions (pauses game)', 'Pause game', 'View high scores',
     ]);
-    expect(buttons.filter((b) => !b.classList.contains('skin-button-secondary'))).toEqual([]);
+    const kind = (b: Element) => ['skin-button-primary', 'skin-button-secondary'].filter((c) => b.classList.contains(c));
+    expect(buttons.map(kind)).toEqual([
+      ['skin-button-secondary'], ['skin-button-secondary'], ['skin-button-primary'], ['skin-button-secondary'],
+    ]);
   });
 
   it('holds PAUSED and its hint on the kit\'s modal panel, over the dim', () => {

@@ -791,7 +791,7 @@ export function GamePortal({
                   <div className="dashbar-section dashbar-section--centre">
                     <button
                       ref={(el) => { zoneRefs.current[4] = el; }}
-                      className={`dashbar-btn skin-button-secondary dashbar-centre${isPaused ? ' is-paused' : ''}${pressedIndex === 4 ? ' is-pressed' : ''}`}
+                      className={`dashbar-btn skin-button-primary dashbar-centre${isPaused ? ' is-paused' : ''}${pressedIndex === 4 ? ' is-pressed' : ''}`}
                       onClick={handlePauseToggle}
                       tabIndex={-1}
                       aria-label={isPaused ? 'Resume game' : 'Pause game'}

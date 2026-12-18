@@ -597,23 +597,43 @@ main:has(.ipod-body--playing) {
 
 }
 
-/* the main control, a little wider; amber when paused, like the card */
-.dashbar-centre {
+/* the main control is the kit's lime primary, so its icon is dark */
+.dashbar-centre.skin-button-primary,
+.dashbar-centre.skin-button-primary:hover:not(:disabled),
+.dashbar-centre.skin-button-primary:active:not(:disabled),
+.dashbar-centre.skin-button-primary:focus-visible,
+.dashbar-centre.skin-button-primary.is-paused:not(:disabled) {
+  min-width: 128px;
   padding: 0 12px;
+  color: var(--matrix-dark);
+}
+
+.dashbar-centre .dashbar-icon--centre {
+  filter: none;
+}
+
+/* taller to a finger than it looks: 48px on a phone */
+.dashbar-centre::after {
+  inset: -12px 0;
 }
 
 @media (max-width: 767px) {
-  .dashbar-centre {
-    padding: 0 6px;
+  .dashbar-centre.skin-button-primary,
+  .dashbar-centre.skin-button-primary:hover:not(:disabled),
+  .dashbar-centre.skin-button-primary:active:not(:disabled),
+  .dashbar-centre.skin-button-primary:focus-visible,
+  .dashbar-centre.skin-button-primary.is-paused:not(:disabled) {
+    min-width: 76px;
+    height: 23.8px;
+    padding: 0;
+    border-width: 0 11.2px;
+    border-image-width: 0 11.2px;
   }
-}
 
-.dashbar-centre.is-paused:not(:disabled) {
-  color: var(--matrix-warning);
-}
-
-.dashbar-centre.is-paused .dashbar-icon--centre {
-  filter: drop-shadow(0 0 6px rgba(255, 170, 0, 0.5));
+  .dashbar-centre .dashbar-icon--centre {
+    width: 16px;
+    height: 16px;
+  }
 }
 
 /* inert, so the canvas under the dim and the kit card keeps its input */
