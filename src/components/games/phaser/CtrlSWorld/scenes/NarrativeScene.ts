@@ -266,12 +266,6 @@ export class CtrlSNarrativeScene extends BaseScene {
   // spacebar-mash stacks N concurrent scaleX tweens on the same target and
   // the cursor visibly twitches.
   private cursorScaleTween?: Phaser.Tweens.Tween;
-  // Portrait-indent tween ref. R83.CTRLS.18 removed the indent dance (body
-  // text always lives in the right pane), but the field stays declared so the
-  // shutdown path's null-safe `.stop()?` keeps compiling and the
-  // CtrlSWorld.test.ts smoke check ("indentTween field reserved") stays green
-  // without forcing a test rewrite. Always undefined at runtime.
-  private indentTween?: Phaser.Tweens.Tween;
   // Flag to ensure the chapter-ASCII banner fades out exactly once when the
   // narrative transitions from paragraph 0 → 1 (R83.CTRLS.13 dead-code fix).
   private chapterAsciiFadedOut = false;
@@ -665,9 +659,6 @@ export class CtrlSNarrativeScene extends BaseScene {
     const target = this.chapterAscii;
     this.chapterAscii = undefined;
     this.tweens.killTweensOf(target);
-    // R83.CTRLS.18 — no body Y recompute needed. Two-pane layout pins body
-    // text at MARGIN_Y permanently; the chapter ASCII fade only frees the
-    // left pane for the portrait/inline-ASCII to take over.
     this.tweens.add({
       targets: target,
       alpha: 0,
@@ -1542,7 +1533,7 @@ export class CtrlSNarrativeScene extends BaseScene {
    * Tween drives `cam.zoom` from 1.0 to `peak` and yoyos back over
    * `durationMs` split evenly. Used as an optical inhale paired with the
    * 400 ms green flash — small amplitude (1.02) so the frame still reads
-   * at the edges and doesn't break the two-pane layout from .18.
+   * at the edges.
    */
   private pulseCameraZoom(peak: number, durationMs: number): void {
     const cam = this.cameras.main;
@@ -1800,10 +1791,6 @@ export class CtrlSNarrativeScene extends BaseScene {
       duration: PORTRAIT_CONFIG.FADE_DURATION,
       ease: 'Power2',
     });
-    // R83.CTRLS.18 — no indent dance. Body text always lives in the right
-    // pane; portrait swaps are pure left-pane fades with no x-tween on
-    // bodyText. Whole indent tween machinery is gone — see git blame on the
-    // removed `indentTextForPortrait` for the pre-.18 implementation.
   }
 
   private hidePortrait(): void {
@@ -2327,8 +2314,6 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.cursorTween?.destroy();
     this.cursorScaleTween?.stop();
     this.cursorScaleTween = undefined;
-    this.indentTween?.stop();
-    this.indentTween = undefined;
     this.chapterAsciiFadedOut = false;
     this.promptText?.destroy();
     for (const ascii of this.asciiPanels) {

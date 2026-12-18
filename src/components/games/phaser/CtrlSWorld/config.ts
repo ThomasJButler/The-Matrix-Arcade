@@ -173,12 +173,8 @@ export const PARALLAX_CONFIG = {
 
 export const PORTRAIT_CONFIG = {
   SIZE: 70,
-  PANEL_WIDTH: 100,
-  PANEL_PADDING: 10,
   NAME_OFFSET_Y: 8,
   FADE_DURATION: 300,
-  // unused at runtime, kept for the legacy layout tests; LAYOUT places it all
-  TEXT_INDENT: 130,
 } as const;
 
 // The reader is one centred column, a little above the canvas middle, so the

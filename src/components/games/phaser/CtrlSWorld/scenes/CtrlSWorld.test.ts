@@ -159,13 +159,6 @@ describe('CTRL-S World Phaser — Character Registry', () => {
 describe('CTRL-S World Phaser — Portrait Config', () => {
   it('has valid portrait dimensions', () => {
     expect(PORTRAIT_CONFIG.SIZE).toBeGreaterThan(0);
-    expect(PORTRAIT_CONFIG.PANEL_WIDTH).toBeGreaterThan(PORTRAIT_CONFIG.SIZE);
-    // R83.CTRLS.25: TEXT_INDENT is a legacy value kept for back-compat — the
-    // live narrative layout now anchors body text at LAYOUT.BODY_TEXT_X (top-
-    // right column), and the portrait anchors inside the seeded middle-left
-    // safe zone. The sanity bound stays in place to stop the legacy value
-    // from drifting outside meaningful indent territory.
-    expect(PORTRAIT_CONFIG.TEXT_INDENT).toBeGreaterThan(PORTRAIT_CONFIG.PANEL_WIDTH);
   });
 });
 
@@ -649,14 +642,6 @@ describe('NarrativeScene — R83.CTRLS.13 text renderer invariants', () => {
   it('exposes computeTextWrapWidth helper (single source of truth for wrap width)', () => {
     const proto = CtrlSNarrativeScene.prototype as unknown as Record<string, unknown>;
     expect(typeof proto.computeTextWrapWidth).toBe('function');
-  });
-
-  it('has cursorScaleTween + indentTween fields reserved for tween hygiene', () => {
-    // Can't read private fields directly under TS strict, but the shutdown
-    // path touches them by name. A keyword scan of the compiled prototype
-    // body gives us a smoke check without pulling in a source-reflection dep.
-    const src = CtrlSNarrativeScene.prototype.constructor.toString();
-    expect(src.length).toBeGreaterThan(0);
   });
 });
 
