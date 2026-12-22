@@ -12,10 +12,16 @@ const recordFrames = (page: import('@playwright/test').Page) => page.evaluate(()
     const cover = document.querySelector('.ipod-boot-overlay, .ipod-loading-screen');
     return cover ? opacityThrough(cover) : 0;
   };
+  window.addEventListener('matrix-arcade:game-transition-ready', () => { (window as unknown as { __fits: boolean }).__fits = true; }, { once: true });
+  // the launcher's own picture: how wide it is drawn, and how wide shown
+  const drawn: number[][] = [];
+  (window as unknown as { __launcher: typeof drawn }).__launcher = drawn;
   const start = performance.now();
   const step = () => {
     const canvas = document.querySelector('.phaser-game-container canvas');
     const r = canvas?.getBoundingClientRect();
+    const launcher = document.querySelector<HTMLCanvasElement>('.ipod-boot-overlay canvas');
+    if (launcher) drawn.push([launcher.width, Math.floor(launcher.clientWidth * devicePixelRatio)]);
     frames.push({
       t: Math.round(performance.now() - start),
       box: r ? [r.x, r.y, r.width, r.height] : null,
@@ -50,6 +56,11 @@ test.describe('Pressing play', () => {
           .filter((f) => f.shown && f.box!.some((v, i) => Math.abs(v - settled[i]) > 2))
           .map((f) => `${f.t} ms: ${f.box!.map(Math.round).join(' ')}`);
         expect(wrong, `settled at ${settled.map(Math.round).join(' ')}`).toEqual([]);
+        // without this the cover's 3 s last resort would pass as a clean lift
+        await expect.poll(() => arcadePage.evaluate(() => (window as unknown as { __fits?: boolean }).__fits), 'the game never said it fits').toBe(true);
+        const launcher = await arcadePage.evaluate(() => (window as unknown as { __launcher: number[][] }).__launcher);
+        const [drawnWide, shownWide] = launcher[launcher.length - 1];
+        expect(drawnWide, 'the launcher is drawn as wide as it is shown').toBe(shownWide);
       });
     }
   }

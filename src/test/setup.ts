@@ -317,6 +317,13 @@ HTMLCanvasElement.prototype.getContext = vi.fn(function(contextType: string) {
   return null;
 }) as unknown as typeof HTMLCanvasElement.prototype.getContext;
 
+// jsdom has no ResizeObserver, and the launcher watches its own size
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 // Mock AudioContext
 (global as Window & { AudioContext?: typeof AudioContext }).AudioContext = vi.fn(() => ({
   createOscillator: vi.fn(() => ({

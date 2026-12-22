@@ -154,11 +154,13 @@ export function IpodBootOverlay({ title }: IpodBootOverlayProps) {
     };
 
     raf = requestAnimationFrame(draw);
-    window.addEventListener('resize', resize);
+    // the frame is still growing at mount, which no window resize reports
+    const watch = new ResizeObserver(resize);
+    watch.observe(canvas);
 
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener('resize', resize);
+      watch.disconnect();
     };
   }, []);
 
