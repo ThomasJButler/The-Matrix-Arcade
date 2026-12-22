@@ -446,6 +446,8 @@ export function GamePortal({
   const handleWheelKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (isPlaying) {
       if (e.key === 'Escape') {
+        // a held key or an open window is not a request to exit
+        if (e.repeat || document.querySelector('[aria-modal="true"]')) return;
         e.preventDefault();
         captureSurfaceFocusIntent('wheel');
         onExit();

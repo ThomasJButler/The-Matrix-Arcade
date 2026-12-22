@@ -366,10 +366,6 @@ export class CtrlSNarrativeScene extends BaseScene {
   create(): void {
     // phaser never calls shutdown() itself, so a second visit kept dead refs
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
-    // held past closing a puzzle, ESC repeats and would exit the game
-    windowKeys(this, (event) => {
-      if (event.key === 'Escape' && event.repeat) event.stopPropagation();
-    });
     this.createMatrixBackground();
     this.createParallaxBackground();
     this.createThemeParticles();

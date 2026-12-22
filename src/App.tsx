@@ -415,6 +415,19 @@ function App() {
     playSFX('score');
   }, [playSFX]);
 
+  // each Phaser scene exits on ESC itself, and skips a prevented key
+  const keptFromGame = useRef<KeyboardEvent | null>(null);
+  useEffect(() => {
+    const keepFromGame = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (!e.repeat && !document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault();
+      keptFromGame.current = e;
+    };
+    window.addEventListener('keydown', keepFromGame, true);
+    return () => window.removeEventListener('keydown', keepFromGame, true);
+  }, []);
+
   /**
    * @listens isPlaying, achievementManager, playSFX, showMobileWarning, playBackgroundMP3, handlePrevious, handleNext, toggleMute
    * Global keyboard shortcuts: ESC (exit), Arrow keys (navigate), Enter (play), A (achievements), V (mute)
@@ -430,10 +443,20 @@ function App() {
         achievementManager.toggleDisplay();
       }
       
-      // ESC key to exit games — resume landing BGM
-      if (e.key === 'Escape' && isPlaying) {
-        e.preventDefault();
-        handleExitGame();
+      // an open window takes ESC, and only a fresh press exits the game
+      if (e.key === 'Escape') {
+        if (keptFromGame.current === e) {
+          setShowInstructions(false);
+          setShowHighScores(false);
+          setShowAbout(false);
+          setShowScoreboard(false);
+          setShowSaveManager(false);
+          setShowAudioSettings(false);
+          achievementManager.closeDisplay();
+        } else if (isPlaying) {
+          e.preventDefault();
+          handleExitGame();
+        }
       }
       
       // Arrow keys for game navigation (when not playing)
@@ -509,19 +532,11 @@ function App() {
         e.preventDefault();
         setShowAbout(prev => !prev);
       }
-
-      // ESC also closes modals
-      if (e.key === 'Escape' && !isPlaying) {
-        if (showInstructions) { setShowInstructions(false); e.preventDefault(); }
-        if (showHighScores) { setShowHighScores(false); e.preventDefault(); }
-        if (showAbout) { setShowAbout(false); e.preventDefault(); }
-        if (showScoreboard) { setShowScoreboard(false); e.preventDefault(); }
-      }
     };
 
     window.addEventListener('keydown', handleKeyPress);
     return () => window.removeEventListener('keydown', handleKeyPress);
-  }, [isPlaying, achievementManager, playSFX, showMobileWarning, playBackgroundMP3, stopBackgroundMP3, handlePrevious, handleNext, toggleMute, trackPlayTime, checkNightOwlAchievement, checkDedicatedAchievement, selectedGame, showInstructions, showHighScores, showAbout, showScoreboard, games, handleExitGame]);
+  }, [isPlaying, achievementManager, playSFX, showMobileWarning, playBackgroundMP3, stopBackgroundMP3, handlePrevious, handleNext, toggleMute, trackPlayTime, checkNightOwlAchievement, checkDedicatedAchievement, selectedGame, games, handleExitGame]);
 
   // E2E ready markers — let Playwright wait on these instead of arbitrary settle delays.
   useEffect(() => {
