@@ -63,9 +63,9 @@ test.describe('CTRL-S World (Phaser)', () => {
     await page.locator('[role="toolbar"][aria-label^="Game navigation wheel"]').focus();
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.body.dataset.portalIsPlaying === 'true', undefined, { timeout: 10_000 });
-    await page.waitForTimeout(2_000);
+    await onScene(page, 'menu');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(1_500);
+    await onScene(page, 'hub');
 
     type Scene = Record<string, unknown> & { scene: { start: (key: string, data?: object) => void } };
     type Game = { scene: { getScene: (key: string) => Scene } };
@@ -87,7 +87,7 @@ test.describe('CTRL-S World (Phaser)', () => {
       const g = (window as unknown as { __PHASER_GAME__: Game }).__PHASER_GAME__;
       g.scene.getScene('CtrlSNarrativeScene').scene.start('CtrlSChapterHubScene');
     });
-    await page.waitForTimeout(1_500);
+    await onScene(page, 'hub');
     await openSpeaker();
     await portraitShows();
     // one resume handler, or a solved puzzle would resume the story twice

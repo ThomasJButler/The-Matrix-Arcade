@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
+import { waitForGameReady } from '../fixtures/test-utils';
 
-// at the config's 0.5 the dim story text matched a picture without it
-export const STILL = { maxDiffPixelRatio: 0.01, threshold: 0.2 };
+// a missing line of story text is 3,070 pixels, and this allows 2,048
+export const STILL = { maxDiffPixelRatio: 0.002, threshold: 0.2 };
 
 type Story = { engine: { state: string; paragraphIndex: number } };
 type StoryWindow = { __PHASER_GAME__: { scene: { getScene: (key: string) => Story } } };
@@ -12,10 +13,10 @@ export const ctrlSScenes = {
   story: 'CtrlSNarrativeScene',
 } as const;
 
-// the scene draws itself in over a second, so a picture waits it out
+// the menu's last line is still fading in at 2.2 s
 export async function onScene(page: Page, scene: keyof typeof ctrlSScenes): Promise<void> {
-  await page.waitForFunction((key) => document.body.dataset.gameReady === key, ctrlSScenes[scene]);
-  await page.waitForTimeout(1_500);
+  await waitForGameReady(page, ctrlSScenes[scene]);
+  await page.waitForTimeout(2_500);
 }
 
 const waitForStory = (page: Page, state: string, paragraph: number) => page.waitForFunction(({ key, state, paragraph }) => {
@@ -28,7 +29,9 @@ export async function showParagraph(page: Page, paragraph: number): Promise<void
   await waitForStory(page, 'TYPING', paragraph);
   await page.keyboard.press('Space');
   await waitForStory(page, 'WAITING', paragraph);
-  await page.waitForTimeout(1_000);
+  // the art above the text takes 1.5 s to fade in
+  await page.waitForTimeout(2_000);
+  await waitForStory(page, 'WAITING', paragraph);
 }
 
 export async function nextParagraph(page: Page, paragraph: number): Promise<void> {
