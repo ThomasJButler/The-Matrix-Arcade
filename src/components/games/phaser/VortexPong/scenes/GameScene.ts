@@ -153,7 +153,7 @@ export class VortexPongGameScene extends BaseScene {
   // flashes so a multi-ball 3-goal storm cannot breach WCAG 2.3.1 ≤3Hz.
   private lastGoalFlashAt = 0;
 
-  // set when a side wins; nothing scores while the win plate shows
+  // set when a side wins: no goals or pick-ups while the win plate shows
   private matchOver = false;
 
   // R84.CI-5 — match-point SR announcement state. One flag per side so the
@@ -835,9 +835,11 @@ export class VortexPongGameScene extends BaseScene {
       const finalHighScore = this.computeHighScore();
       if (finalHighScore > this.highScore) this.highScore = finalHighScore;
       this.reportScore(finalHighScore, this.highScore);
+      // taken now: a spare ball can still rally in the win moment
+      const stats = this.buildGameOverStats();
+      const duration = this.getGameDuration();
       this.time.delayedCall(WIN_MOMENT_MS, () => {
-        this.gameOver(finalHighScore, 'YOU WIN!', this.highScore, this.buildGameOverStats(),
-          finalHighScore, this.getGameDuration());
+        this.gameOver(finalHighScore, 'YOU WIN!', this.highScore, stats, finalHighScore, duration);
       });
       return true;
     }
@@ -857,9 +859,11 @@ export class VortexPongGameScene extends BaseScene {
       const finalHighScore = this.computeHighScore();
       if (finalHighScore > this.highScore) this.highScore = finalHighScore;
       this.reportScore(finalHighScore, this.highScore);
+      // taken now: a spare ball can still rally in the win moment
+      const stats = this.buildGameOverStats();
+      const duration = this.getGameDuration();
       this.time.delayedCall(WIN_MOMENT_MS, () => {
-        this.gameOver(finalHighScore, 'AI WINS', this.highScore, this.buildGameOverStats(),
-          finalHighScore, this.getGameDuration());
+        this.gameOver(finalHighScore, 'AI WINS', this.highScore, stats, finalHighScore, duration);
       });
       return true;
     }

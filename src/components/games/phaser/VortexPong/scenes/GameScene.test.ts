@@ -628,6 +628,18 @@ describe('VortexPongGameScene', () => {
       expect(scene.time.delayedCall.mock.calls.filter((c: any[]) => c[0] === 1100)).toHaveLength(1);
     });
 
+    it.each([
+      ['player', () => { scene.playerScore = GAME_CONFIG.WIN_SCORE - 1; createBall(scene, GAME_CONFIG.WIDTH + 10, 225, 420, 0); }],
+      ['AI', () => { scene.aiScore = GAME_CONFIG.WIN_SCORE - 1; createBall(scene, -10, 225, -420, 0); }],
+    ])('shows the stats the match ended on when the %s wins, whatever a spare ball does after', (_side, setUp) => {
+      setUp();
+      scene.checkGoals();
+      const run = scene.time.delayedCall.mock.calls.at(-1)[1];
+      scene.onPlayerPaddleHit(createBall(scene, 60, 225, -420, 0));
+      run();
+      expect(scene.gameOver.mock.calls[0][3]).toContainEqual({ label: 'Best Rally', value: 0 });
+    });
+
     it('starts the next match with scoring back on', () => {
       scene.playerScore = GAME_CONFIG.WIN_SCORE - 1;
       createBall(scene, GAME_CONFIG.WIDTH + 10, 225, 420, 0);

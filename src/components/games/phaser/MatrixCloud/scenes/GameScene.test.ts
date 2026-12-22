@@ -1943,6 +1943,7 @@ describe('MatrixCloudGameScene', () => {
     const frames = (n: number) => {
       for (let i = 0; i < n; i++) call(scene, 'update', 0, FRAME);
     };
+    const heard = () => scene.playSound.mock.calls.map(([key]: [string]) => key);
 
     beforeEach(() => {
       scene.intro = { count: vi.fn(), destroy: vi.fn() };
@@ -1964,6 +1965,7 @@ describe('MatrixCloudGameScene', () => {
       scene.registry = { get: (k: string) => seen.get(k), set: (k: string, v: unknown) => seen.set(k, v) };
       call(scene, 'startIntro');
       expect(scene.intro.count).toHaveBeenLastCalledWith(5, 0);
+      scene.playSound.mockClear();
       call(scene, 'startIntro');
       expect(scene.intro.count).toHaveBeenLastCalledWith(3, 0);
       // 2.95 s, then 3.03 s
@@ -1971,6 +1973,7 @@ describe('MatrixCloudGameScene', () => {
       expect(s(scene, 'inIntro')).toBe(true);
       frames(5);
       expect(s(scene, 'inIntro')).toBe(false);
+      expect(heard()).toEqual(['hit', 'hit', 'hit', 'levelUp']);
     });
 
     it('takes control at once on a flap key during the countdown, and that press is the first flap', () => {
@@ -1980,6 +1983,8 @@ describe('MatrixCloudGameScene', () => {
       frames(1);
       expect(s(scene, 'inIntro')).toBe(false);
       expect(scene.intro.destroy).toHaveBeenCalled();
+      // no GO: the flap has its own sound
+      expect(heard()).toEqual(['hit', 'birdFlap']);
       // the flap's -420, then one frame of 1400 gravity
       expect(s(scene, 'playerVelocity')).toBeCloseTo(-420 + 1400 / 60);
     });
@@ -1993,6 +1998,7 @@ describe('MatrixCloudGameScene', () => {
       expect(s(scene, 'inIntro')).toBe(false);
       expect(scene.intro.destroy).toHaveBeenCalled();
       expect(s(scene, 'playerVelocity')).toBe(-420);
+      expect(heard()).toEqual(['hit', 'birdFlap']);
     });
 
     it('passes control at zero: gravity starts and the pipes start on that very frame', () => {
@@ -2024,15 +2030,20 @@ describe('MatrixCloudGameScene', () => {
       expect(scene.intro.count).toHaveBeenLastCalledWith(4, expect.any(Number));
       expect(s(scene, 'inIntro')).toBe(true);
       expect(scene.startCountdown).not.toHaveBeenCalled();
+      // the count's two beeps, and none while paused
+      expect(heard()).toEqual(['hit', 'hit']);
     });
 
     it('beeps on each second of the count and sounds GO when it runs out', () => {
-      scene.playSound = vi.fn();
-      const heard = () => scene.playSound.mock.calls.map(([key]: [string]) => key);
       call(scene, 'startIntro');
       expect(heard()).toEqual(['hit']);
+      // just before the first second is up, then just after
+      frames(59);
+      expect(heard()).toEqual(['hit']);
+      frames(2);
+      expect(heard()).toEqual(['hit', 'hit']);
       // 4.9 s: 5, 4, 3, 2 and 1 have each beeped
-      frames(294);
+      frames(233);
       expect(heard()).toEqual(['hit', 'hit', 'hit', 'hit', 'hit']);
       frames(7);
       expect(heard()).toEqual(['hit', 'hit', 'hit', 'hit', 'hit', 'levelUp']);
