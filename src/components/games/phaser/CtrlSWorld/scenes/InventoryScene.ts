@@ -123,6 +123,8 @@ export class CtrlSInventoryScene extends BaseScene {
 
     // nothing calls shutdown(), so the key handler would stay on window
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
+    // EXIT destroys the game with no shutdown, so the keys go here too
+    this.events.once(Phaser.Scenes.Events.DESTROY, () => this.releaseKeys());
     this.bindKeyboard();
   }
 
@@ -226,6 +228,7 @@ export class CtrlSInventoryScene extends BaseScene {
 
       if (key === 'Escape' || key === 'i' || key === 'I') {
         event.preventDefault();
+        event.stopPropagation();
         this.closeAndResume();
         return;
       }
@@ -243,7 +246,8 @@ export class CtrlSInventoryScene extends BaseScene {
       }
     };
 
-    window.addEventListener('keydown', this.keyHandler);
+    // capture, or the portal hears ESC too and exits the game
+    window.addEventListener('keydown', this.keyHandler, true);
   }
 
   private navigate(direction: number): void {
@@ -279,11 +283,14 @@ export class CtrlSInventoryScene extends BaseScene {
     this.closeAndResume();
   }
 
+  private releaseKeys(): void {
+    if (!this.keyHandler) return;
+    window.removeEventListener('keydown', this.keyHandler, true);
+    this.keyHandler = undefined;
+  }
+
   shutdown(): void {
-    if (this.keyHandler) {
-      window.removeEventListener('keydown', this.keyHandler);
-      this.keyHandler = undefined;
-    }
+    this.releaseKeys();
     this.rowTexts = [];
     this.rowSlots = [];
     this.rowIcons = [];

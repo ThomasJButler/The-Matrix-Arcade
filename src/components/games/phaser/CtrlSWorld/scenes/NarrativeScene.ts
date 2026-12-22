@@ -366,6 +366,8 @@ export class CtrlSNarrativeScene extends BaseScene {
   create(): void {
     // phaser never calls shutdown() itself, so a second visit kept dead refs
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
+    // EXIT destroys the game with no shutdown, so the keys go here too
+    this.events.once(Phaser.Scenes.Events.DESTROY, () => this.detachTerminalKeyListener());
     this.createMatrixBackground();
     this.createParallaxBackground();
     this.createThemeParticles();
@@ -1095,7 +1097,10 @@ export class CtrlSNarrativeScene extends BaseScene {
     }
 
     if (event.key === 'Escape') {
+      // nothing typed: the portal takes it as exit
+      if (!this.terminalState.input) return;
       event.preventDefault();
+      event.stopPropagation();
       this.terminalState.clearInput();
       this.refreshTerminalInput();
       return;

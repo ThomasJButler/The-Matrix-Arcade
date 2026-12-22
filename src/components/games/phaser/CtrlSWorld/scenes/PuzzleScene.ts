@@ -195,6 +195,8 @@ export class CtrlSPuzzleScene extends BaseScene {
 
     // nothing calls shutdown(), so the key handler would stay on window
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
+    // EXIT destroys the game with no shutdown, so the keys go here too
+    this.events.once(Phaser.Scenes.Events.DESTROY, () => this.releaseKeys());
     this.bindKeyboard();
     this.startTimer();
   }
@@ -304,13 +306,18 @@ export class CtrlSPuzzleScene extends BaseScene {
 
   private bindKeyboard(): void {
     this.keyHandler = (event: KeyboardEvent) => {
-      if (this.settled) return;
       const key = event.key;
+      if (this.settled) {
+        // the puzzle is closing itself: ESC now must not exit the game
+        if (key === 'Escape') event.stopPropagation();
+        return;
+      }
 
       if (event.ctrlKey || event.metaKey || event.altKey) return;
 
       if (key === 'Escape') {
         event.preventDefault();
+        event.stopPropagation();
         this.closeAndResume(false);
         return;
       }
@@ -369,7 +376,8 @@ export class CtrlSPuzzleScene extends BaseScene {
       }
     };
 
-    window.addEventListener('keydown', this.keyHandler);
+    // capture, or the portal hears ESC too and exits the game
+    window.addEventListener('keydown', this.keyHandler, true);
   }
 
   private showNextHint(): void {
@@ -545,11 +553,14 @@ export class CtrlSPuzzleScene extends BaseScene {
     this.closeAndResume(false);
   }
 
+  private releaseKeys(): void {
+    if (!this.keyHandler) return;
+    window.removeEventListener('keydown', this.keyHandler, true);
+    this.keyHandler = undefined;
+  }
+
   shutdown(): void {
-    if (this.keyHandler) {
-      window.removeEventListener('keydown', this.keyHandler);
-      this.keyHandler = undefined;
-    }
+    this.releaseKeys();
     this.timerEvent?.remove(false);
     this.timerEvent = undefined;
     this.optionTexts = [];
