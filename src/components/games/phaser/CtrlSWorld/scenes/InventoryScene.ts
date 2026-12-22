@@ -6,7 +6,7 @@ import { UI_TEXTURE } from '../../../../../lib/phaser/ui/parts';
 import { panel } from '../../../../../lib/phaser/ui/panel';
 import { MUTED, TOKENS } from '../../../../../lib/phaser/ui/tokens';
 import { iconFor } from '../inventoryIcons';
-import { keyHint, slotImage } from '../kit';
+import { keyHint, slotImage, windowKeys } from '../kit';
 import type { CtrlSGameItem } from '../types';
 
 const PANEL_WIDTH = 560;
@@ -53,7 +53,6 @@ export class CtrlSInventoryScene extends BaseScene {
   private detailDescription?: Phaser.GameObjects.Text;
   private detailMeta?: Phaser.GameObjects.Text;
   private emptyText?: Phaser.GameObjects.Text;
-  private keyHandler?: (event: KeyboardEvent) => void;
   private panelX = 0;
   private panelY = 0;
 
@@ -123,8 +122,6 @@ export class CtrlSInventoryScene extends BaseScene {
 
     // nothing calls shutdown(), so the key handler would stay on window
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
-    // EXIT destroys the game with no shutdown, so the keys go here too
-    this.events.once(Phaser.Scenes.Events.DESTROY, () => this.releaseKeys());
     this.bindKeyboard();
   }
 
@@ -222,14 +219,15 @@ export class CtrlSInventoryScene extends BaseScene {
   }
 
   private bindKeyboard(): void {
-    this.keyHandler = (event: KeyboardEvent) => {
+    windowKeys(this, (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const key = event.key;
 
       if (key === 'Escape' || key === 'i' || key === 'I') {
         event.preventDefault();
         event.stopPropagation();
-        this.closeAndResume();
+        // the press that opened it may still be held
+        if (!event.repeat) this.closeAndResume();
         return;
       }
 
@@ -244,10 +242,7 @@ export class CtrlSInventoryScene extends BaseScene {
         event.preventDefault();
         this.navigate(1);
       }
-    };
-
-    // capture, or the portal hears ESC too and exits the game
-    window.addEventListener('keydown', this.keyHandler, true);
+    });
   }
 
   private navigate(direction: number): void {
@@ -283,14 +278,7 @@ export class CtrlSInventoryScene extends BaseScene {
     this.closeAndResume();
   }
 
-  private releaseKeys(): void {
-    if (!this.keyHandler) return;
-    window.removeEventListener('keydown', this.keyHandler, true);
-    this.keyHandler = undefined;
-  }
-
   shutdown(): void {
-    this.releaseKeys();
     this.rowTexts = [];
     this.rowSlots = [];
     this.rowIcons = [];

@@ -83,6 +83,8 @@ export abstract class BaseScene extends Phaser.Scene {
     // Phaser's keyboard plugin finishes initialising.
     if (typeof window !== 'undefined') {
       window.addEventListener(PAUSE_REQUEST_EVENT, this._handlePauseRequest);
+      // EXIT destroys the game with no shutdown, so the listener goes here too
+      this.events.once('destroy', () => window.removeEventListener(PAUSE_REQUEST_EVENT, this._handlePauseRequest));
     }
   }
 

@@ -3,7 +3,7 @@ import { BaseScene } from '../../../../../lib/phaser/scenes/BaseScene';
 import { MATRIX_COLORS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
 import { CTRLS_SCENE_KEYS, CHARACTERS, PORTRAIT_CONFIG, PARALLAX_CONFIG, LAYOUT, CHARACTER_TICK_MAP, NARRATOR_TICK, STINGER_KEYS, SPEAKER_SPEED_MULTIPLIERS, type CharacterDef, type SpeakerRole } from '../config';
 import { CHARACTER_PORTRAITS, buildMonogramCard } from '../asciiArt';
-import { KEY_HINT_STYLE, keyHintCopy, slotImage } from '../kit';
+import { KEY_HINT_STYLE, keyHintCopy, slotImage, windowKeys } from '../kit';
 import { BLOCK_PAD, cutToTyped, placeReaderBlock, type ReaderBox } from '../readerLayout';
 import { MUTED, TOKENS, toNumber } from '../../../../../lib/phaser/ui/tokens';
 import { TypewriterEngine } from '../engine/TypewriterEngine';
@@ -239,7 +239,7 @@ export class CtrlSNarrativeScene extends BaseScene {
   private terminalHintLabel?: Phaser.GameObjects.Text;
   private terminalEndingLines: Phaser.GameObjects.Text[] = [];
   private terminalCaretTween?: Phaser.Tweens.Tween;
-  private terminalKeyHandler?: (event: KeyboardEvent) => void;
+  private releaseTerminalKeys?: () => void;
   private terminalCaretTimer = 0;
   private terminalCaretVisible = true;
   private choiceContainer?: Phaser.GameObjects.Container;
@@ -366,8 +366,10 @@ export class CtrlSNarrativeScene extends BaseScene {
   create(): void {
     // phaser never calls shutdown() itself, so a second visit kept dead refs
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
-    // EXIT destroys the game with no shutdown, so the keys go here too
-    this.events.once(Phaser.Scenes.Events.DESTROY, () => this.detachTerminalKeyListener());
+    // held past closing a puzzle, ESC repeats and would exit the game
+    windowKeys(this, (event) => {
+      if (event.key === 'Escape' && event.repeat) event.stopPropagation();
+    });
     this.createMatrixBackground();
     this.createParallaxBackground();
     this.createThemeParticles();
@@ -1064,16 +1066,12 @@ export class CtrlSNarrativeScene extends BaseScene {
   }
 
   private attachTerminalKeyListener(): void {
-    if (typeof window === 'undefined') return;
-    const handler = (event: KeyboardEvent) => this.onTerminalKeyDown(event);
-    this.terminalKeyHandler = handler;
-    window.addEventListener('keydown', handler, true);
+    this.releaseTerminalKeys = windowKeys(this, (event) => this.onTerminalKeyDown(event));
   }
 
   private detachTerminalKeyListener(): void {
-    if (typeof window === 'undefined' || !this.terminalKeyHandler) return;
-    window.removeEventListener('keydown', this.terminalKeyHandler, true);
-    this.terminalKeyHandler = undefined;
+    this.releaseTerminalKeys?.();
+    this.releaseTerminalKeys = undefined;
   }
 
   private onTerminalKeyDown(event: KeyboardEvent): void {
