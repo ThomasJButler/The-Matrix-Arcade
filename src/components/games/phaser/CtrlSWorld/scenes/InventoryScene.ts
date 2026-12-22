@@ -120,7 +120,7 @@ export class CtrlSInventoryScene extends BaseScene {
       ['esc / i', 'close'],
     ]);
 
-    // nothing calls shutdown(), so the key handler would stay on window
+    // phaser never calls shutdown() itself, so a reopen kept dead rows
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
     this.bindKeyboard();
   }

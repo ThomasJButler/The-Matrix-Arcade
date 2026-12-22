@@ -192,7 +192,7 @@ export class CtrlSPuzzleScene extends BaseScene {
     this.resultText.setResolution(TEXT_RESOLUTION);
     this.resultText.setVisible(false);
 
-    // nothing calls shutdown(), so the key handler would stay on window
+    // phaser never calls shutdown() itself, so the timer would run on
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
     this.bindKeyboard();
     this.startTimer();

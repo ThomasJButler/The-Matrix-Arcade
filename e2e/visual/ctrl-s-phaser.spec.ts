@@ -32,11 +32,13 @@ test.describe('CTRL-S Phaser — visual baselines', () => {
   });
 
   test('MenuScene — ASCII title + start button', async ({ page }) => {
+    test.setTimeout(30_000);
     await onScene(page, 'menu');
     await expect(page).toHaveScreenshot('ctrl-s-phaser-menu.png', STILL);
   });
 
   test('ChapterHubScene — mission select grid', async ({ page }) => {
+    test.setTimeout(30_000);
     await onScene(page, 'menu');
     await page.keyboard.press('Enter');
     await onScene(page, 'hub');

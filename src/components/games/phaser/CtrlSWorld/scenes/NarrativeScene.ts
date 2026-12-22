@@ -830,7 +830,10 @@ export class CtrlSNarrativeScene extends BaseScene {
       });
 
       const iKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.I);
-      iKey.on('down', () => this.toggleInventory());
+      // closing it with a held I repeats, which reads here as a new press
+      iKey.on('down', (_key: unknown, event?: KeyboardEvent) => {
+        if (!event?.repeat) this.toggleInventory();
+      });
 
       this.upKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.UP);
       this.upKey.on('down', () => this.navigateChoice(-1));

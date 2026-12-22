@@ -15,6 +15,11 @@ const waitForScene = (page: Page, key: string) => page.waitForFunction(
   key,
 );
 
+const isActive = (page: Page, key: string) => page.evaluate(
+  (k) => (window as unknown as PhaserWindow).__PHASER_GAME__.scene.isActive(k),
+  key,
+);
+
 const isPlaying = (page: Page) => page.evaluate(() => document.body.dataset.portalIsPlaying === 'true');
 
 // opened as the story opens it: story pauses, puzzle launches
@@ -118,6 +123,20 @@ test.describe('ESC in CTRL-S World', () => {
     await expect(page.locator('[aria-modal="true"]')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('[aria-modal="true"]')).toHaveCount(0);
+    expect(await isActive(page, 'CtrlSPuzzleScene')).toBe(true);
+    expect(await isPlaying(page)).toBe(true);
+  });
+
+  test('held down, i closes the inventory and leaves it closed', async ({ page }) => {
+    await openInventory(page);
+    await page.keyboard.down('i');
+    await waitForScene(page, 'CtrlSNarrativeScene');
+    // a second down with no up is a repeat, as a held key sends
+    await page.keyboard.down('i');
+    await page.waitForTimeout(500);
+    expect(await isActive(page, 'CtrlSInventoryScene')).toBe(false);
+    await page.keyboard.up('i');
+    await openInventory(page);
   });
 
   test('held down closes only the puzzle', async ({ page }) => {
