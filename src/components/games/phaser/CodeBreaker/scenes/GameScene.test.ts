@@ -555,7 +555,9 @@ describe('CodeBreakerGameScene', () => {
       scene.bricks = [brickAt('agent')];
       call(scene, 'destroyBrick', 0);
       expect(played()).toEqual([[200, 100, 'codebreaker_sparks']]);
-      const spark = scene.add.sprite.mock.results.at(-1).value;
+      // not the last sprite: a brick sometimes drops a power-up after it
+      const made = scene.add.sprite.mock.calls.findIndex((c: unknown[]) => c[2] === 'codebreaker_sparks');
+      const spark = scene.add.sprite.mock.results[made].value;
       expect(spark.setTint).toHaveBeenCalledWith(BRICK_DEFS.agent.color);
       expect(spark.play).toHaveBeenCalledWith('codebreaker_sparks');
       expect(scene.add.rectangle).not.toHaveBeenCalled();
