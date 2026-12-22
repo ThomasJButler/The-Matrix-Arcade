@@ -2026,6 +2026,18 @@ describe('MatrixCloudGameScene', () => {
       expect(scene.startCountdown).not.toHaveBeenCalled();
     });
 
+    it('beeps on each second of the count and sounds GO when it runs out', () => {
+      scene.playSound = vi.fn();
+      const heard = () => scene.playSound.mock.calls.map(([key]: [string]) => key);
+      call(scene, 'startIntro');
+      expect(heard()).toEqual(['hit']);
+      // 4.9 s: 5, 4, 3, 2 and 1 have each beeped
+      frames(294);
+      expect(heard()).toEqual(['hit', 'hit', 'hit', 'hit', 'hit']);
+      frames(7);
+      expect(heard()).toEqual(['hit', 'hit', 'hit', 'hit', 'hit', 'levelUp']);
+    });
+
     it('bobs the bird gently, and not at all under reduced motion', () => {
       call(scene, 'startIntro');
       frames(60);

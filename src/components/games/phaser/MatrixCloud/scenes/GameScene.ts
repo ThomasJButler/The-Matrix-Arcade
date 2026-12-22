@@ -299,6 +299,7 @@ export class MatrixCloudGameScene extends BaseScene {
     this.introMs = 0;
     this.inIntro = true;
     this.intro.count(this.introSeconds, 0);
+    this.playSound(SOUND_KEYS.HIT);
   }
 
   private takeControl(): void {
@@ -315,12 +316,16 @@ export class MatrixCloudGameScene extends BaseScene {
       this.jump();
       return true;
     }
+    const secondsBefore = Math.floor(this.introMs / 1000);
     this.introMs += delta;
     if (this.introMs >= this.introSeconds * 1000) {
+      this.playSound(SOUND_KEYS.LEVEL_UP);
       this.takeControl();
       return true;
     }
-    this.intro.count(this.introSeconds - Math.floor(this.introMs / 1000), this.introMs);
+    const secondsGone = Math.floor(this.introMs / 1000);
+    if (secondsGone > secondsBefore) this.playSound(SOUND_KEYS.HIT);
+    this.intro.count(this.introSeconds - secondsGone, this.introMs);
     // only the drawing bobs: the bird's height for play stays put
     if (!this.prefersReducedMotion()) this.player.setY(this.playerY + bobAt(this.introMs));
     this.exposeTestState(this.getTestState());
