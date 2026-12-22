@@ -708,6 +708,19 @@ describe('VortexPongGameScene', () => {
       expect(scene.powerUpsCollected).toBe(1);
     });
 
+    it('leaves a power-up on the field once the match is won, and takes it before', () => {
+      const ball = createBall(scene);
+      const powerUp = { sprite: { x: ball.sprite.x, y: ball.sprite.y, destroy: vi.fn() }, type: 'multi_ball' as const };
+      scene.fieldPowerUps = [powerUp];
+      scene.matchOver = true;
+      scene.checkPowerUpCollisions();
+      expect(scene.powerUpsCollected).toBe(0);
+      expect(scene.balls).toHaveLength(1);
+      scene.matchOver = false;
+      scene.checkPowerUpCollisions();
+      expect(scene.powerUpsCollected).toBe(1);
+    });
+
     it('unlocks POWER_MASTER at 5 collected', () => {
       scene.powerUpsCollected = 4;
       const mockSprite = { x: 300, y: 200, destroy: vi.fn() };

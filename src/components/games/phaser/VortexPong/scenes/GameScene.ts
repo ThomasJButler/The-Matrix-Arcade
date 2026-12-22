@@ -919,6 +919,7 @@ export class VortexPongGameScene extends BaseScene {
   }
 
   private checkPowerUpCollisions(): void {
+    if (this.matchOver) return;
     const toCollect: FieldPowerUp[] = [];
 
     for (const pu of this.fieldPowerUps) {
