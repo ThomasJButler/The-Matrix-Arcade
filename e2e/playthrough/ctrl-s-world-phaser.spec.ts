@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures/arcade.fixture';
-import { getPhaserState } from '../fixtures/test-utils';
+import { STILL, nextParagraph, onScene, showParagraph } from '../support/ctrl-s';
 
 /**
  * CTRL-S World (Phaser) — E2E smoke test for the Phaser rewrite.
@@ -20,7 +20,7 @@ test.describe('CTRL-S World (Phaser)', () => {
       undefined,
       { timeout: 15_000 },
     );
-    await expect(page).toHaveScreenshot('ctrl-s-phaser-01-portal.png');
+    await expect(page).toHaveScreenshot('ctrl-s-phaser-01-portal.png', STILL);
 
     const wheel = page.locator('[role="toolbar"][aria-label^="Game navigation wheel"]');
     await wheel.focus();
@@ -31,28 +31,19 @@ test.describe('CTRL-S World (Phaser)', () => {
       { timeout: 10_000 },
     );
 
-    await page.waitForTimeout(2_000);
-    await expect(page).toHaveScreenshot('ctrl-s-phaser-02-menu.png');
+    await onScene(page, 'menu');
+    await expect(page).toHaveScreenshot('ctrl-s-phaser-02-menu.png', STILL);
 
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(1_500);
-
-    const hubState = await getPhaserState(page);
-    expect(hubState).toBeTruthy();
-    await expect(page).toHaveScreenshot('ctrl-s-phaser-03-chapter-hub.png');
+    await onScene(page, 'hub');
+    await expect(page).toHaveScreenshot('ctrl-s-phaser-03-chapter-hub.png', STILL);
 
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(3_000);
+    await showParagraph(page, 0);
+    await expect(page).toHaveScreenshot('ctrl-s-phaser-04-prologue.png', STILL);
 
-    const narrativeState = await getPhaserState(page);
-    expect(narrativeState).toBeTruthy();
-    await expect(page).toHaveScreenshot('ctrl-s-phaser-04-prologue.png');
-
-    for (let i = 0; i < 3; i++) {
-      await page.keyboard.press('Space');
-      await page.waitForTimeout(1_000);
-    }
-    await expect(page).toHaveScreenshot('ctrl-s-phaser-05-after-advances.png');
+    await nextParagraph(page, 1);
+    await expect(page).toHaveScreenshot('ctrl-s-phaser-05-after-advances.png', STILL);
 
     await page.keyboard.press('Escape');
     await page.waitForTimeout(500);

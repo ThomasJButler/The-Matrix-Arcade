@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/arcade.fixture';
+import { STILL, nextParagraph, onScene, showParagraph } from '../support/ctrl-s';
 
 /**
  * CTRL-S World (Phaser) — visual regression baselines.
@@ -31,41 +32,34 @@ test.describe('CTRL-S Phaser — visual baselines', () => {
   });
 
   test('MenuScene — ASCII title + start button', async ({ page }) => {
-    test.setTimeout(30_000);
-    await page.waitForTimeout(2_500);
-    await expect(page).toHaveScreenshot('ctrl-s-phaser-menu.png');
+    await onScene(page, 'menu');
+    await expect(page).toHaveScreenshot('ctrl-s-phaser-menu.png', STILL);
   });
 
   test('ChapterHubScene — mission select grid', async ({ page }) => {
-    test.setTimeout(30_000);
-    await page.waitForTimeout(1_500);
+    await onScene(page, 'menu');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(2_000);
-    await expect(page).toHaveScreenshot('ctrl-s-phaser-hub.png');
+    await onScene(page, 'hub');
+    await expect(page).toHaveScreenshot('ctrl-s-phaser-hub.png', STILL);
   });
 
   test('NarrativeScene — prologue opening', async ({ page }) => {
-    test.setTimeout(45_000);
-    await page.waitForTimeout(1_500);
+    await onScene(page, 'menu');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(1_500);
+    await onScene(page, 'hub');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(3_000);
-    await expect(page).toHaveScreenshot('ctrl-s-phaser-prologue-start.png');
+    await showParagraph(page, 0);
+    await expect(page).toHaveScreenshot('ctrl-s-phaser-prologue-start.png', STILL);
   });
 
   test('NarrativeScene — mid-story after advances', async ({ page }) => {
-    test.setTimeout(45_000);
-    await page.waitForTimeout(1_500);
+    await onScene(page, 'menu');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(1_500);
+    await onScene(page, 'hub');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(3_000);
-
-    for (let i = 0; i < 4; i++) {
-      await page.keyboard.press('Space');
-      await page.waitForTimeout(1_200);
-    }
-    await expect(page).toHaveScreenshot('ctrl-s-phaser-mid-story.png');
+    await showParagraph(page, 0);
+    await nextParagraph(page, 1);
+    await nextParagraph(page, 2);
+    await expect(page).toHaveScreenshot('ctrl-s-phaser-mid-story.png', STILL);
   });
 });
