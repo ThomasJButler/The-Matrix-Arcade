@@ -1,6 +1,7 @@
 import React, { useRef, useCallback, useState, useEffect, useMemo, Suspense } from 'react';
+import { flushSync } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { HelpCircle, LogOut, Pause, Play, Trophy, VolumeX } from 'lucide-react';
+import { HelpCircle, LogOut, Pause, Play, SkipBack, SkipForward, Trophy, VolumeX } from 'lucide-react';
 import { GAME_TITLES } from '../lib/asciiArt';
 import { GameErrorBoundary } from './ui/GameErrorBoundary';
 import { IpodBootOverlay } from './ui/IpodBootOverlay';
@@ -89,7 +90,7 @@ export function GamePortal({
     () =>
       shouldReduceMotion
         ? { duration: 0 }
-        : { duration: 0.26, ease: [0.25, 0.1, 0.25, 1] as const },
+        : { duration: 0.22, ease: [0.25, 0.1, 0.25, 1] as const },
     [shouldReduceMotion],
   );
   const slideVariants = useMemo(
@@ -189,37 +190,21 @@ export function GamePortal({
     prevIsPlaying.current = isPlaying;
   }, [isPlaying, shouldReduceMotion, containerRef]);
 
-  // R83.G5 (upgraded in R83.G9): transition mask hides the 1-frame gap where
-  // Phaser's Scale.FIT canvas attaches at native size before resizing to fill
-  // the bezel — the intermediate frame otherwise shows the previous preview
-  // image pinned to the bottom-left of the newly-grown ipod-screen.
-  //
-  // Lifecycle:
-  // - MASK ON — synchronously in handlePlayPress (same React batch as the
-  //   parent's setIsPlaying(true)), so the very first commit after the click
-  //   already has the overlay rendered. Covers the full-bleed ipod-screen
-  //   inner box via `inset: 0`.
-  // - MASK OFF — whichever fires first: (a) GAME_TRANSITION_READY_EVENT,
-  //   dispatched by PhaserGame.tsx one rAF after Phaser's `ready` event, or
-  //   (b) a 500 ms safety timeout so a stalled / non-Phaser wrapper can't
-  //   pin the mask open.
-  // - Also primed via isPlaying→true as a belt-and-braces path for callers
-  //   (tests, future entry points) that flip isPlaying without going through
-  //   handlePlayPress. Reset on exit.
+  // the boot cover goes on with the click; the game says when it fits
   const [isBooting, setIsBooting] = useState(false);
+  const [isLifting, setIsLifting] = useState(false);
   useEffect(() => {
+    setIsLifting(false);
     if (!isPlaying) {
       setIsBooting(false);
       return;
     }
     setIsBooting(true);
 
-    const safety = window.setTimeout(() => setIsBooting(false), 500);
-    const onReady = () => {
-      // One rAF after ready so the first Phaser frame has fully painted before
-      // we reveal — pre-empts any last-millisecond canvas reflow.
-      requestAnimationFrame(() => setIsBooting(false));
-    };
+    // a last resort for a game that never says it is ready
+    const safety = window.setTimeout(() => setIsBooting(false), 3000);
+    // commit now, so the fade starts in the frame the game was drawn
+    const onReady = () => flushSync(() => setIsLifting(true));
     window.addEventListener(GAME_TRANSITION_READY_EVENT, onReady);
     return () => {
       window.clearTimeout(safety);
@@ -400,6 +385,7 @@ export function GamePortal({
       // the useEffect-driven toggle fires a frame late and Phaser's native-
       // size canvas flashes in the bottom-left of the grown bezel.
       setIsBooting(true);
+      setIsLifting(false);
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent(GAME_TRANSITION_BEGIN_EVENT));
       }
@@ -460,6 +446,8 @@ export function GamePortal({
   const handleWheelKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (isPlaying) {
       if (e.key === 'Escape') {
+        // a held key or an open window is not a request to exit
+        if (e.repeat || document.querySelector('[aria-modal="true"]')) return;
         e.preventDefault();
         captureSurfaceFocusIntent('wheel');
         onExit();
@@ -588,7 +576,7 @@ export function GamePortal({
         </div>
         <div className="digital-container game-portal-wrapper">
           <div className="ipod-body w-full mx-auto">
-            <div className="ipod-screen">
+            <div className="ipod-screen skin-panel-screen">
               <div className="relative overflow-hidden aspect-[16/9] ipod-empty-screen">
                 <div className="ipod-empty-glyph" aria-hidden="true">◉</div>
                 <div className="ipod-empty-title">NO SIGNAL</div>
@@ -634,7 +622,7 @@ export function GamePortal({
             of `width: fit-content` declared in `.ipod-body--playing`. */}
         <div className={`ipod-body mx-auto ${isPlaying ? 'ipod-body--playing' : 'w-full'}`}>
           {/* Screen Bezel */}
-          <div className="ipod-screen">
+          <div className="ipod-screen skin-panel-screen">
             {/* Game Display */}
             <div className={`relative overflow-hidden ${isPlaying ? 'ipod-screen--playing' : 'aspect-[16/9]'}`}>
               {isPlaying && GameComponent ? (
@@ -660,12 +648,16 @@ export function GamePortal({
                       />
                     </Suspense>
                   </GameErrorBoundary>
-                  {/* R83.G5 (R83.G10 upgrade): Matrix-terminal launcher hides
-                      Phaser's Scale.FIT mount flicker AND plays the 450 ms
-                      procedural boot sequence (phosphor warm-up → glyph sweep
-                      → scanline wipe). Lifts on GAME_TRANSITION_READY_EVENT or
-                      the 500 ms safety timeout — see `isBooting` effect. */}
-                  {isBooting && <IpodBootOverlay title={game.title} />}
+                  {/* the launcher covers the game until it fills its frame */}
+                  {isBooting && (
+                    <div
+                      className="ipod-boot-cover"
+                      data-lifting={isLifting ? '' : undefined}
+                      onTransitionEnd={(e) => { if (e.target === e.currentTarget) setIsBooting(false); }}
+                    >
+                      <IpodBootOverlay title={game.title} />
+                    </div>
+                  )}
                   {/* Screen-level pause scrim — mirrors the amber `.dashbar-centre.is-paused`
                       hue so eyes-on-screen players see the same affordance. Pointer-events
                       disabled so the underlying game canvas keeps its native cursor and
@@ -678,13 +670,15 @@ export function GamePortal({
                       aria-hidden="true"
                     >
                       <div className="ipod-pause-scrim" />
-                      <div className="ipod-pause-text">PAUSED</div>
-                      <div className="ipod-pause-hint">PRESS P OR ❚❚ TO RESUME</div>
+                      <div className="ipod-pause-card skin-panel-modal">
+                        <div className="ipod-pause-text">PAUSED</div>
+                        <div className="ipod-pause-hint">PRESS P OR ❚❚ TO RESUME</div>
+                      </div>
                     </div>
                   )}
                 </>
               ) : (
-                <AnimatePresence mode="wait" custom={slideDirection} initial={false}>
+                <AnimatePresence custom={slideDirection} initial={false}>
                   <motion.div
                     key={selectedGame}
                     custom={slideDirection}
@@ -693,7 +687,7 @@ export function GamePortal({
                     animate="animate"
                     exit="exit"
                     transition={slideTransition}
-                    className="w-full h-full"
+                    className="absolute inset-0"
                   >
                     <img
                       src={game.preview}
@@ -702,7 +696,6 @@ export function GamePortal({
                     />
                     {/* Title overlay rides with the slide */}
                     <div className="absolute top-0 left-0 right-0 ipod-title-overlay pointer-events-none">
-                      <h2 className="sr-only">{game.title}</h2>
                       <pre
                         className="ipod-title-glyph text-green-500 font-mono text-[6px] lg:text-[8px] xl:text-[9px] leading-none text-center select-none overflow-hidden mx-auto py-1 lg:py-1.5"
                         aria-hidden="true"
@@ -718,27 +711,29 @@ export function GamePortal({
           </div>
 
           {/* Clickwheel region */}
-          <div className={`ipod-clickwheel-region ${isPlaying ? 'mt-2 lg:mt-2' : 'mt-2 lg:mt-3'}`}>
+          <div className="ipod-clickwheel-region">
             {/* Game info — hidden during play. Keyed on selectedGame so the
                 block re-mounts with its enter animation each game switch,
                 settling in sync with the sibling preview-image slide. */}
             {!isPlaying && (
-              <motion.div
-                key={selectedGame}
-                className="text-center mb-2 lg:mb-3"
-                initial={infoEnter.initial}
-                animate={infoEnter.animate}
-                transition={slideTransition}
-              >
-                {game.category && (
-                  <span className="ipod-category-badge mb-1.5">
-                    {game.category}
+              <div className="ipod-info">
+                <div className="ipod-plate skin-plate">
+                  <h2 className="ipod-plate__title">{game.title}</h2>
+                  <span className="ipod-plate__count">
+                    {String(selectedGame + 1).padStart(2, '0')} / {String(games.length).padStart(2, '0')}
                   </span>
-                )}
-                <p className="text-green-400 font-mono text-xs lg:text-sm line-clamp-2 px-2">
+                </div>
+                <motion.p
+                  key={selectedGame}
+                  className="ipod-info__text"
+                  initial={infoEnter.initial}
+                  animate={infoEnter.animate}
+                  transition={slideTransition}
+                >
+                  {game.category && <span className="ipod-info__category">{game.category}</span>}
                   {game.description}
-                </p>
-              </motion.div>
+                </motion.p>
+              </div>
             )}
 
             {/* Control surface: clickwheel (static) ↔ dashbar (in-play) */}
@@ -747,7 +742,7 @@ export function GamePortal({
                 <motion.div
                   key="dashbar"
                   ref={dashbarRefCallback}
-                  className="ipod-dashbar"
+                  className="ipod-dashbar skin-strip"
                   role="toolbar"
                   aria-label="In-game controls"
                   aria-describedby="ipod-dashbar-instructions"
@@ -767,7 +762,7 @@ export function GamePortal({
                     <button
                       ref={(el) => { zoneRefs.current[0] = el; }}
                       type="button"
-                      className={`dashbar-btn${pressedIndex === 0 ? ' is-pressed' : ''}`}
+                      className={`dashbar-btn skin-button-secondary${pressedIndex === 0 ? ' is-pressed' : ''}`}
                       onClick={() => { captureSurfaceFocusIntent('wheel'); playClick(); onExit(); }}
                       tabIndex={-1}
                       aria-label="Exit game"
@@ -777,7 +772,7 @@ export function GamePortal({
                     </button>
                     <button
                       type="button"
-                      className="dashbar-btn"
+                      className="dashbar-btn skin-button-secondary"
                       onClick={handleInstructionsPress}
                       tabIndex={-1}
                       aria-label="Show game instructions (pauses game)"
@@ -789,7 +784,7 @@ export function GamePortal({
                   <div className="dashbar-section dashbar-section--centre">
                     <button
                       ref={(el) => { zoneRefs.current[4] = el; }}
-                      className={`dashbar-btn dashbar-centre${isPaused ? ' is-paused' : ''}${pressedIndex === 4 ? ' is-pressed' : ''}`}
+                      className={`dashbar-btn skin-button-primary dashbar-centre${isPaused ? ' is-paused' : ''}${pressedIndex === 4 ? ' is-pressed' : ''}`}
                       onClick={handlePauseToggle}
                       tabIndex={-1}
                       aria-label={isPaused ? 'Resume game' : 'Pause game'}
@@ -807,7 +802,7 @@ export function GamePortal({
                     <button
                       ref={(el) => { zoneRefs.current[2] = el; }}
                       type="button"
-                      className="dashbar-btn"
+                      className="dashbar-btn skin-button-secondary"
                       tabIndex={-1}
                       aria-label="View high scores"
                       onClick={handleScoresPress}
@@ -868,7 +863,9 @@ export function GamePortal({
                     aria-label="Previous game"
                     aria-keyshortcuts="ArrowLeft"
                   >
-                    <span>◄◄</span>
+                    <span>
+                      <SkipBack className="clickwheel-icon" aria-hidden="true" />
+                    </span>
                   </button>
 
                   <button
@@ -880,7 +877,9 @@ export function GamePortal({
                     aria-label="Next game"
                     aria-keyshortcuts="ArrowRight"
                   >
-                    <span>►►</span>
+                    <span>
+                      <SkipForward className="clickwheel-icon" aria-hidden="true" />
+                    </span>
                   </button>
 
                   <button
@@ -920,13 +919,13 @@ export function GamePortal({
                   Number keys 1 through {Math.min(9, games.length)} jump to that game.
                   Home returns to the first game, End jumps to the last.
                 </span>
-                <div
-                  className="ipod-wheel-hints mt-2 text-xs lg:text-sm text-green-400/60 text-center space-y-0.5 font-mono"
-                  aria-hidden="true"
-                >
-                  <p className="text-green-500/70">&larr;&rarr; NAVIGATE &bull; &uarr; MENU &bull; &darr; SCORES &bull; ENTER PLAY &bull; ESC EXIT</p>
-                  <p className="text-green-500/50">1-{Math.min(9, games.length)} JUMP &bull; HOME/END &bull; SWIPE WHEEL &bull; I/H/A Keys</p>
-                </div>
+                <ul className="ipod-keys" aria-hidden="true">
+                  <li><kbd>&larr;</kbd><kbd>&rarr;</kbd>GAMES</li>
+                  <li><kbd>&uarr;</kbd>MENU</li>
+                  <li><kbd>&darr;</kbd>SCORES</li>
+                  <li><kbd>ENTER</kbd>PLAY</li>
+                  <li><kbd>1-{Math.min(9, games.length)}</kbd>JUMP</li>
+                </ul>
               </>
             )}
           </div>

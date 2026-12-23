@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import Phaser from 'phaser';
 import { MatrixInvadersGameScene } from './GameScene';
-import { GAME_CONFIG, ACHIEVEMENTS, ATMOSPHERE, POWERUP_DEFS, POWERUP_LEGEND, ROW_TINTS } from '../config';
+import { GAME_CONFIG, ACHIEVEMENTS, ATMOSPHERE, ROW_TINTS } from '../config';
+
+// hud.test.ts pins the HUD's parts; here only what the scene tells it
+vi.mock('../hud', () => ({
+  createHud: () => ({ update: vi.fn(), say: vi.fn(), showBoss: vi.fn(), setBoss: vi.fn(), hideBoss: vi.fn() }),
+}));
 
 const C = GAME_CONFIG;
 
@@ -79,6 +84,14 @@ function createMockSprite(x = 0, y = 0) {
     setScale: vi.fn().mockReturnThis(),
     setTint: vi.fn().mockReturnThis(),
     clearTint: vi.fn().mockReturnThis(),
+    setOrigin: vi.fn().mockReturnThis(),
+    setDisplaySize: vi.fn(function (this: Record<string, unknown>, w: number, h: number) {
+      this.scaleX = w / (this.width as number);
+      this.scaleY = h / (this.height as number);
+      return this;
+    }),
+    play: vi.fn().mockReturnThis(),
+    once: vi.fn().mockReturnThis(),
     destroy: vi.fn(function (this: Record<string, unknown>) { this.active = false; }),
   };
   return sprite;
@@ -176,6 +189,8 @@ function createTestScene(): any {
         setDepth: vi.fn().mockReturnThis(),
         setAlpha: vi.fn().mockReturnThis(),
         setAngle: vi.fn().mockReturnThis(),
+        setOrigin: vi.fn().mockReturnThis(),
+        setTint: vi.fn().mockReturnThis(),
         destroy: vi.fn(),
       };
       return img;
@@ -190,6 +205,11 @@ function createTestScene(): any {
   scene.events = { on: vi.fn(), off: vi.fn(), emit: vi.fn() };
   scene.sys = { game: scene.game };
   scene.registry = { get: vi.fn().mockReturnValue(undefined), set: vi.fn() };
+  // the held free-pack art is absent unless a test says otherwise
+  Object.assign(scene, {
+    textures: { exists: vi.fn().mockReturnValue(false) },
+    anims: { exists: vi.fn().mockReturnValue(false), create: vi.fn(), generateFrameNumbers: vi.fn().mockReturnValue([]) },
+  });
   scene.isPaused = false;
 
   scene.resetState();
@@ -209,21 +229,8 @@ describe('MatrixInvadersGameScene', () => {
     scene = createTestScene();
 
     scene.player = createMockSprite(C.WIDTH / 2, C.HEIGHT - C.PLAYER_Y_OFFSET);
-    scene.scoreText = createMockText();
-    scene.waveText = createMockText();
-    scene.comboText = createMockText();
-    scene.highScoreText = createMockText();
-    scene.healthLabel = createMockText();
-    scene.healthBarBg = createMockGraphics();
-    scene.healthBarFill = createMockGraphics();
-    scene.bulletTimeText = createMockText();
-    scene.bulletTimeLabel = createMockText();
-    scene.bulletTimeChargeBg = createMockGraphics();
-    scene.bulletTimeChargeFill = createMockGraphics();
-    scene.bulletTimeReadyPulse = createMockText();
-    scene.waveCompleteText = createMockText();
-    scene.bossWarningText = { ...createMockText(), visible: false };
     scene.matrixRainGroup = { getChildren: () => [] };
+    scene.hud = { update: vi.fn(), say: vi.fn(), showBoss: vi.fn(), setBoss: vi.fn(), hideBoss: vi.fn() };
     // R85.I4: shieldAura is created by createPlayer() in production; in tests
     // we inject a mock Graphics directly so handler unit tests don't need the
     // full create() lifecycle. Must carry x/y/visible state to survive round
@@ -247,6 +254,28 @@ describe('MatrixInvadersGameScene', () => {
     };
   });
 
+  describe('Skyline backdrop', () => {
+    const skyline = (present: boolean) => {
+      scene.textures = { exists: vi.fn((key: string) => present && key === 'invaders_skyline') };
+      call(scene, 'createSkyline');
+      return scene.add.image.mock.calls.filter((c: unknown[]) => c[2] === 'invaders_skyline');
+    };
+
+    it('stands the skyline along the bottom in green at 0.15, far back and under the rain, when the checkout has it', () => {
+      expect(skyline(true)).toEqual([[400, 450, 'invaders_skyline']]);
+      const img = scene.add.image.mock.results.at(-1).value;
+      expect(img.setOrigin).toHaveBeenCalledWith(0.5, 1);
+      expect(img.setTint).toHaveBeenCalledWith(0x00ff00);
+      expect(img.setAlpha).toHaveBeenCalledWith(0.15);
+      // the rain's glyphs sit at depth 0
+      expect(img.setDepth.mock.calls[0][0]).toBeLessThan(0);
+    });
+
+    it('draws nothing in its place when the checkout has none', () => {
+      expect(skyline(false)).toEqual([]);
+    });
+  });
+
   describe('Initial State', () => {
     it('starts with score 0', () => {
       expect(s(scene, 'score')).toBe(0);
@@ -254,6 +283,21 @@ describe('MatrixInvadersGameScene', () => {
 
     it('starts with wave 1', () => {
       expect(s(scene, 'wave')).toBe(1);
+    });
+
+    it('starts at the wave in ?wave= under test mode only, so the glitch run can reach a boss', () => {
+      const w = window as Window & { __TEST__?: boolean };
+      window.history.replaceState(null, '', '/?test=1&wave=5');
+      try {
+        call(scene, 'resetState');
+        expect(s(scene, 'wave')).toBe(1);
+        w.__TEST__ = true;
+        call(scene, 'resetState');
+        expect(s(scene, 'wave')).toBe(5);
+      } finally {
+        delete w.__TEST__;
+        window.history.replaceState(null, '', '/');
+      }
     });
 
     it('starts with combo 0', () => {
@@ -426,6 +470,13 @@ describe('MatrixInvadersGameScene', () => {
       expect(s(scene, 'bulletTimeUses')).toBe(0);
     });
 
+    it('says BULLET TIME through the HUD', () => {
+      (Phaser.Input.Keyboard as Record<string, unknown>).JustDown = vi.fn().mockReturnValue(true);
+      scene.bulletTimeKey = { isDown: true };
+      call(scene, 'handleBulletTime');
+      expect(scene.hud.say).toHaveBeenCalledWith('bulletTime');
+    });
+
     it('schedules deactivation', () => {
       (Phaser.Input.Keyboard as Record<string, unknown>).JustDown = vi.fn().mockReturnValue(true);
       scene.bulletTimeKey = { isDown: true };
@@ -472,26 +523,26 @@ describe('MatrixInvadersGameScene', () => {
       expect(s(scene, 'bulletTimeCharge')).toBeCloseTo(0.25, 5);
     });
 
-    it('refill clamps at 1 and fires READY pulse exactly once on the edge', () => {
+    it('refill clamps at 1 and says BULLET TIME READY exactly once on the edge', () => {
       scene.bulletTimeActive = false;
       scene.bulletTimeCharge = 0.95;
       scene.bulletTimeWasReady = false;
       call(scene, 'updateBulletTimeCharge', C.BULLET_TIME_COOLDOWN); // overshoot
       expect(s(scene, 'bulletTimeCharge')).toBe(1);
       expect(s(scene, 'bulletTimeWasReady')).toBe(true);
-      expect(scene.tweens.add).toHaveBeenCalledTimes(1);
+      expect(scene.hud.say.mock.calls).toEqual([['bulletTimeReady']]);
 
-      // Subsequent ticks at full charge must not re-trigger the pulse.
+      // Subsequent ticks at full charge must not say it again.
       call(scene, 'updateBulletTimeCharge', 16);
-      expect(scene.tweens.add).toHaveBeenCalledTimes(1);
+      expect(scene.hud.say.mock.calls).toEqual([['bulletTimeReady']]);
     });
 
-    it('skips pulse when already ready (no edge to trigger on)', () => {
+    it('says nothing when already ready (no edge to trigger on)', () => {
       scene.bulletTimeActive = false;
       scene.bulletTimeCharge = 1;
       scene.bulletTimeWasReady = true;
       call(scene, 'updateBulletTimeCharge', 100);
-      expect(scene.tweens.add).not.toHaveBeenCalled();
+      expect(scene.hud.say).not.toHaveBeenCalled();
     });
   });
 
@@ -601,6 +652,17 @@ describe('MatrixInvadersGameScene', () => {
       vi.restoreAllMocks();
     });
 
+    it('draws an enemy shot in the bright drawn texture even when the dark PNG shots are loaded', () => {
+      scene.textures = { exists: vi.fn(() => true) };
+      scene._spriteMode = true;
+      const sprite = createMockSprite(200, 100);
+      scene.enemies = [{ sprite, type: 'code', health: 1, maxHealth: 1, value: 10, speedMultiplier: 1.0, width: 40, height: 30 }];
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      call(scene, 'handleEnemyShooting', 1 / 60);
+      expect(scene.add.image.mock.calls.at(-1)[2]).toBe('bullet_enemy');
+      vi.restoreAllMocks();
+    });
+
     it('spawns a trail particle once per interval when bullets alive', () => {
       scene.enemyBullets = [{ sprite: createMockRect(400, 200, C.ENEMY_BULLET_WIDTH, C.ENEMY_BULLET_HEIGHT), vy: C.ENEMY_BULLET_SPEED, damage: 5, isPlayer: false }];
       scene.particles = [];
@@ -634,6 +696,13 @@ describe('MatrixInvadersGameScene', () => {
       expect(scene.particles[0].rect.x).toBe(400);
       // Trail is nudged upward by HEIGHT/2 so it sits "behind" the downward-moving bullet.
       expect(scene.particles[0].rect.y).toBeLessThan(scene.enemyBullets[0].sprite.y);
+    });
+
+    it('lays each trail ghost as a 4 x 12 streak, one interval of travel, so the tail is a line and not dots', () => {
+      scene.enemyBullets = [{ sprite: createMockRect(400, 200, C.ENEMY_BULLET_WIDTH, C.ENEMY_BULLET_HEIGHT), vy: C.ENEMY_BULLET_SPEED, damage: 5, isPlayer: false }];
+      scene.particles = [];
+      call(scene, 'updateEnemyBullets', C.ENEMY_BULLET_TRAIL_INTERVAL + 0.001);
+      expect([scene.particles[0].rect.width, scene.particles[0].rect.height]).toEqual([4, 12]);
     });
 
     it('trail rect uses particles pool (decays through updateParticles)', () => {
@@ -674,15 +743,37 @@ describe('MatrixInvadersGameScene', () => {
       expect(scene.playSound).toHaveBeenCalledWith('hit');
     });
 
-    it('flashes enemy white on hit', () => {
+    it('flashes enemy in the light token (#CCFFCC) on hit', () => {
       const sprite = createMockSprite(200, 100);
       scene.enemies = [{ sprite, type: 'agent', health: 2, maxHealth: 2, value: 30, speedMultiplier: 1.5, width: 40, height: 30 }];
       call(scene, 'hitEnemy', 0, 1);
-      expect(sprite.setTint).toHaveBeenCalledWith(0xffffff);
+      expect(sprite.setTint).toHaveBeenCalledWith(0xccffcc);
     });
   });
 
   describe('Kill Enemy', () => {
+    it('bursts every enemy a bomb clears into sparks when the checkout has them', () => {
+      scene.textures.exists.mockImplementation((key: string) => key === 'invaders_sparks');
+      scene.enemies = [100, 200].map((x) => ({ sprite: createMockSprite(x, 80), type: 'code', health: 1, maxHealth: 1, value: 10, speedMultiplier: 1.0, width: 40, height: 30 }));
+      scene.add.rectangle.mockClear();
+      call(scene, 'activateBomb');
+      const sparks = scene.add.sprite.mock.calls.filter((c: unknown[]) => c[2] === 'invaders_sparks');
+      expect(sparks).toEqual([[200, 80, 'invaders_sparks'], [100, 80, 'invaders_sparks']]);
+      expect(scene.add.rectangle).not.toHaveBeenCalled();
+    });
+
+    it('bursts into the free pack\'s sparks, not squares, when the checkout has them', () => {
+      scene.textures.exists.mockImplementation((key: string) => key === 'invaders_sparks');
+      scene.enemies = [{ sprite: createMockSprite(200, 100), type: 'code', health: 1, maxHealth: 1, value: 10, speedMultiplier: 1.0, width: 40, height: 30 }];
+      scene.add.rectangle.mockClear();
+      call(scene, 'killEnemy', 0);
+      const sparks = scene.add.sprite.mock.calls.filter((c: unknown[]) => c[2] === 'invaders_sparks');
+      expect(sparks).toEqual([[200, 100, 'invaders_sparks']]);
+      expect(scene.add.sprite.mock.results.at(-1).value.play).toHaveBeenCalledWith('invaders_sparks');
+      // the kill flash's fading square read as a dark box round the sparks
+      expect(scene.add.rectangle).not.toHaveBeenCalled();
+    });
+
     it('adds score with combo multiplier', () => {
       const sprite = createMockSprite(200, 100);
       scene.enemies = [{ sprite, type: 'code', health: 1, maxHealth: 1, value: 10, speedMultiplier: 1.0, width: 40, height: 30 }];
@@ -833,6 +924,38 @@ describe('MatrixInvadersGameScene', () => {
       expect(scene.gameOver).toHaveBeenCalled();
     });
 
+    it('goes up in the free pack\'s smoke, and ends the game when the puff has gone, when the checkout has it', () => {
+      scene.textures.exists.mockImplementation((key: string) => key === 'invaders_smoke');
+      scene.playerHealth = C.PLAYER_HIT_DAMAGE;
+      call(scene, 'hitPlayer');
+      const at = scene.add.sprite.mock.calls.findIndex((c: unknown[]) => c[2] === 'invaders_smoke');
+      // the pack's puff is a few px tall at the foot of its 48 px frame
+      expect(scene.add.sprite.mock.calls[at].slice(0, 2)).toEqual([scene.player.x, scene.player.y + C.PLAYER_HEIGHT / 2]);
+      expect(scene.add.sprite.mock.results[at].value.setScale).toHaveBeenCalledWith(4);
+      expect(scene.gameOver).not.toHaveBeenCalled();
+      // play holds still while it smokes, so a ship nobody sees cannot fire
+      expect(s(scene, 'isGameOver')).toBe(true);
+      expect(scene.hud.update.mock.lastCall?.[0].health).toBe(0);
+      const smoke = scene.add.sprite.mock.results[at].value;
+      for (const [event, done] of smoke.once.mock.calls) if (event === 'animationcomplete') done();
+      expect(scene.gameOver).toHaveBeenCalledTimes(1);
+    });
+
+    it('dies in three soft puffs of smoke and no red debris, ending the game once', () => {
+      scene.textures.exists.mockImplementation((key: string) => key === 'invaders_smoke');
+      const burst = vi.spyOn(scene, 'spawnExplosion');
+      scene.playerHealth = C.PLAYER_HIT_DAMAGE;
+      call(scene, 'hitPlayer');
+      expect(burst).not.toHaveBeenCalled();
+      const puffs = scene.add.sprite.mock.results
+        .filter((_: unknown, i: number) => scene.add.sprite.mock.calls[i][2] === 'invaders_smoke')
+        .map((r: { value: Record<string, { mock: { calls: unknown[][] } }> }) => r.value);
+      expect(puffs).toHaveLength(3);
+      for (const puff of puffs) expect(puff.setTint.mock.calls).toEqual([[0x6ea16e]]);
+      for (const puff of puffs) for (const [event, done] of puff.once.mock.calls) if (event === 'animationcomplete') (done as () => void)();
+      expect(scene.gameOver).toHaveBeenCalledTimes(1);
+    });
+
     it('does not go below 0 health', () => {
       scene.playerHealth = 3;
       call(scene, 'hitPlayer');
@@ -872,6 +995,19 @@ describe('MatrixInvadersGameScene', () => {
       expect(s(scene, 'enemies')).toHaveLength(C.WAVE_COLS * C.WAVE_ROWS);
     });
 
+    it('keeps the top row clear of the top band, which ends at y28', () => {
+      call(scene, 'spawnWave');
+      const top = Math.min(...s(scene, 'enemies').map((e: { sprite: { y: number } }) => e.sprite.y));
+      // drawn at 80%, so the sprite's top is 0.4 of its height above centre
+      expect(top - C.ENEMY_HEIGHT * 0.4).toBeGreaterThanOrEqual(28);
+    });
+
+    it('starts the lowest row no lower than before the move (y187), so the march takes as many drops', () => {
+      call(scene, 'spawnWave');
+      const lowest = Math.max(...s(scene, 'enemies').map((e: { sprite: { y: number } }) => e.sprite.y));
+      expect(lowest).toBeLessThanOrEqual(187);
+    });
+
     it('spawns only code enemies on wave 1', () => {
       scene.wave = 1;
       call(scene, 'spawnWave');
@@ -901,10 +1037,10 @@ describe('MatrixInvadersGameScene', () => {
       expect(s(scene, 'bossSpawning')).toBe(true);
     });
 
-    it('shows boss warning', () => {
+    it('says BOSS INCOMING through the HUD', () => {
       scene.wave = 5;
       call(scene, 'spawnWave');
-      expect(scene.bossWarningText.setVisible).toHaveBeenCalledWith(true);
+      expect(scene.hud.say).toHaveBeenCalledWith('bossIncoming');
     });
   });
 
@@ -993,10 +1129,10 @@ describe('MatrixInvadersGameScene', () => {
       expect(scene.playSound).toHaveBeenCalledWith('levelUp');
     });
 
-    it('shows wave complete text', () => {
+    it('says wave complete through the HUD', () => {
       scene.enemies = [];
       call(scene, 'checkWaveComplete');
-      expect(scene.waveCompleteText.setVisible).toHaveBeenCalledWith(true);
+      expect(scene.hud.say).toHaveBeenCalledWith('waveComplete');
     });
 
     it('does not trigger during transition', () => {
@@ -1026,8 +1162,6 @@ describe('MatrixInvadersGameScene', () => {
     function createBoss(encounter = 1, health = 50) {
       scene.boss = {
         sprite: createMockSprite(C.WIDTH / 2, C.BOSS_Y),
-        healthBar: createMockGraphics(),
-        healthBg: createMockGraphics(),
         health,
         maxHealth: health,
         value: 500 * encounter,
@@ -1086,16 +1220,45 @@ describe('MatrixInvadersGameScene', () => {
       expect(s(scene, 'particles').length).toBeGreaterThan(0);
     });
 
-    it('destroys boss graphics on defeat', () => {
+    it('destroys the boss and takes its bar off the HUD on defeat', () => {
       createBoss();
-      const healthBar = scene.boss.healthBar;
-      const healthBg = scene.boss.healthBg;
       const bossSprite = scene.boss.sprite;
       scene.boss.health = 1;
       call(scene, 'hitBoss', 1);
       expect(bossSprite.destroy).toHaveBeenCalled();
-      expect(healthBar.destroy).toHaveBeenCalled();
-      expect(healthBg.destroy).toHaveBeenCalled();
+      expect(scene.hud.hideBoss).toHaveBeenCalled();
+    });
+
+    it('puts the boss bar up when the boss lands, and feeds it the health left', () => {
+      scene.wave = 5;
+      call(scene, 'spawnBossWave');
+      const landing = scene.time.delayedCall.mock.results.at(-1).value;
+      landing.callback();
+      expect(scene.hud.showBoss).toHaveBeenCalled();
+      scene.boss.health = scene.boss.maxHealth / 4;
+      call(scene, 'updateBoss', 0.016);
+      expect(scene.hud.setBoss).toHaveBeenLastCalledWith(0.25, expect.any(Number));
+    });
+
+    it('lands the boss at y70, below the boss bar in the top band', () => {
+      scene.wave = 5;
+      call(scene, 'spawnBossWave');
+      scene.time.delayedCall.mock.results.at(-1).value.callback();
+      expect(scene.boss.sprite.y).toBe(70);
+    });
+
+    it('fires from y90, where its shots left before it moved down, so the ship gets as long to dodge', () => {
+      createBoss();
+      scene.boss.sprite.y = 70;
+      const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+      try {
+        call(scene, 'updateBoss', 0.016);
+      } finally {
+        random.mockRestore();
+      }
+      const ys = s(scene, 'enemyBullets').map((b: { sprite: { y: number } }) => b.sprite.y);
+      expect(ys.length).toBeGreaterThan(0);
+      expect(new Set(ys)).toEqual(new Set([90]));
     });
 
     it('boss moves sinusoidally', () => {
@@ -1122,8 +1285,6 @@ describe('MatrixInvadersGameScene', () => {
     function createBoss(encounter = 1, health = 50) {
       scene.boss = {
         sprite: createMockSprite(C.WIDTH / 2, C.BOSS_Y),
-        healthBar: createMockGraphics(),
-        healthBg: createMockGraphics(),
         health,
         maxHealth: health,
         value: 500 * encounter,
@@ -1152,9 +1313,8 @@ describe('MatrixInvadersGameScene', () => {
     });
 
     it('enrage threshold matches the red healthbar (< 0.5)', () => {
-      // drawBossHealthBar paints the bar RED when health ratio < 0.25 and
-      // YELLOW < 0.5. Enrage must kick in inside the RED zone so the
-      // visual warning precedes the mechanical consequence.
+      // the boss bar's fill pulses below the threshold (hud.ts), so the
+      // visual warning arrives with the mechanical consequence.
       expect(C.BOSS_ENRAGE_THRESHOLD).toBeGreaterThan(0);
       expect(C.BOSS_ENRAGE_THRESHOLD).toBeLessThan(0.5);
     });
@@ -1352,7 +1512,6 @@ describe('MatrixInvadersGameScene', () => {
 
     it('spawnBossWave populates encounter from wave number', () => {
       scene.wave = 15; // encounter = 15 / 5 = 3
-      scene.bossWarningText = { ...createMockText(), visible: false };
       call(scene, 'spawnBossWave');
 
       // The boss is assigned inside a delayedCall — fire the stored callback.
@@ -1370,6 +1529,24 @@ describe('MatrixInvadersGameScene', () => {
       call(scene, 'spawnPowerUp', 200, 100);
       expect(s(scene, 'fieldPowerUps')).toHaveLength(1);
       expect(s(scene, 'fieldPowerUps')[0].vy).toBe(C.POWERUP_FALL_SPEED);
+    });
+
+    it.each([
+      ['bomb', 0.8, 'icon.grenade'],
+      ['rapidFire', 0, 'icon.smg'],
+    ])('drops a %s as the kit\'s icon, 20 px square, pulsing to 1.2 times that', (type, roll, frame) => {
+      const random = vi.spyOn(Math, 'random').mockReturnValue(roll as number);
+      try {
+        call(scene, 'spawnPowerUp', 200, 100);
+      } finally {
+        random.mockRestore();
+      }
+      const [{ sprite, type: dropped }] = s(scene, 'fieldPowerUps');
+      expect(dropped).toBe(type);
+      expect(scene.add.sprite).toHaveBeenLastCalledWith(200, 100, 'ui', frame);
+      expect(sprite.setDisplaySize).toHaveBeenCalledWith(20, 20);
+      const pulse = scene.tweens.add.mock.calls.at(-1)[0];
+      expect([pulse.scaleX, pulse.scaleY]).toEqual([sprite.scaleX * 1.2, sprite.scaleY * 1.2]);
     });
 
     it('power-ups fall downward', () => {
@@ -1653,8 +1830,6 @@ describe('MatrixInvadersGameScene', () => {
     it('destroys boss on shutdown', () => {
       scene.boss = {
         sprite: createMockSprite(),
-        healthBar: createMockGraphics(),
-        healthBg: createMockGraphics(),
       };
       const bossSprite = scene.boss.sprite;
       call(scene, 'shutdown');
@@ -1831,306 +2006,13 @@ describe('MatrixInvadersGameScene', () => {
   // render contract (4 rows, colours, positions, depth), the cleanup contract
   // (hide timer, tween kill, back-to-back refresh), and the reduced-motion
   // contract (no fade tweens under `prefers-reduced-motion: reduce`).
-  describe('R85.I6 Power-up Legend HUD', () => {
-    beforeEach(() => {
-      scene.add.text.mockClear();
-      scene.tweens.add.mockClear();
-      scene.time.delayedCall.mockClear();
-    });
-
-    // Small helper: trigger showPowerUpLegend and return the mock.calls args
-    // array for `add.text`. Each call = [x, y, text, style].
-     
-    const show = (type: string) => {
-      call(scene, 'showPowerUpLegend', type);
-      return scene.add.text.mock.calls as [number, number, string, Record<string, unknown>][];
-    };
-
-    describe('rendering contract', () => {
-      it('spawns exactly 4 text instances per pickup (one per entry)', () => {
-        const calls = show('rapidFire');
-        expect(calls).toHaveLength(POWERUP_LEGEND.ENTRIES.length);
-        expect(scene.powerUpLegend).toHaveLength(4);
-      });
-
-      it('centres every row horizontally on canvas mid-x', () => {
-        const calls = show('bomb');
-        const cx = C.WIDTH / 2;
-        for (const callArgs of calls) {
-          expect(callArgs[0]).toBe(cx);
-        }
-      });
-
-      it('stacks rows vertically at LINE_HEIGHT spacing', () => {
-        const calls = show('shield');
-        const ys = calls.map((c) => c[1]);
-        expect(ys[1] - ys[0]).toBe(POWERUP_LEGEND.LINE_HEIGHT);
-        expect(ys[2] - ys[0]).toBe(POWERUP_LEGEND.LINE_HEIGHT * 2);
-        expect(ys[3] - ys[0]).toBe(POWERUP_LEGEND.LINE_HEIGHT * 3);
-      });
-
-      it('anchors the first row at BASE_Y_RATIO × canvas height', () => {
-        const calls = show('shield');
-        expect(calls[0][1]).toBeCloseTo(C.HEIGHT * POWERUP_LEGEND.BASE_Y_RATIO);
-      });
-
-      it('each row uses its power-up colour from POWERUP_DEFS', () => {
-        const calls = show('rapidFire');
-        const expectedColours = POWERUP_LEGEND.ENTRIES.map(
-          (e) => `#${POWERUP_DEFS[e.type].color.toString(16).padStart(6, '0')}`,
-        );
-        const actualColours = calls.map((c) => c[3].color);
-        expect(actualColours).toEqual(expectedColours);
-      });
-
-      it('row text includes name · effect · duration for each entry', () => {
-        const calls = show('bomb');
-        POWERUP_LEGEND.ENTRIES.forEach((entry, i) => {
-          expect(calls[i][2]).toContain(entry.name);
-          expect(calls[i][2]).toContain(entry.effect);
-          expect(calls[i][2]).toContain(entry.duration);
-        });
-      });
-
-      it('row order matches POWERUP_LEGEND.ENTRIES exactly (consistency guard)', () => {
-        const calls = show('shield');
-        const names = calls.map((c) => c[2].split(' · ')[0]);
-        expect(names).toEqual(POWERUP_LEGEND.ENTRIES.map((e) => e.name));
-      });
-
-      it('centres each row via setOrigin(0.5, 0.5)', () => {
-        show('rapidFire');
-        for (const t of scene.powerUpLegend) {
-          expect(t.setOrigin).toHaveBeenCalledWith(0.5, 0.5);
-        }
-      });
-
-      it('paints rows at render depth 100 (above gameplay)', () => {
-        show('bomb');
-        for (const t of scene.powerUpLegend) {
-          expect(t.setDepth).toHaveBeenCalledWith(100);
-        }
-      });
-
-      it('schedules an auto-hide timer for DISPLAY_MS', () => {
-        show('rapidFire');
-        const legendCall = scene.time.delayedCall.mock.calls.find(
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (c: any[]) => c[0] === POWERUP_LEGEND.DISPLAY_MS,
-        );
-        expect(legendCall).toBeTruthy();
-      });
-    });
-
-    describe('active-row highlighting', () => {
-      it('fades activated row to ACTIVE_ALPHA via tween', () => {
-        show('scoreMultiplier');
-        const activeTweens = scene.tweens.add.mock.calls.filter(
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (c: any[]) => c[0].alpha === POWERUP_LEGEND.ACTIVE_ALPHA,
-        );
-        expect(activeTweens).toHaveLength(1);
-      });
-
-      it('fades the other 3 rows to INACTIVE_ALPHA', () => {
-        show('scoreMultiplier');
-        const inactiveTweens = scene.tweens.add.mock.calls.filter(
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (c: any[]) => c[0].alpha === POWERUP_LEGEND.INACTIVE_ALPHA,
-        );
-        expect(inactiveTweens).toHaveLength(3);
-      });
-
-      it('each power-up type highlights a single distinct row', () => {
-        for (const entry of POWERUP_LEGEND.ENTRIES) {
-          call(scene, 'clearPowerUpLegend');
-          scene.tweens.add.mockClear();
-          call(scene, 'showPowerUpLegend', entry.type);
-          const activeTweens = scene.tweens.add.mock.calls.filter(
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            (c: any[]) => c[0].alpha === POWERUP_LEGEND.ACTIVE_ALPHA,
-          );
-          expect(activeTweens).toHaveLength(1);
-        }
-      });
-    });
-
-    describe('back-to-back pickup refresh', () => {
-      it('clears prior cohort before spawning a new one', () => {
-        show('rapidFire');
-        const firstCohort = scene.powerUpLegend;
-        const firstDestroy = firstCohort.map(
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (t: any) => t.destroy,
-        );
-        call(scene, 'showPowerUpLegend', 'shield');
-         
-        for (const d of firstDestroy) expect(d).toHaveBeenCalled();
-        expect(scene.powerUpLegend).not.toBe(firstCohort);
-        expect(scene.powerUpLegend).toHaveLength(4);
-      });
-
-      it('cancels the prior hide timer so it cannot fire on new cohort', () => {
-        show('rapidFire');
-        const firstTimer = scene.powerUpLegendHideTimer;
-        expect(firstTimer).toBeTruthy();
-        call(scene, 'showPowerUpLegend', 'shield');
-        expect(firstTimer.remove).toHaveBeenCalledWith(false);
-        expect(scene.powerUpLegendHideTimer).not.toBe(firstTimer);
-      });
-    });
-
-    describe('cleanup + shutdown', () => {
-      it('clearPowerUpLegend kills tweens + destroys all text', () => {
-        show('rapidFire');
-        const cohort = scene.powerUpLegend;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const destroyFns = cohort.map((t: any) => t.destroy);
-        call(scene, 'clearPowerUpLegend');
-         
-        for (const d of destroyFns) expect(d).toHaveBeenCalled();
-        expect(scene.powerUpLegend).toHaveLength(0);
-        expect(scene.tweens.killTweensOf).toHaveBeenCalledWith(cohort);
-      });
-
-      it('hidePowerUpLegend is a no-op when no legend is visible', () => {
-        scene.tweens.add.mockClear();
-        call(scene, 'hidePowerUpLegend');
-        expect(scene.tweens.add).not.toHaveBeenCalled();
-      });
-
-      it('hide-timer callback destroys the cohort via the fade onComplete', () => {
-        show('rapidFire');
-        const cohort = scene.powerUpLegend;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const destroyFns = cohort.map((t: any) => t.destroy);
-        scene.tweens.add.mockClear();
-        // Fire the delayedCall callback — this is what the Phaser scheduler
-        // would do at DISPLAY_MS.
-        const timer = scene.powerUpLegendHideTimer;
-        expect(typeof timer.callback).toBe('function');
-        timer.callback();
-        // Default-motion path: hidePowerUpLegend schedules a fade tween.
-        const fadeCall = scene.tweens.add.mock.calls.find(
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (c: any[]) => c[0].alpha === 0 && c[0].targets === cohort,
-        );
-        expect(fadeCall).toBeTruthy();
-        // Simulate fade completion — this is the terminal destroy path.
-        fadeCall[0].onComplete?.();
-         
-        for (const d of destroyFns) expect(d).toHaveBeenCalled();
-      });
-
-      it('mid-fade onComplete does NOT destroy a newer cohort (cancellation-token guard)', () => {
-        show('rapidFire');
-        const staleCohort = scene.powerUpLegend;
-        // Fire the stale timer to schedule a fade tween against staleCohort.
-        scene.powerUpLegendHideTimer.callback();
-        const staleFade = scene.tweens.add.mock.calls.find(
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (c: any[]) => c[0].alpha === 0 && c[0].targets === staleCohort,
-        );
-        expect(staleFade).toBeTruthy();
-        // Before the stale fade lands, a new pickup rebuilds the cohort. We
-        // explicitly clear the stale fade's destroy mocks so we can observe
-        // that firing the stale onComplete does NOT touch the fresh cohort.
-        call(scene, 'showPowerUpLegend', 'shield');
-        const freshCohort = scene.powerUpLegend;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const freshDestroy = freshCohort.map((t: any) => t.destroy);
-        for (const d of freshDestroy) d.mockClear();
-        // Now fire the stale fade's onComplete — it should NOT destroy the
-        // fresh cohort (only the stale targets, which it already captured).
-        staleFade[0].onComplete?.();
-         
-        for (const d of freshDestroy) expect(d).not.toHaveBeenCalled();
-        // Fresh cohort still tracked by the scene.
-        expect(scene.powerUpLegend).toBe(freshCohort);
-      });
-
-      it('shutdown tears down any active legend cohort', () => {
-        show('rapidFire');
-        const cohort = scene.powerUpLegend;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const destroyFns = cohort.map((t: any) => t.destroy);
-        // Provide a boss stub so shutdown's boss branch doesn't NPE; use
-        // `as any` because the test mocks stand in for a BossState.
-        scene.boss = null;
-        call(scene, 'shutdown');
-         
-        for (const d of destroyFns) expect(d).toHaveBeenCalled();
-        expect(scene.powerUpLegend).toHaveLength(0);
-      });
-
-      it('resetState clears any pre-existing legend (restart safety)', () => {
-        show('rapidFire');
-        const cohort = scene.powerUpLegend;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const destroyFns = cohort.map((t: any) => t.destroy);
-        call(scene, 'resetState');
-         
-        for (const d of destroyFns) expect(d).toHaveBeenCalled();
-        expect(scene.powerUpLegend).toHaveLength(0);
-      });
-    });
-
-    describe('reduced-motion handling', () => {
-      // Override window.matchMedia for the duration of a callback.
-      const withReducedMotion = (fn: () => void) => {
-        const original = window.matchMedia;
-        // @ts-expect-error overriding for test
-        window.matchMedia = vi.fn().mockReturnValue({ matches: true });
-        try { fn(); } finally { window.matchMedia = original; }
-      };
-
-      it('skips fade-in tweens and sets alpha directly', () => {
-        withReducedMotion(() => {
-          scene.tweens.add.mockClear();
-          call(scene, 'showPowerUpLegend', 'rapidFire');
-          expect(scene.tweens.add).not.toHaveBeenCalled();
-          // Active row set to ACTIVE_ALPHA; others to INACTIVE_ALPHA.
-          expect(scene.powerUpLegend[0].setAlpha).toHaveBeenCalledWith(POWERUP_LEGEND.ACTIVE_ALPHA);
-          expect(scene.powerUpLegend[1].setAlpha).toHaveBeenCalledWith(POWERUP_LEGEND.INACTIVE_ALPHA);
-        });
-      });
-
-      it('hidePowerUpLegend clears synchronously under reduced motion', () => {
-        withReducedMotion(() => {
-          call(scene, 'showPowerUpLegend', 'rapidFire');
-          const cohort = scene.powerUpLegend;
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const destroyFns = cohort.map((t: any) => t.destroy);
-          scene.tweens.add.mockClear();
-          call(scene, 'hidePowerUpLegend');
-          expect(scene.tweens.add).not.toHaveBeenCalled();
-           
-          for (const d of destroyFns) expect(d).toHaveBeenCalled();
-          expect(scene.powerUpLegend).toHaveLength(0);
-        });
-      });
-    });
-
-    describe('pickup wiring', () => {
-      it('checkPowerUpCollisions triggers showPowerUpLegend for the picked type', () => {
-        const sprite = createMockSprite(scene.player.x, scene.player.y);
-        scene.fieldPowerUps = [{ sprite, type: 'rapidFire', vy: 0 }];
-        scene.add.text.mockClear();
-        call(scene, 'checkPowerUpCollisions');
-        // 4 legend rows spawned by the pickup path.
-        expect(scene.add.text).toHaveBeenCalledTimes(POWERUP_LEGEND.ENTRIES.length);
-        expect(scene.powerUpLegend).toHaveLength(POWERUP_LEGEND.ENTRIES.length);
-        // Active row is `rapidFire` — its tween alpha target must be ACTIVE_ALPHA.
-        // Row index for rapidFire comes from the config order.
-        const activeIdx = POWERUP_LEGEND.ENTRIES.findIndex((e) => e.type === 'rapidFire');
-        // Tween whose target is the rapidFire row should use ACTIVE_ALPHA.
-        const activeRow = scene.powerUpLegend[activeIdx];
-        const activeTween = scene.tweens.add.mock.calls.find(
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (c: any[]) => c[0].targets === activeRow,
-        );
-        expect(activeTween[0].alpha).toBe(POWERUP_LEGEND.ACTIVE_ALPHA);
-      });
+  // the map's one toast per pickup replaces the R85.I6 four-line legend
+  describe('Power-up pickup toast', () => {
+    it.each(['rapidFire', 'shield', 'scoreMultiplier', 'bomb'] as const)('a %s pickup says so through the HUD', (type) => {
+      const sprite = createMockSprite(scene.player.x, scene.player.y);
+      scene.fieldPowerUps = [{ sprite, type, vy: 0 }];
+      call(scene, 'checkPowerUpCollisions');
+      expect(scene.hud.say).toHaveBeenCalledWith(type);
     });
   });
 
@@ -2138,7 +2020,7 @@ describe('MatrixInvadersGameScene', () => {
   //
   // Tom's playtest: *"Needs more Matrix-style jazz / atmosphere"*. The
   // implementation bumps rain density 10 → 30, paints a CRT scanline
-  // overlay, spawns a Matrix-green kill flash on every enemy death, and
+  // overlay, spawns a Matrix-green kill flash on each kill without sparks, and
   // fires a subtle green camera pulse every Nth combo kill. These tests
   // lock the knobs that balance "visible atmosphere" against "legible
   // gameplay" — if a future change drops rain density below 20 or pushes
@@ -2425,107 +2307,34 @@ describe('MatrixInvadersGameScene', () => {
   // If one of these asserts fires, someone rewrote a feature without
   // remembering it co-exists with the others in the same update frame.
   describe('R85.I9 Integration coverage refresh', () => {
-    describe('drawHealthBar colour thresholds', () => {
-      it('paints fill green (PRIMARY 0x00ff00) at full health (>= 0.5)', () => {
-        scene.playerHealth = GAME_CONFIG.PLAYER_MAX_HEALTH;
-        call(scene, 'drawHealthBar', 1000);
-        const fillStyleCalls = scene.healthBarFill.fillStyle.mock.calls;
-        const [color] = fillStyleCalls[fillStyleCalls.length - 1];
-        expect(color).toBe(0x00ff00);
-        expect(scene.healthBarFill.setAlpha).toHaveBeenLastCalledWith(1);
+    // the kit bars draw themselves; hud.test.ts pins how they look
+    describe('updateHUD hands the HUD its numbers', () => {
+      it('fills the HUD as it is made, so the countdown shows the starting wave', () => {
+        scene.wave = 5;
+        call(scene, 'createHUD');
+        expect(scene.hud.update.mock.lastCall?.[0].wave).toBe(5);
       });
 
-      it('paints fill yellow (0xffff00) in mid-health band [0.25, 0.5)', () => {
-        // 40 / 100 = 0.4 — squarely inside the YELLOW band.
-        scene.playerHealth = 40;
-        call(scene, 'drawHealthBar', 1000);
-        const fillStyleCalls = scene.healthBarFill.fillStyle.mock.calls;
-        const [color] = fillStyleCalls[fillStyleCalls.length - 1];
-        expect(color).toBe(0xffff00);
-        expect(scene.healthBarFill.setAlpha).toHaveBeenLastCalledWith(1);
-      });
-
-      it('paints fill red (0xff0000) with sine-pulse alpha below 0.25', () => {
-        // 10 / 100 = 0.1 — critical. Colour must be RED, alpha must pulse.
-        scene.playerHealth = 10;
-        call(scene, 'drawHealthBar', 1000);
-        const fillStyleCalls = scene.healthBarFill.fillStyle.mock.calls;
-        const [color] = fillStyleCalls[fillStyleCalls.length - 1];
-        expect(color).toBe(0xff0000);
-        // pulse = sin(1000 * 0.005) * 0.3 + 0.7 ≈ sin(5)*0.3+0.7 ≈ 0.412
-        const setAlphaCalls = scene.healthBarFill.setAlpha.mock.calls;
-        const lastAlpha = setAlphaCalls[setAlphaCalls.length - 1][0];
-        expect(lastAlpha).toBeGreaterThanOrEqual(0.4);
-        expect(lastAlpha).toBeLessThanOrEqual(1.0);
-        // Direct formula: 0.7 + sin(5)*0.3 ≈ 0.4124. Allow small fp slop.
-        const expected = Math.sin(1000 * 0.005) * 0.3 + 0.7;
-        expect(lastAlpha).toBeCloseTo(expected, 5);
-      });
-
-      it('fill width is proportional to healthPct', () => {
-        scene.playerHealth = GAME_CONFIG.PLAYER_MAX_HEALTH / 2;
-        call(scene, 'drawHealthBar', 0);
-        // The fill's fillRect(x, y, barW * healthPct, barH) call — capture w.
-        const lastFillRect = scene.healthBarFill.fillRect.mock.calls.slice(-1)[0];
-        // barW=200, healthPct=0.5 → 100.
-        expect(lastFillRect[2]).toBeCloseTo(100, 3);
-      });
-    });
-
-    describe('drawBulletTimeMeter fill behaviour', () => {
-      it('fill width is proportional to bulletTimeCharge', () => {
-        scene.bulletTimeCharge = 0.5;
-        scene.bulletTimeActive = false;
-        call(scene, 'drawBulletTimeMeter', 0);
-        const lastFillRect = scene.bulletTimeChargeFill.fillRect.mock.calls.slice(-1)[0];
-        // barW=140, charge=0.5 → 70.
-        expect(lastFillRect[2]).toBeCloseTo(70, 3);
-      });
-
-      it('pulses alpha via sin when ready-and-idle (charge=1, !active)', () => {
-        scene.bulletTimeCharge = 1;
-        scene.bulletTimeActive = false;
-        // Use time where sin(time * 0.008) is non-zero so the formula branch is
-        // demonstrably not returning the solid-1 fallback.
-        const t = Math.PI / (0.008 * 2); // sin(t*0.008) == 1 at this t
-        call(scene, 'drawBulletTimeMeter', t);
-        const fillStyleCalls = scene.bulletTimeChargeFill.fillStyle.mock.calls;
-        const [color, alpha] = fillStyleCalls[fillStyleCalls.length - 1];
-        expect(color).toBe(0xff00ff); // MAGENTA
-        // 0.75 + 0.25 * sin(t*0.008) = 0.75 + 0.25*1 = 1.0 (ceiling)
-        expect(alpha).toBeCloseTo(1.0, 5);
-      });
-
-      it('alpha stays in pulse envelope [0.5, 1.0] when ready-and-idle', () => {
-        scene.bulletTimeCharge = 1;
-        scene.bulletTimeActive = false;
-        for (let t = 0; t < 5000; t += 100) {
-          call(scene, 'drawBulletTimeMeter', t);
-        }
-        // All alpha calls must sit inside [0.5, 1.0] — never solid 1 outside
-        // the pulse, never below 0.5 (which would suggest a lost multiplier).
-        for (const [, alpha] of scene.bulletTimeChargeFill.fillStyle.mock.calls) {
-          expect(alpha).toBeGreaterThanOrEqual(0.5);
-          expect(alpha).toBeLessThanOrEqual(1.0);
-        }
-      });
-
-      it('uses solid alpha=1 during active bullet time (no pulse)', () => {
-        scene.bulletTimeCharge = 0.8; // mid-drain
-        scene.bulletTimeActive = true;
-        call(scene, 'drawBulletTimeMeter', 12345);
-        const fillStyleCalls = scene.bulletTimeChargeFill.fillStyle.mock.calls;
-        const [, alpha] = fillStyleCalls[fillStyleCalls.length - 1];
-        expect(alpha).toBe(1);
-      });
-
-      it('uses solid alpha=1 while charge is refilling (< 1)', () => {
+      it('passes score, wave, HI, combo, health and bullet-time charge each frame', () => {
+        scene.score = 1234;
+        scene.wave = 3;
+        scene.highScore = 5000;
+        scene.combo = 7;
+        scene.playerHealth = 25;
         scene.bulletTimeCharge = 0.4;
-        scene.bulletTimeActive = false;
-        call(scene, 'drawBulletTimeMeter', 12345);
-        const fillStyleCalls = scene.bulletTimeChargeFill.fillStyle.mock.calls;
-        const [, alpha] = fillStyleCalls[fillStyleCalls.length - 1];
-        expect(alpha).toBe(1);
+        call(scene, 'updateHUD', 900);
+        expect(scene.hud.update).toHaveBeenLastCalledWith({
+          score: 1234, wave: 3, highScore: 5000, combo: 7, health: 0.25, charge: 0.4, ready: false, time: 900,
+        });
+      });
+
+      it('calls the meter ready only when it is full and bullet time is off', () => {
+        scene.bulletTimeCharge = 1;
+        call(scene, 'updateHUD', 0);
+        expect(scene.hud.update.mock.lastCall[0].ready).toBe(true);
+        scene.bulletTimeActive = true;
+        call(scene, 'updateHUD', 0);
+        expect(scene.hud.update.mock.lastCall[0].ready).toBe(false);
       });
     });
 
@@ -2574,8 +2383,6 @@ describe('MatrixInvadersGameScene', () => {
       function armBoss(health = 50) {
         scene.boss = {
           sprite: createMockSprite(C.WIDTH / 2, C.BOSS_Y),
-          healthBar: createMockGraphics(),
-          healthBg: createMockGraphics(),
           health,
           maxHealth: health,
           value: 500,

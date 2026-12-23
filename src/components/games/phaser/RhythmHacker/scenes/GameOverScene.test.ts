@@ -65,16 +65,16 @@ describe('RhythmHackerGameOverScene — R87.RH1 title branch', () => {
       expect(scene.getTitleColor()).toBe(MATRIX_COLORS.PRIMARY_HEX);
     });
 
-    it('returns red (RED_HEX) on loss (Health depleted)', () => {
+    it('returns the error token #FF3366 on loss (Health depleted)', () => {
       const scene = createOverScene();
       scene.reason = 'Health depleted';
-      expect(scene.getTitleColor()).toBe(MATRIX_COLORS.RED_HEX);
+      expect(scene.getTitleColor()).toBe('#FF3366');
     });
 
-    it('returns red (RED_HEX) when reason is undefined', () => {
+    it('returns the error token #FF3366 when reason is undefined', () => {
       const scene = createOverScene();
       scene.reason = undefined;
-      expect(scene.getTitleColor()).toBe(MATRIX_COLORS.RED_HEX);
+      expect(scene.getTitleColor()).toBe('#FF3366');
     });
   });
 
@@ -156,14 +156,14 @@ describe('R87.RH1+ safety-net — base GameOverScene hook visibility + default r
       );
     });
 
-    it('base `getTitleColor` default return is MATRIX_COLORS.RED_HEX', async () => {
+    it('base `getTitleColor` default return is TOKENS.error', async () => {
       // Death convention — red conveys loss. A silent swap (e.g. to a
       // Matrix green "pass" colour) inverts the entire arcade's game-over
       // read without touching any subclass. This test pairs with the
       // getTitleText default lock to keep both axes stable.
       const src = await readBaseSource();
       expect(src).toMatch(
-        /protected\s+getTitleColor\s*\(\)\s*:\s*string\s*{\s*\n\s*return\s*MATRIX_COLORS\.RED_HEX\s*;/,
+        /protected\s+getTitleColor\s*\(\)\s*:\s*string\s*{\s*\n\s*return\s*TOKENS\.error\s*;/,
       );
     });
   });

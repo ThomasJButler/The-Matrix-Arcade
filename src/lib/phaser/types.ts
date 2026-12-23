@@ -115,13 +115,7 @@ export interface PauseStateChangedDetail {
  */
 export const GAME_TRANSITION_BEGIN_EVENT = 'matrix-arcade:game-transition-begin';
 
-/**
- * R83.G9 — dispatched by PhaserGame.tsx once the Phaser.Game instance fires
- * its internal `ready` event (input system initialised, first scene booted).
- * The transition mask listens for this to lift itself at the earliest moment
- * the game canvas is safe to reveal, with a 500 ms safety timeout as a backstop
- * in case `ready` never arrives (e.g. a non-Phaser game wrapper in future).
- */
+// sent by PhaserGame.tsx once the game is drawn to fit a still frame
 export const GAME_TRANSITION_READY_EVENT = 'matrix-arcade:game-transition-ready';
 
 /**
@@ -196,16 +190,16 @@ export const MATRIX_COLORS = {
   PRIMARY_HEX: '#00ff00',
   BACKGROUND: 0x000000,
   BACKGROUND_HEX: '#000000',
-  CYAN: 0x00ffff,
-  CYAN_HEX: '#00ffff',
-  RED: 0xff0000,
-  RED_HEX: '#ff0000',
-  YELLOW: 0xffff00,
-  YELLOW_HEX: '#ffff00',
-  MAGENTA: 0xff00ff,
-  MAGENTA_HEX: '#ff00ff',
-  WHITE: 0xffffff,
-  WHITE_HEX: '#ffffff',
+  CYAN: 0x00ffaa,
+  CYAN_HEX: '#00ffaa',
+  RED: 0xff3366,
+  RED_HEX: '#ff3366',
+  YELLOW: 0xffaa00,
+  YELLOW_HEX: '#ffaa00',
+  MAGENTA: 0xff3366,
+  MAGENTA_HEX: '#ff3366',
+  WHITE: 0xccffcc,
+  WHITE_HEX: '#ccffcc',
   DARK_GREEN: 0x003300,
   DARK_GREEN_HEX: '#003300',
   MEDIUM_GREEN: 0x00cc00,
@@ -222,12 +216,12 @@ export const MATRIX_COLORS = {
   DEEP_GREEN_HEX: '#006600',
   FOREST_GREEN: 0x009900,
   FOREST_GREEN_HEX: '#009900',
-  DARK_GREY: 0x333333,
-  DARK_GREY_HEX: '#333333',
-  NEAR_BLACK: 0x0a1a0a,
-  NEAR_BLACK_HEX: '#0a1a0a',
-  MUTED_GREEN: 0x338833,
-  MUTED_GREEN_HEX: '#338833',
+  DARK_GREY: 0x003300,
+  DARK_GREY_HEX: '#003300',
+  NEAR_BLACK: 0x001100,
+  NEAR_BLACK_HEX: '#001100',
+  MUTED_GREEN: 0x6ea16e,
+  MUTED_GREEN_HEX: '#6ea16e',
 } as const;
 
 /** Sound effect keys (matching useSoundSystem) */

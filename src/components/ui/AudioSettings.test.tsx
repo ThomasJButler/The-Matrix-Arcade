@@ -344,9 +344,9 @@ describe('AudioSettings', () => {
       expect(container.querySelector('.fixed.inset-0')).toBeTruthy();
     });
 
-    it('has green border on modal', () => {
+    it('frames the modal in the kit dialog panel', () => {
       const { container } = render(<AudioSettings {...defaultProps} />);
-      expect(container.querySelector('.border-green-500')).toBeTruthy();
+      expect(container.querySelector('.skin-panel-dialog')).toBeTruthy();
     });
 
     it('uses monospace font', () => {
@@ -365,5 +365,18 @@ describe('AudioSettings', () => {
       render(<AudioSettings {...defaultProps} />);
       expect(screen.getByText(/Settings auto-save/)).toBeInTheDocument();
     });
+  });
+});
+
+describe('AudioSettings wears the kit', () => {
+  it('is the kit\'s dialog panel, SAVE its one primary button and every other action secondary', () => {
+    render(<AudioSettings isOpen onClose={vi.fn()} toggleMute={vi.fn()} isMuted={false} />);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveClass('skin-panel-dialog');
+    expect(screen.getByRole('heading', { name: 'AUDIO SETTINGS' }).closest('.kit-dialog__title')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Close audio settings' })).toHaveClass('kit-dialog__close');
+    const actions = screen.getAllByRole('button').filter((b) => !b.classList.contains('kit-dialog__close'));
+    expect(actions.filter((b) => b.classList.contains('skin-button-primary')).map((b) => b.textContent)).toEqual(['SaveSAVE SETTINGS']);
+    expect(actions.filter((b) => !b.classList.contains('skin-button-primary') && !b.classList.contains('skin-button-secondary'))).toEqual([]);
   });
 });

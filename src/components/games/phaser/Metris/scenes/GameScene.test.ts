@@ -107,6 +107,7 @@ function createTestScene(): any {
     group: vi.fn().mockReturnValue({ getChildren: () => [], add: vi.fn() }),
   };
   scene.make = { graphics: vi.fn().mockReturnValue(createMockGraphics()) };
+  scene.textures = { exists: vi.fn().mockReturnValue(false) };
   scene.game = { registry: { get: vi.fn(), set: vi.fn() } };
   scene.registry = { get: vi.fn().mockReturnValue(null), set: vi.fn() };
   scene.scene = { start: vi.fn(), stop: vi.fn(), pause: vi.fn(), resume: vi.fn() };
@@ -130,21 +131,12 @@ describe('MetrisGameScene', () => {
 
     scene.gridGraphics = createMockGraphics();
     scene.overlayGraphics = createMockGraphics();
-    scene.holdGraphics = createMockGraphics();
-    scene.nextGraphics = createMockGraphics();
-    scene.meterGraphics = createMockGraphics();
     scene.cellImages = Array.from({ length: C.ROWS }, () =>
       Array.from({ length: C.COLS }, () => createMockImage()),
     );
     scene.ghostImages = Array.from({ length: 4 }, () => createMockImage());
     scene.activeImages = Array.from({ length: 4 }, () => createMockImage());
-    scene.scoreText = createMockText();
-    scene.levelText = createMockText();
-    scene.linesText = createMockText();
-    scene.comboText = createMockText();
-    scene.highScoreText = createMockText();
-    scene.meterLabel = createMockText();
-    scene.bulletTimeTimerText = createMockText();
+    scene.hud = { update: vi.fn(), cleared: vi.fn(), levelUp: vi.fn() };
     scene.matrixRainGroup = { getChildren: () => [] };
 
     const makeKey = () => ({ isDown: false });
@@ -581,6 +573,17 @@ describe('MetrisGameScene', () => {
   });
 
   describe('Hard Drop', () => {
+    it('puffs the held smoke under the piece where it lands, when the pack is here', () => {
+      const sprite: Record<string, unknown> = {};
+      for (const m of ['setDepth', 'setTint', 'setDisplaySize', 'setAlpha', 'play', 'once']) sprite[m] = vi.fn().mockReturnValue(sprite);
+      scene.add.sprite = vi.fn().mockReturnValue(sprite);
+      scene.anims = { exists: vi.fn().mockReturnValue(true) };
+      scene.textures.exists = (key: string) => key === 'metris_smoke';
+      scene.currentPiece = scene.spawnPiece('O');
+      scene.hardDrop();
+      expect(scene.add.sprite).toHaveBeenCalledWith(C.GRID_X + 5 * C.CELL_SIZE, C.GRID_Y + C.ROWS * C.CELL_SIZE - 8, 'metris_smoke');
+    });
+
     it('should drop piece to ghost position', () => {
       scene.currentPiece.type = 'O';
       scene.currentPiece.shape = TETROMINO_DEFS.O.shape.map((r: number[]) => [...r]);
@@ -687,29 +690,6 @@ describe('MetrisGameScene', () => {
     it('should play sound on activation', () => {
       scene.activateBulletTime();
       expect(scene.playSound).toHaveBeenCalled();
-    });
-
-    it('meter label turns yellow when ready but idle (R85.M3)', async () => {
-      const { MATRIX_COLORS } = await import('@/lib/phaser/types');
-      scene.bulletTimeActive = false;
-      scene.bulletTimeMeter = C.BULLET_TIME_MAX_METER;
-      scene.updateHUD();
-      expect(scene.meterLabel.setColor).toHaveBeenCalledWith(MATRIX_COLORS.YELLOW_HEX);
-    });
-
-    it('meter label stays green below full threshold (R85.M3)', async () => {
-      const { MATRIX_COLORS } = await import('@/lib/phaser/types');
-      scene.bulletTimeActive = false;
-      scene.bulletTimeMeter = C.BULLET_TIME_MAX_METER - 1;
-      scene.updateHUD();
-      expect(scene.meterLabel.setColor).toHaveBeenCalledWith(MATRIX_COLORS.PRIMARY_HEX);
-    });
-
-    it('READY! text shown when meter full but idle (R85.M3)', () => {
-      scene.bulletTimeActive = false;
-      scene.bulletTimeMeter = C.BULLET_TIME_MAX_METER;
-      scene.updateHUD();
-      expect(scene.bulletTimeTimerText.setText).toHaveBeenCalledWith('READY!');
     });
 
     it('handleScoring source contains no auto-activateBulletTime call (R85.M3 tripwire)', async () => {
@@ -892,6 +872,87 @@ describe('MetrisGameScene', () => {
     });
   });
 
+  describe('News on the HUD', () => {
+    it('tells the HUD each clear with its points and combo: a double at level 1 on a second clear in a row is 600', () => {
+      scene.combo = 1;
+      scene.handleScoring(2);
+      expect(scene.hud.cleared).toHaveBeenCalledWith(2, 600, 2);
+    });
+
+    it('says LEVEL 2 in place of the clear news when the tenth line takes it up a level', () => {
+      scene.lines = 9;
+      scene.handleScoring(1);
+      expect(scene.hud.levelUp).toHaveBeenCalledWith(2);
+      expect(scene.hud.cleared).not.toHaveBeenCalled();
+    });
+
+    it('calls the stack high once a locked cell is in the top five rows, not before', () => {
+      scene.grid[5][0] = { type: 'T', color: 0xff00ff, glow: 0 };
+      expect(scene.hudState().danger).toBe(false);
+      scene.grid[4][0] = { type: 'T', color: 0xff00ff, glow: 0 };
+      expect(scene.hudState().danger).toBe(true);
+    });
+  });
+
+  describe('Backdrop', () => {
+    it('lays the terminal room behind everything in green at 0.15, so its lit monitors sit back', () => {
+      scene.textures.exists = (key: string) => key === 'bg_terminal_room';
+      scene.createBackdrop();
+      const bg = scene.add.image.mock.results.at(-1).value;
+      expect(scene.add.image.mock.calls.at(-1)).toEqual([C.WIDTH / 2, C.HEIGHT / 2, 'bg_terminal_room']);
+      expect(bg.setTint).toHaveBeenCalledWith(0x00ff00);
+      expect(bg.setAlpha).toHaveBeenCalledWith(0.15);
+      expect(bg.setDepth).toHaveBeenCalledWith(-2);
+    });
+  });
+
+  describe('The board', () => {
+    it('draws its grid lines under the tiles, in the secondary token, so they never cross a piece', () => {
+      scene.drawPlayfield();
+      expect(scene.overlayGraphics.lineBetween).not.toHaveBeenCalled();
+      expect(scene.gridGraphics.lineBetween).toHaveBeenCalledTimes(21 + 11);
+      expect(scene.gridGraphics.lineStyle).toHaveBeenCalledWith(1, 0x003300, 1);
+    });
+
+    it('tints the top five rows pink-red under the tiles while the stack is high, and not otherwise', () => {
+      const tinted = () => scene.gridGraphics.fillStyle.mock.calls.some((c: number[]) => c[0] === 0xff3366);
+      scene.drawPlayfield();
+      expect(tinted()).toBe(false);
+      scene.grid[3][2] = { type: 'T', color: 0xff00ff, glow: 0 };
+      scene.drawPlayfield();
+      expect(tinted()).toBe(true);
+      expect(scene.gridGraphics.fillRect).toHaveBeenCalledWith(C.GRID_X, C.GRID_Y, C.COLS * C.CELL_SIZE, 5 * C.CELL_SIZE);
+    });
+
+    it('bursts the held sparks five to a cleared row when the pack is here, and keeps every particle either way', () => {
+      const sprite: Record<string, unknown> = {};
+      for (const m of ['setDepth', 'setTint', 'setDisplaySize', 'play', 'once']) sprite[m] = vi.fn().mockReturnValue(sprite);
+      scene.add.sprite = vi.fn().mockReturnValue(sprite);
+      scene.anims = { exists: vi.fn().mockReturnValue(true) };
+      scene.textures.exists = (key: string) => key === 'metris_sparks';
+      for (let c = 0; c < C.COLS; c++) scene.grid[C.ROWS - 1][c] = { type: 'T', color: 0xff00ff, glow: 0 };
+      scene.clearFullLines();
+      const y = C.GRID_Y + (C.ROWS - 1) * C.CELL_SIZE + C.CELL_SIZE / 2;
+      expect(scene.add.sprite.mock.calls.map((c: unknown[]) => [c[0], c[1], c[2]])).toEqual([320, 360, 400, 440, 480].map((x) => [x, y, 'metris_sparks']));
+      expect(scene.particles.length).toBe(C.COLS * C.PARTICLE_COUNT_PER_CELL);
+    });
+
+    it('lights a cleared row in the light token and fades it out over 300 ms, once', () => {
+      for (let c = 0; c < C.COLS; c++) scene.grid[C.ROWS - 1][c] = { type: 'T', color: 0xff00ff, glow: 0 };
+      scene.time.now = 1000;
+      scene.clearFullLines();
+      const light = () => scene.overlayGraphics.fillStyle.mock.calls.filter((c: number[]) => c[0] === 0xccffcc && c[1] > 0.3);
+      scene.time.now = 1000;
+      scene.drawPlayfield();
+      expect(scene.overlayGraphics.fillRect).toHaveBeenCalledWith(C.GRID_X, C.GRID_Y + (C.ROWS - 1) * C.CELL_SIZE, C.COLS * C.CELL_SIZE, C.CELL_SIZE);
+      expect(light()).toHaveLength(1);
+      scene.overlayGraphics.fillStyle.mockClear();
+      scene.time.now = 1300;
+      scene.drawPlayfield();
+      expect(light()).toHaveLength(0);
+    });
+  });
+
   describe('Particle Effects', () => {
     it('should update positions', () => {
       scene.particles.push({ x: 100, y: 100, vx: 50, vy: -100, color: 0x00ff00, life: 1, size: 3 });
@@ -1061,245 +1122,6 @@ describe('MetrisGameScene', () => {
       // Regression tripwire: at level 1, 12 unguarded ticks would land the
       // piece around row 12 (below the grid midpoint of row 10).
       expect(scene.currentPiece.y).toBeLessThan(C.ROWS / 2);
-    });
-  });
-
-  describe('R85.M4 Column Spacing Layout', () => {
-    // These invariants lock the HUD's left/right "wing" layout so a future
-    // refactor can't regress the symmetry Tom's playtest note flagged. The
-    // pre-R85.M4 layout had an 80×240 NEXT panel (3× the HOLD panel height)
-    // which made the right column read as top-heavy + hollow; plus a 50 px
-    // gap between HOLD and SCORE; plus #005500 control hints that were
-    // effectively unreadable. Each test here pins one design choice.
-
-    describe('Preview-panel symmetry', () => {
-      it('PREVIEW_PANEL_W and PREVIEW_PANEL_H are equal (panels are square)', () => {
-        expect(C.PREVIEW_PANEL_W).toBe(C.PREVIEW_PANEL_H);
-      });
-
-      it('PREVIEW_PANEL_H is tripwire-floored — must NOT regress to the 240 pre-R85.M4 value', () => {
-        // 240 was the bug: right NEXT panel was 3× the HOLD panel height.
-        expect(C.PREVIEW_PANEL_H).toBeLessThan(240);
-        expect(C.PREVIEW_PANEL_H).toBeGreaterThanOrEqual(60);
-      });
-
-      it('HOLD_X and NEXT_X are symmetric around the grid centre', () => {
-        const gridCentreX = C.GRID_X + (C.COLS * C.CELL_SIZE) / 2;
-        const leftOffset = gridCentreX - C.HOLD_X;
-        const rightOffset = C.NEXT_X - gridCentreX;
-        expect(leftOffset).toBe(rightOffset);
-      });
-    });
-
-    describe('Left-column stats rhythm', () => {
-      it('STATS_Y_START starts close to the HOLD panel bottom (no dead air)', () => {
-        // HOLD panel bottom y = HOLD_Y + PREVIEW_PANEL_Y_OFFSET + PREVIEW_PANEL_H/2
-        const holdPanelBottom = C.HOLD_Y + C.PREVIEW_PANEL_Y_OFFSET + C.PREVIEW_PANEL_H / 2;
-        const gap = C.STATS_Y_START - holdPanelBottom;
-        // Allow a small breathing gap but no more than 20 px.
-        expect(gap).toBeGreaterThanOrEqual(0);
-        expect(gap).toBeLessThanOrEqual(20);
-      });
-
-      it('STATS_ROW_H is a small, uniform rhythm (12–24 px)', () => {
-        expect(C.STATS_ROW_H).toBeGreaterThanOrEqual(12);
-        expect(C.STATS_ROW_H).toBeLessThanOrEqual(24);
-      });
-
-      it('STATS_LABEL_VALUE_GAP is smaller than STATS_ROW_H (label-value pair is tighter than between-rows)', () => {
-        expect(C.STATS_LABEL_VALUE_GAP).toBeLessThan(C.STATS_ROW_H);
-      });
-    });
-
-    describe('Bullet-time block rhythm', () => {
-      it('BULLET_TIME_LABEL_Y sits below the last stat row with an even gap', () => {
-        const lastStatValueY = C.STATS_Y_START + 3 * C.STATS_ROW_H + C.STATS_LABEL_VALUE_GAP;
-        const gap = C.BULLET_TIME_LABEL_Y - lastStatValueY;
-        // Between one and two row heights — groups bullet-time with the stats
-        // block but still gives it its own breathing room.
-        expect(gap).toBeGreaterThanOrEqual(C.STATS_ROW_H / 2);
-        expect(gap).toBeLessThanOrEqual(C.STATS_ROW_H * 2);
-      });
-
-      it('BULLET_TIME_BAR_Y sits one STATS_LABEL_VALUE_GAP below its label', () => {
-        const gap = C.BULLET_TIME_BAR_Y - C.BULLET_TIME_LABEL_Y;
-        expect(gap).toBeGreaterThan(0);
-        expect(gap).toBeLessThanOrEqual(C.STATS_ROW_H);
-      });
-
-      it('BULLET_TIME_TIMER_Y sits below the bar (no overlap)', () => {
-        expect(C.BULLET_TIME_TIMER_Y).toBeGreaterThan(C.BULLET_TIME_BAR_Y + C.BULLET_TIME_BAR_H);
-      });
-
-      it('meter bar draws centred under HOLD_X', () => {
-        scene.bulletTimeMeter = 50;
-        scene.drawBulletTimeMeter();
-        const strokeRectCall = scene.meterGraphics.strokeRect.mock.calls[0];
-        const [barX, , barW] = strokeRectCall;
-        const barCentre = barX + barW / 2;
-        expect(barCentre).toBe(C.HOLD_X);
-      });
-
-      it('meter bar uses BULLET_TIME_BAR_W and BULLET_TIME_BAR_H from config', () => {
-        scene.bulletTimeMeter = 50;
-        scene.drawBulletTimeMeter();
-        const [, , barW, barH] = scene.meterGraphics.strokeRect.mock.calls[0];
-        expect(barW).toBe(C.BULLET_TIME_BAR_W);
-        expect(barH).toBe(C.BULLET_TIME_BAR_H);
-      });
-    });
-
-    describe('Right-column hierarchy', () => {
-      it('HIGH_SCORE_LABEL_Y aligns with STATS_Y_START on the left (matched horizontal rhythm)', () => {
-        expect(C.HIGH_SCORE_LABEL_Y).toBe(C.STATS_Y_START);
-      });
-
-      it('HIGH_SCORE_VALUE_Y sits one STATS_LABEL_VALUE_GAP below its label', () => {
-        const gap = C.HIGH_SCORE_VALUE_Y - C.HIGH_SCORE_LABEL_Y;
-        expect(gap).toBeGreaterThan(0);
-        expect(gap).toBeLessThanOrEqual(C.STATS_ROW_H);
-      });
-
-      it('CONTROLS_Y_START sits below the HIGH_SCORE value with breathing room', () => {
-        expect(C.CONTROLS_Y_START).toBeGreaterThan(C.HIGH_SCORE_VALUE_Y);
-      });
-
-      it('CONTROLS_ROW_H is tighter than STATS_ROW_H (controls are secondary)', () => {
-        expect(C.CONTROLS_ROW_H).toBeLessThan(C.STATS_ROW_H);
-      });
-
-      it('all 7 control rows fit above HIGHT_SCORE + CONTROLS_PANEL_H area', () => {
-        const lastCtrlY = C.CONTROLS_Y_START + 6 * C.CONTROLS_ROW_H;
-        const controlsPanelBottom = C.HIGH_SCORE_LABEL_Y - 8 + C.CONTROLS_PANEL_H;
-        expect(lastCtrlY).toBeLessThanOrEqual(controlsPanelBottom);
-      });
-    });
-
-    describe('createHUD wiring', () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let hudScene: any;
-
-      beforeEach(() => {
-        hudScene = createTestScene();
-        hudScene.highScore = 0;
-      });
-
-      it('paints the 4 stat labels in order at uniform STATS_ROW_H rhythm from HOLD_X', () => {
-        hudScene.createHUD();
-        const calls = hudScene.add.text.mock.calls;
-        const statCalls = calls.filter((c: unknown[]) =>
-          c[0] === C.HOLD_X && ['SCORE', 'LEVEL', 'LINES', 'COMBO'].includes(c[2] as string),
-        );
-        expect(statCalls).toHaveLength(4);
-        // Labels are in the order SCORE, LEVEL, LINES, COMBO.
-        expect(statCalls.map((c: unknown[]) => c[2])).toEqual(['SCORE', 'LEVEL', 'LINES', 'COMBO']);
-        // Y positions follow the STATS_ROW_H rhythm.
-        for (let i = 0; i < 4; i++) {
-          expect(statCalls[i][1]).toBe(C.STATS_Y_START + i * C.STATS_ROW_H);
-        }
-      });
-
-      it('paints 7 control-hint rows at DREAD_GREEN_HEX (brighter than pre-R85.M4 #005500)', () => {
-        hudScene.createHUD();
-        const calls = hudScene.add.text.mock.calls;
-        const ctrlCalls = calls.filter((c: unknown[]) => {
-          const style = c[3] as { color?: string; fontSize?: string } | undefined;
-          return c[0] === C.NEXT_X && style?.fontSize === '7px';
-        });
-        expect(ctrlCalls).toHaveLength(7);
-        for (const call of ctrlCalls) {
-          const style = call[3] as { color: string };
-          expect(style.color).not.toBe('#005500');
-          // Must be MATRIX_COLORS.DREAD_GREEN_HEX or brighter
-          expect(style.color).toMatch(/^#00[79a-fA-F][0-9a-fA-F]00$|^#00ff00$/);
-        }
-      });
-
-      it('paints control hints at uniform CONTROLS_ROW_H rhythm from CONTROLS_Y_START', () => {
-        hudScene.createHUD();
-        const calls = hudScene.add.text.mock.calls;
-        const ctrlCalls = calls.filter((c: unknown[]) => {
-          const style = c[3] as { fontSize?: string } | undefined;
-          return c[0] === C.NEXT_X && style?.fontSize === '7px';
-        });
-        for (let i = 0; i < ctrlCalls.length; i++) {
-          expect(ctrlCalls[i][1]).toBe(C.CONTROLS_Y_START + i * C.CONTROLS_ROW_H);
-        }
-      });
-
-      it('BULLET TIME label paints at BULLET_TIME_LABEL_Y, timer at BULLET_TIME_TIMER_Y', () => {
-        hudScene.createHUD();
-        const calls = hudScene.add.text.mock.calls;
-        const bulletLabelCall = calls.find((c: unknown[]) => c[2] === 'BULLET TIME [B]');
-        expect(bulletLabelCall).toBeDefined();
-        expect(bulletLabelCall[0]).toBe(C.HOLD_X);
-        expect(bulletLabelCall[1]).toBe(C.BULLET_TIME_LABEL_Y);
-      });
-
-      it('HIGH SCORE block paints at HIGH_SCORE_LABEL_Y / HIGH_SCORE_VALUE_Y from NEXT_X', () => {
-        hudScene.createHUD();
-        const calls = hudScene.add.text.mock.calls;
-        const labelCall = calls.find((c: unknown[]) => c[2] === 'HIGH SCORE');
-        expect(labelCall).toBeDefined();
-        expect(labelCall[0]).toBe(C.NEXT_X);
-        expect(labelCall[1]).toBe(C.HIGH_SCORE_LABEL_Y);
-      });
-    });
-
-    describe('createGraphics panel symmetry', () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let gScene: any;
-
-      beforeEach(() => {
-        gScene = createTestScene();
-        gScene.textures = { exists: vi.fn().mockReturnValue(true) };
-      });
-
-      it('HOLD and NEXT preview panels are drawn at equal displaySize', () => {
-        gScene.createGraphics();
-        // Find the two preview-panel images (they're the add.image calls
-        // at (HOLD_X, HOLD_Y + PREVIEW_PANEL_Y_OFFSET) / (NEXT_X, ...)).
-        const imageCalls = gScene.add.image.mock.results.map((r: { value: Record<string, unknown> }) => r.value);
-        const holdPanel = imageCalls.find((img: Record<string, unknown>) => {
-          const calls = (img.setDisplaySize as { mock: { calls: [number, number][] } }).mock.calls;
-          return calls.some(([w, h]) => w === C.PREVIEW_PANEL_W && h === C.PREVIEW_PANEL_H);
-        });
-        // There should be at least two panel-sized images (HOLD + NEXT preview).
-        const previewPanels = imageCalls.filter((img: Record<string, unknown>) => {
-          const calls = (img.setDisplaySize as { mock: { calls: [number, number][] } }).mock.calls;
-          return calls.some(([w, h]) => w === C.PREVIEW_PANEL_W && h === C.PREVIEW_PANEL_H);
-        });
-        expect(holdPanel).toBeDefined();
-        expect(previewPanels.length).toBeGreaterThanOrEqual(2);
-      });
-
-      it('NO panel is drawn at 80×240 (regression tripwire for pre-R85.M4 NEXT panel)', () => {
-        gScene.createGraphics();
-        const imageCalls = gScene.add.image.mock.results.map((r: { value: Record<string, unknown> }) => r.value);
-        for (const img of imageCalls) {
-          const calls = (img.setDisplaySize as { mock: { calls: [number, number][] } }).mock.calls;
-          for (const [, h] of calls) {
-            expect(h).not.toBe(240);
-          }
-        }
-      });
-
-      it('secondary stats + controls panels render with subtle alpha (≤ 0.25)', () => {
-        gScene.createGraphics();
-        const imageCalls = gScene.add.image.mock.results.map((r: { value: Record<string, unknown> }) => r.value);
-        // Secondary panels are larger than preview panels (STATS_PANEL_H > PREVIEW_PANEL_H).
-        const secondaries = imageCalls.filter((img: Record<string, unknown>) => {
-          const calls = (img.setDisplaySize as { mock: { calls: [number, number][] } }).mock.calls;
-          return calls.some(([, h]) => h === C.STATS_PANEL_H || h === C.CONTROLS_PANEL_H);
-        });
-        expect(secondaries.length).toBeGreaterThanOrEqual(2);
-        for (const img of secondaries) {
-          const alphaCalls = (img.setAlpha as { mock: { calls: [number][] } }).mock.calls;
-          for (const [alpha] of alphaCalls) {
-            expect(alpha).toBeLessThanOrEqual(0.25);
-          }
-        }
-      });
     });
   });
 

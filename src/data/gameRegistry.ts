@@ -1,6 +1,4 @@
 import { GameCategory } from '../types/game';
-import matrixInvadersPreview from '../images/matrixinvaders.webp';
-import metrisPreview from '../images/metris.webp';
 
 export interface GameEntry {
   id: string;
@@ -62,7 +60,7 @@ export const GAME_REGISTRY: GameEntry[] = [
     id: 'matrix-invaders',
     title: 'Matrix Invaders',
     description: 'Defend against waves of code invaders with bullet time and combo chains.',
-    preview: matrixInvadersPreview,
+    preview: '/assets/matrix-invaders/preview.webp',
     category: 'Shooter',
     inspiration: 'Space Invaders (1978)',
     inspirationNote: "Taito's genre-defining shooter — now with virus splitting, boss waves, and power-ups.",
@@ -72,7 +70,7 @@ export const GAME_REGISTRY: GameEntry[] = [
     id: 'metris',
     title: 'Metris',
     description: 'Stack falling code blocks, clear lines, and activate bullet time mode.',
-    preview: metrisPreview,
+    preview: '/assets/metris/preview.webp',
     category: 'Puzzle',
     inspiration: 'Tetris (1985)',
     inspirationNote: "Alexey Pajitnov's masterpiece gets a Matrix makeover with slow-motion mechanics.",

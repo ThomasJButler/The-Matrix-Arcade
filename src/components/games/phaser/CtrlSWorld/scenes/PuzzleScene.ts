@@ -1,9 +1,16 @@
 import Phaser from 'phaser';
 import { BaseScene } from '../../../../../lib/phaser/scenes/BaseScene';
 import { MATRIX_COLORS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
+import { input, type Input } from '../../../../../lib/phaser/ui/input';
+import { panel } from '../../../../../lib/phaser/ui/panel';
+import { insetsOf } from '../../../../../lib/phaser/ui/parts';
+import { plate, type Plate } from '../../../../../lib/phaser/ui/plate';
+import { MUTED, TOKENS } from '../../../../../lib/phaser/ui/tokens';
 import { CTRLS_SCENE_KEYS, STINGER_KEYS } from '../config';
 import { getPuzzleById } from '../../../../../data/puzzles';
 import type { PuzzleData } from '../types';
+import { keyHint, windowKeys, type KeyHint } from '../kit';
+import { placePuzzleDialog, stackOptions } from '../puzzleLayout';
 
 export interface PuzzleSceneData {
   puzzleId: string;
@@ -14,10 +21,24 @@ export interface PuzzleSceneData {
 const MAX_ATTEMPTS = 3;
 const OPTION_KEYS = ['A', 'B', 'C', 'D'] as const;
 const PANEL_WIDTH = 560;
-const PANEL_HEIGHT = 440;
+const DIALOG = 'panel.dialog';
+// the words are made first, to be measured, so the dialog goes under them
+const PANEL_DEPTH = -1;
+const BACKDROP_DEPTH = -2;
+const ANSWER_BOX_H = 32;
 const INPUT_MAX = 40;
+// a wrapped option's two lines touched with none
+const OPTION_LINE_SPACING = 4;
 // R83.CTRLS.14 — crisp text resolution. See NarrativeScene for full rationale.
 const TEXT_RESOLUTION = 2;
+// where the title strip puts a line of text, from the panel's corner
+const TITLE_STRIP_X = 62;
+const TITLE_STRIP_Y = 19;
+const TIMER_PLATE_W = 150;
+// the row the clock takes under the strip
+const TIMER_ROW = 30;
+const RESULT_FONT_PX = 18;
+const WRONG_FONT_PX = 14;
 
 /**
  * Phaser-native puzzle modal. Launched in parallel on top of NarrativeScene.
@@ -41,19 +62,16 @@ export class CtrlSPuzzleScene extends BaseScene {
   private timeRemaining = 0;
   private settled = false;
 
-  private panel?: Phaser.GameObjects.Graphics;
   private questionText?: Phaser.GameObjects.Text;
   private contextText?: Phaser.GameObjects.Text;
-  private timerText?: Phaser.GameObjects.Text;
+  private timerPlate?: Plate;
   private attemptsText?: Phaser.GameObjects.Text;
   private optionTexts: Phaser.GameObjects.Text[] = [];
-  private inputBg?: Phaser.GameObjects.Graphics;
-  private inputText?: Phaser.GameObjects.Text;
+  private answerBox?: Input;
+  private typed = false;
   private hintText?: Phaser.GameObjects.Text;
-  private helpText?: Phaser.GameObjects.Text;
   private resultText?: Phaser.GameObjects.Text;
   private timerEvent?: Phaser.Time.TimerEvent;
-  private keyHandler?: (event: KeyboardEvent) => void;
 
   constructor() {
     super(CTRLS_SCENE_KEYS.PUZZLE);
@@ -70,6 +88,9 @@ export class CtrlSPuzzleScene extends BaseScene {
     this.attempts = 0;
     this.timeRemaining = this.puzzle?.timeLimit ?? 0;
     this.settled = false;
+    this.typed = false;
+    // shutdown() never runs, so the last puzzle's destroyed texts would stay
+    this.optionTexts = [];
   }
 
   create(): void {
@@ -81,130 +102,115 @@ export class CtrlSPuzzleScene extends BaseScene {
     const width = Number(this.game.config.width);
     const height = Number(this.game.config.height);
     const panelX = (width - PANEL_WIDTH) / 2;
-    const panelY = (height - PANEL_HEIGHT) / 2;
 
-    // Dim backdrop + panel frame
     const backdrop = this.add.graphics();
     backdrop.fillStyle(MATRIX_COLORS.BACKGROUND, 0.85);
     backdrop.fillRect(0, 0, width, height);
+    backdrop.setDepth(BACKDROP_DEPTH);
 
-    this.panel = this.add.graphics();
-    this.panel.lineStyle(2, MATRIX_COLORS.PRIMARY, 1);
-    this.panel.fillStyle(MATRIX_COLORS.BACKGROUND, 0.95);
-    this.panel.fillRoundedRect(panelX, panelY, PANEL_WIDTH, PANEL_HEIGHT, 8);
-    this.panel.strokeRoundedRect(panelX, panelY, PANEL_WIDTH, PANEL_HEIGHT, 8);
+    // the left inset is the wider one, so both sides use it
+    const insets = insetsOf(this, DIALOG);
+    const contentX = panelX + insets.left;
+    const contentW = PANEL_WIDTH - 2 * insets.left;
 
     this.playSound(STINGER_KEYS.PUZZLE_APPEAR);
 
-    const contentX = panelX + 24;
-    const contentTop = panelY + 20;
-
-    // R83.CTRLS.14 — setResolution(2) on every text object in the puzzle
-    // modal. Puzzle text is the second-highest density block after the hub
-    // grid; small fonts (7-12px) render visibly crisper with the 2× canvas.
-    const header = this.add.text(contentX, contentTop, `PUZZLE — ${this.puzzle.difficulty.toUpperCase()}`, {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '10px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    header.setResolution(TEXT_RESOLUTION);
-
-    if (this.puzzle.timeLimit) {
-      this.timerText = this.add.text(panelX + PANEL_WIDTH - 24, contentTop, '', {
-        fontFamily: MATRIX_FONTS.PRIMARY,
-        fontSize: '10px',
-        color: MATRIX_COLORS.CYAN_HEX,
-      });
-      this.timerText.setOrigin(1, 0);
-      this.timerText.setResolution(TEXT_RESOLUTION);
-      this.updateTimerDisplay();
-    }
-
+    // the words go in from the dialog's own top; it is placed once they end
+    let down = insets.top + (this.puzzle.timeLimit ? TIMER_ROW : 0);
     if (this.puzzle.context) {
-      this.contextText = this.add.text(contentX, contentTop + 22, this.puzzle.context, {
-        fontFamily: MATRIX_FONTS.MONO,
-        fontSize: '11px',
-        color: MATRIX_COLORS.DIM_GREEN_HEX,
-        wordWrap: { width: PANEL_WIDTH - 48 },
-        lineSpacing: 2,
+      this.contextText = this.add.text(contentX, down, this.puzzle.context, {
+        fontFamily: MATRIX_FONTS.PRIMARY,
+        fontSize: '9px',
+        color: MUTED,
+        wordWrap: { width: contentW },
+        lineSpacing: 5,
       });
       this.contextText.setResolution(TEXT_RESOLUTION);
+      down += this.contextText.height + 16;
     }
 
-    const questionY = this.contextText
-      ? this.contextText.y + this.contextText.height + 16
-      : contentTop + 22;
-
-    this.questionText = this.add.text(contentX, questionY, this.puzzle.question, {
+    this.questionText = this.add.text(contentX, down, this.puzzle.question, {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '12px',
       color: MATRIX_COLORS.PRIMARY_HEX,
-      wordWrap: { width: PANEL_WIDTH - 48 },
+      wordWrap: { width: contentW },
       lineSpacing: 4,
     });
     this.questionText.setResolution(TEXT_RESOLUTION);
 
-    const afterQuestionY = this.questionText.y + this.questionText.height + 18;
-    if (this.isMultipleChoice()) {
-      this.renderOptions(contentX, afterQuestionY);
-    } else {
-      this.renderInput(contentX, afterQuestionY);
+    const answersTop = down + this.questionText.height + 18;
+    const answersEnd = this.isMultipleChoice()
+      ? this.renderOptions(contentX, answersTop, contentW)
+      : answersTop + ANSWER_BOX_H;
+
+    const place = placePuzzleDialog(answersEnd, height);
+    panel(this, { name: DIALOG, x: panelX, y: place.top, w: PANEL_WIDTH, h: place.height, depth: PANEL_DEPTH });
+    [this.contextText, this.questionText, ...this.optionTexts].forEach((text) => text?.setY(text.y + place.top));
+    if (!this.isMultipleChoice()) {
+      this.answerBox = input(this, { x: contentX, y: place.top + answersTop, w: contentW, h: ANSWER_BOX_H });
     }
 
-    this.attemptsText = this.add.text(contentX, panelY + PANEL_HEIGHT - 70, '', {
+    // every text here is drawn at 2x, so its 7-12px fonts stay crisp
+    const header = this.add.text(panelX + TITLE_STRIP_X, place.top + TITLE_STRIP_Y, `PUZZLE — ${this.puzzle.difficulty.toUpperCase()}`, {
+      fontFamily: MATRIX_FONTS.PRIMARY,
+      fontSize: '10px',
+      color: MATRIX_COLORS.PRIMARY_HEX,
+    });
+    header.setOrigin(0, 0.5);
+    header.setResolution(TEXT_RESOLUTION);
+
+    // the clock sits on a plate in the first row, under the title strip
+    if (this.puzzle.timeLimit) {
+      this.timerPlate = plate(this, { x: contentX + contentW - TIMER_PLATE_W, y: place.top + insets.top, w: TIMER_PLATE_W, label: 'TIME', colour: TOKENS.accent });
+      this.updateTimerDisplay();
+    }
+
+    this.attemptsText = this.add.text(contentX, place.attemptsY, '', {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '9px',
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
+      color: MUTED,
     });
     this.attemptsText.setResolution(TEXT_RESOLUTION);
     this.updateAttemptsDisplay();
 
-    this.hintText = this.add.text(contentX, panelY + PANEL_HEIGHT - 54, '', {
+    this.hintText = this.add.text(contentX, place.hintY, '', {
       fontFamily: MATRIX_FONTS.MONO,
       fontSize: '10px',
-      color: MATRIX_COLORS.YELLOW_HEX,
-      wordWrap: { width: PANEL_WIDTH - 48 },
+      color: TOKENS.warning,
+      wordWrap: { width: contentW },
     });
     this.hintText.setResolution(TEXT_RESOLUTION);
 
-    this.helpText = this.add.text(
-      panelX + PANEL_WIDTH / 2,
-      panelY + PANEL_HEIGHT - 22,
-      this.helpCopy(),
-      {
-        fontFamily: MATRIX_FONTS.PRIMARY,
-        fontSize: '8px',
-        color: MATRIX_COLORS.DIM_GREEN_HEX,
-      },
-    );
-    this.helpText.setOrigin(0.5, 0.5);
-    this.helpText.setResolution(TEXT_RESOLUTION);
+    keyHint(this, contentX + contentW / 2, place.keysY, this.helpKeys());
 
-    this.resultText = this.add.text(panelX + PANEL_WIDTH / 2, panelY + PANEL_HEIGHT / 2, '', {
+    this.resultText = this.add.text(contentX + contentW / 2, place.top + place.height / 2, '', {
       fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '18px',
+      fontSize: `${RESULT_FONT_PX}px`,
       color: MATRIX_COLORS.PRIMARY_HEX,
     });
     this.resultText.setOrigin(0.5);
     this.resultText.setResolution(TEXT_RESOLUTION);
     this.resultText.setVisible(false);
 
+    // phaser never calls shutdown() itself, so the timer would run on
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
     this.bindKeyboard();
     this.startTimer();
   }
 
-  private helpCopy(): string {
+  private helpKeys(): KeyHint[] {
     if (this.isMultipleChoice()) {
-      return '1-4 select  ENTER submit  H hint  ESC give up';
+      return [['1-4', 'select'], ['enter', 'submit'], ['h', 'hint'], ['esc', 'give up']];
     }
-    return 'TYPE answer  ENTER submit  BKSP delete  H hint  ESC give up';
+    return [['enter', 'submit'], ['bksp', 'delete'], ['h', 'hint'], ['esc', 'give up']];
   }
 
   private isMultipleChoice(): boolean {
     return !!(this.puzzle?.optionA && this.puzzle?.optionB);
   }
 
-  private renderOptions(x: number, y: number): void {
+  // returns where the last option ends
+  private renderOptions(x: number, y: number, width: number): number {
     const options = [
       this.puzzle?.optionA,
       this.puzzle?.optionB,
@@ -212,19 +218,22 @@ export class CtrlSPuzzleScene extends BaseScene {
       this.puzzle?.optionD,
     ].filter((o): o is string => typeof o === 'string' && o.length > 0);
 
-    const lineHeight = 26;
-    options.forEach((label, i) => {
-      const text = this.add.text(x, y + i * lineHeight, this.formatOption(i, label, false), {
+    this.optionTexts = options.map((label, i) => {
+      const text = this.add.text(x, y, this.formatOption(i, label, false), {
         fontFamily: MATRIX_FONTS.PRIMARY,
         fontSize: '11px',
-        color: MATRIX_COLORS.DIM_GREEN_HEX,
-        wordWrap: { width: PANEL_WIDTH - 60 },
+        color: MUTED,
+        wordWrap: { width },
+        lineSpacing: OPTION_LINE_SPACING,
       });
       text.setResolution(TEXT_RESOLUTION);
-      this.optionTexts.push(text);
+      return text;
     });
+    stackOptions(this.optionTexts.map((text) => text.height)).forEach((top, i) => this.optionTexts[i].setY(y + top));
 
     this.highlightOption(0);
+    const last = this.optionTexts[this.optionTexts.length - 1];
+    return last ? last.y + last.height : y;
   }
 
   private formatOption(index: number, label: string, selected: boolean): string {
@@ -241,7 +250,7 @@ export class CtrlSPuzzleScene extends BaseScene {
     this.optionTexts.forEach((text, i) => {
       const label = this.getOptionLabel(i);
       text.setText(this.formatOption(i, label, i === clamped));
-      text.setColor(i === clamped ? MATRIX_COLORS.PRIMARY_HEX : MATRIX_COLORS.DIM_GREEN_HEX);
+      text.setColor(i === clamped ? MATRIX_COLORS.PRIMARY_HEX : MUTED);
     });
   }
 
@@ -255,35 +264,18 @@ export class CtrlSPuzzleScene extends BaseScene {
     }
   }
 
-  private renderInput(x: number, y: number): void {
-    const boxWidth = PANEL_WIDTH - 60;
-    const boxHeight = 32;
-
-    this.inputBg = this.add.graphics();
-    this.inputBg.lineStyle(1, MATRIX_COLORS.PRIMARY, 0.8);
-    this.inputBg.fillStyle(MATRIX_COLORS.DARK_GREEN, 0.4);
-    this.inputBg.fillRoundedRect(x, y, boxWidth, boxHeight, 4);
-    this.inputBg.strokeRoundedRect(x, y, boxWidth, boxHeight, 4);
-
-    this.inputText = this.add.text(x + 10, y + boxHeight / 2, '_', {
-      fontFamily: MATRIX_FONTS.MONO,
-      fontSize: '14px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    this.inputText.setOrigin(0, 0.5);
-    this.inputText.setResolution(TEXT_RESOLUTION);
-  }
-
   private updateInputDisplay(): void {
-    if (!this.inputText) return;
-    this.inputText.setText(this.userAnswer.length > 0 ? `${this.userAnswer}_` : '_');
+    if (!this.answerBox) return;
+    // lit from the first key, and it stays lit after a wrong answer clears it
+    this.typed = this.typed || this.userAnswer.length > 0;
+    this.answerBox.setValue(this.userAnswer).setFocused(this.typed);
   }
 
   private updateTimerDisplay(): void {
-    if (!this.timerText || !this.puzzle?.timeLimit) return;
+    if (!this.timerPlate || !this.puzzle?.timeLimit) return;
     const seconds = Math.max(0, Math.ceil(this.timeRemaining));
-    this.timerText.setText(`⏱ ${seconds}s`);
-    this.timerText.setColor(seconds <= 10 ? MATRIX_COLORS.RED_HEX : MATRIX_COLORS.CYAN_HEX);
+    this.timerPlate.setValue(`${seconds}s`);
+    this.timerPlate.setColour(seconds <= 10 ? TOKENS.error : TOKENS.accent);
   }
 
   private updateAttemptsDisplay(): void {
@@ -310,17 +302,18 @@ export class CtrlSPuzzleScene extends BaseScene {
   }
 
   private bindKeyboard(): void {
-    this.keyHandler = (event: KeyboardEvent) => {
-      if (this.settled) return;
+    windowKeys(this, (event) => {
       const key = event.key;
-
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-
       if (key === 'Escape') {
         event.preventDefault();
-        this.closeAndResume(false);
+        event.stopPropagation();
+        // once settled the puzzle closes itself
+        if (!this.settled) this.closeAndResume(false);
         return;
       }
+
+      if (this.settled) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
 
       if (key === 'Enter') {
         event.preventDefault();
@@ -374,9 +367,7 @@ export class CtrlSPuzzleScene extends BaseScene {
         this.userAnswer += key;
         this.updateInputDisplay();
       }
-    };
-
-    window.addEventListener('keydown', this.keyHandler);
+    });
   }
 
   private showNextHint(): void {
@@ -385,7 +376,7 @@ export class CtrlSPuzzleScene extends BaseScene {
 
     this.currentHintIndex += 1;
     this.hintsUsed = Math.max(this.hintsUsed, this.currentHintIndex + 1);
-    this.hintText?.setText(`💡 ${this.puzzle.hints[this.currentHintIndex]}`);
+    this.hintText?.setText(`HINT: ${this.puzzle.hints[this.currentHintIndex]}`);
     this.updateAttemptsDisplay();
     this.playSound('menu');
   }
@@ -414,14 +405,12 @@ export class CtrlSPuzzleScene extends BaseScene {
     if (correct) {
       this.settled = true;
       this.playSound(STINGER_KEYS.PUZZLE_SOLVED);
-      this.showResult('CORRECT', MATRIX_COLORS.PRIMARY_HEX);
+      this.showResult('CORRECT', TOKENS.primary);
       // R83.CTRLS.12 — solve juice. A correct answer previously paid the
       // player back with audio + a text scale-punch only; the text flash
-      // reads as a state change, not a reward. The 180 ms green camera
-      // flash plus a 12-glyph radial burst from the CORRECT text put the
+      // reads as a state change, not a reward. The 12-glyph radial burst from the CORRECT text put the
       // payoff in the same spatial register as the typing action — the
       // answer the player just typed is what *emits* the celebration.
-      this.cameras.main.flash(180, 0, 255, 0);
       this.spawnSolveParticles();
       this.time.delayedCall(900, () => this.closeAndResume(true));
       return;
@@ -432,7 +421,7 @@ export class CtrlSPuzzleScene extends BaseScene {
     if (this.attempts >= MAX_ATTEMPTS || timeUp) {
       this.settled = true;
       this.playSound(STINGER_KEYS.PUZZLE_FAILED);
-      this.showResult(timeUp ? 'TIME UP' : 'FAILED', MATRIX_COLORS.RED_HEX);
+      this.showResult(timeUp ? 'TIME UP' : 'FAILED', TOKENS.error);
       // R83.CTRLS.12 — final-fail camera shake at the modal level. The
       // NarrativeScene already shakes 180 ms × 0.005 when it receives
       // the PUZZLE_FAILED event back from the puzzle close, but that
@@ -456,7 +445,9 @@ export class CtrlSPuzzleScene extends BaseScene {
   private flashResult(message: string): void {
     if (!this.resultText) return;
     this.resultText.setText(message);
-    this.resultText.setColor(MATRIX_COLORS.RED_HEX);
+    this.resultText.setColor(TOKENS.error);
+    // INCORRECT plus attempts is wider than the inner rect at 18px
+    this.resultText.setFontSize(WRONG_FONT_PX);
     this.resultText.setVisible(true);
     this.tweens.add({
       targets: this.resultText,
@@ -474,6 +465,7 @@ export class CtrlSPuzzleScene extends BaseScene {
     if (!this.resultText) return;
     this.resultText.setText(message);
     this.resultText.setColor(colour);
+    this.resultText.setFontSize(RESULT_FONT_PX);
     this.resultText.setVisible(true);
     this.resultText.setScale(0.6);
     this.tweens.add({
@@ -552,13 +544,11 @@ export class CtrlSPuzzleScene extends BaseScene {
   }
 
   shutdown(): void {
-    if (this.keyHandler) {
-      window.removeEventListener('keydown', this.keyHandler);
-      this.keyHandler = undefined;
-    }
     this.timerEvent?.remove(false);
     this.timerEvent = undefined;
     this.optionTexts = [];
+    this.timerPlate = undefined;
+    this.answerBox = undefined;
     super.shutdown();
   }
 }

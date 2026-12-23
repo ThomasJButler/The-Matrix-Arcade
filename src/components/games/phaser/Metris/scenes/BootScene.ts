@@ -1,6 +1,13 @@
 import { BootScene } from '@/lib/phaser/scenes/BootScene';
 import { SCENE_KEYS } from '@/lib/phaser/types';
+import { loadHeld } from '@/lib/phaser/held-art';
 import { TETROMINO_DEFS, TETROMINO_TYPES } from '../config';
+
+// free-pack art this checkout may lack; the game plays the same without
+const HELD_FILES = [
+  { key: 'metris_sparks', path: 'metris/sparks.png', frame: 48 },
+  { key: 'metris_smoke', path: 'metris/smoke.png', frame: 48 },
+];
 
 export class MetrisBootScene extends BootScene {
   constructor() {
@@ -11,9 +18,8 @@ export class MetrisBootScene extends BootScene {
     for (const t of TETROMINO_TYPES) {
       this.load.image(`tile_${t.toLowerCase()}`, `/assets/metris/tile_${t.toLowerCase()}.png`);
     }
-    this.load.image('panel_green', '/assets/metris/panel_green.png');
-    this.load.image('panel_tall', '/assets/metris/panel_tall.png');
-    this.load.image('panel_wide', '/assets/metris/panel_wide.png');
+    this.load.image('bg_terminal_room', '/assets/skin/backdrops/bg_hacker_terminal_room.png');
+    loadHeld(this, HELD_FILES);
   }
 
   create(): void {

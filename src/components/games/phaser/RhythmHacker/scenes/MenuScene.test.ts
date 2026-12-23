@@ -69,12 +69,12 @@ describe('RhythmHackerMenuScene — Layout (R86.R3)', () => {
       expect(TRACK_SPACING_Y).toBe(90);
     });
 
-    it('TRACK_BUTTON_HEIGHT pinned to 60 (matches fillRoundedRect draw)', () => {
-      // The button bg is `fillRoundedRect(-250, -30, 500, 60, 8)` — this
-      // constant MUST match the `60` literal in `createTrackButton`. A drift
+    it('TRACK_BUTTON_HEIGHT pinned to 56 (the kit button the track list now uses)', () => {
+      // The track rows are 500 x 56 kit buttons, down from the old 60 px
+      // drawn box, on the same 90 px steps. A drift
       // between them would lie about where the bottom edge sits and silently
       // break the clearance invariant.
-      expect(TRACK_BUTTON_HEIGHT).toBe(60);
+      expect(TRACK_BUTTON_HEIGHT).toBe(56);
     });
 
     it('CLEARANCE_PX is 10 (matches task brief)', () => {
@@ -85,8 +85,8 @@ describe('RhythmHackerMenuScene — Layout (R86.R3)', () => {
     });
 
     it('HOW_TO_PLAY_TITLE_Y pinned to 560', () => {
-      // With TRACK_START_Y=150, TRACK_SPACING_Y=90, TRACK_BUTTON_HEIGHT=60,
-      // the last track bottom sits at 540. A title at 560 (14 px → top 553)
+      // With TRACK_START_Y=150, TRACK_SPACING_Y=90, TRACK_BUTTON_HEIGHT=56,
+      // the last track bottom sits at 538. A title at 560 (14 px → top 553)
       // gives 13 px of air ≥ the 10 px clearance contract.
       expect(HOW_TO_PLAY_TITLE_Y).toBe(560);
     });
@@ -103,12 +103,12 @@ describe('RhythmHackerMenuScene — Layout (R86.R3)', () => {
   });
 
   describe('Geometric invariants', () => {
-    it('last track bottom computed correctly (540 for 5 tracks)', () => {
+    it('last track bottom computed correctly (538 for 5 tracks)', () => {
       // 5 tracks × 90 px spacing, first at 150, last centre at 510, box bottom
-      // at 510 + 30 = 540. This is the core number the clearance check relies
+      // at 510 + 28 = 538. This is the core number the clearance check relies
       // on — asserting it directly makes failure messages unambiguous.
       expect(GAME_CONFIG.TRACKS.length).toBe(5);
-      expect(lastTrackBottomEdge()).toBe(540);
+      expect(lastTrackBottomEdge()).toBe(538);
     });
 
     it('HOW TO PLAY title top clears the last track by ≥CLEARANCE_PX', () => {

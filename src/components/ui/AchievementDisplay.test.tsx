@@ -405,3 +405,15 @@ describe('AchievementDisplay', () => {
     });
   });
 });
+
+describe('AchievementDisplay wears the kit', () => {
+  it('is the kit\'s dialog panel, title in its strip, close on its close box and the filters secondary', () => {
+    render(<AchievementDisplay isOpen onClose={vi.fn()} achievements={[{ id: 'first', name: 'First', description: 'The first', unlocked: true, game: 'TestGame' }]} />);
+    expect(screen.getByRole('dialog')).toHaveClass('skin-panel-dialog');
+    expect(screen.getByRole('heading', { name: 'ACHIEVEMENTS' }).closest('.kit-dialog__title')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Close achievements' })).toHaveClass('kit-dialog__close');
+    const filters = screen.getAllByRole('button').filter((b) => b.getAttribute('aria-label') !== 'Close achievements');
+    expect(filters.length).toBeGreaterThan(1);
+    expect(filters.filter((b) => !b.classList.contains('skin-button-secondary'))).toEqual([]);
+  });
+});

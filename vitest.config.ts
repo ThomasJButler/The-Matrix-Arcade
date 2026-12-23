@@ -1,7 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import { MatrixReporter } from './src/test/matrix-reporter';
 
 export default defineConfig({
   plugins: [react()],
@@ -11,7 +10,7 @@ export default defineConfig({
     setupFiles: './src/test/setup.ts',
     css: true,
     // Exclude Playwright e2e tests - they should run via playwright, not vitest
-    exclude: ['**/node_modules/**', '**/e2e/**', '**/*.spec.ts'],
+    exclude: ['**/node_modules/**', '**/e2e/**', '**/*.spec.ts', '**/.claude/**'],
     // Use forks pool to isolate tests and prevent memory accumulation
     pool: 'forks',
     poolOptions: {
@@ -20,9 +19,6 @@ export default defineConfig({
         isolate: true,
       },
     },
-    // Use Matrix-themed reporter for fun, interactive test output
-    // Falls back to default reporter if Matrix reporter is not available
-    reporters: process.env.VITEST_MATRIX === 'true' ? [new MatrixReporter()] : ['default'],
   },
   resolve: {
     alias: {

@@ -1,5 +1,6 @@
 import { MenuScene } from '@/lib/phaser/scenes/MenuScene';
-import { SCENE_KEYS, MATRIX_COLORS } from '@/lib/phaser/types';
+import { SCENE_KEYS } from '@/lib/phaser/types';
+import { TOKENS } from '@/lib/phaser/ui/tokens';
 import { POWERUP_DEFS, POWERUP_LEGEND } from '../config';
 
 /**
@@ -14,16 +15,17 @@ import { POWERUP_DEFS, POWERUP_LEGEND } from '../config';
  * some sort of info about this before we start playing the game, because it's
  * a bit of guessing what power up is what"*. The icon tuple comes from
  * POWERUP_LEGEND.ENTRIES (config.ts) so a future 7th power-up added there
- * automatically surfaces in both the menu panel and the on-pickup overlay.
+ * automatically surfaces in the menu panel.
  */
 
-export const HOW_TO_PLAY_Y_RATIO = 0.40;
-export const CONTROLS_LINE_1_Y_RATIO = 0.44;
-export const CONTROLS_LINE_2_Y_RATIO = 0.48;
-export const CONTROLS_LINE_3_Y_RATIO = 0.52;
-export const LEGEND_HEADING_Y_RATIO = 0.56;
-export const LEGEND_ICON_Y_RATIO = 0.605;
-export const LEGEND_LABEL_Y_RATIO = 0.65;
+// starts under the shared subtitle at 0.40, which it used to sit on
+export const HOW_TO_PLAY_Y_RATIO = 0.46;
+export const CONTROLS_LINE_1_Y_RATIO = 0.495;
+export const CONTROLS_LINE_2_Y_RATIO = 0.525;
+export const CONTROLS_LINE_3_Y_RATIO = 0.555;
+export const LEGEND_HEADING_Y_RATIO = 0.59;
+export const LEGEND_ICON_Y_RATIO = 0.63;
+export const LEGEND_LABEL_Y_RATIO = 0.665;
 
 /** Rendered icon size in menu pixels — power-up textures are scaled to this square. */
 export const LEGEND_ICON_SIZE = 20;
@@ -45,21 +47,20 @@ export class CodeBreakerMenuScene extends MenuScene {
     const height = Number(this.game.config.height);
     const cx = width / 2;
 
-    this.createMatrixText(cx, height * HOW_TO_PLAY_Y_RATIO, 'HOW TO PLAY', 12, MATRIX_COLORS.CYAN_HEX);
-    this.createMatrixText(cx, height * CONTROLS_LINE_1_Y_RATIO, 'Arrow keys / Mouse: Move paddle', 8, MATRIX_COLORS.PRIMARY_HEX);
-    this.createMatrixText(cx, height * CONTROLS_LINE_2_Y_RATIO, 'Destroy bricks to charge BULLET TIME', 8, MATRIX_COLORS.PRIMARY_HEX);
-    this.createMatrixText(cx, height * CONTROLS_LINE_3_Y_RATIO, 'B: Activate (when READY) | P: Pause', 8, MATRIX_COLORS.PRIMARY_HEX);
+    this.createMatrixText(cx, height * HOW_TO_PLAY_Y_RATIO, 'HOW TO PLAY', 12, TOKENS.accent);
+    this.createMatrixText(cx, height * CONTROLS_LINE_1_Y_RATIO, 'Arrow keys / Mouse: Move paddle', 8, TOKENS.primary);
+    this.createMatrixText(cx, height * CONTROLS_LINE_2_Y_RATIO, 'Destroy bricks to charge BULLET TIME', 8, TOKENS.primary);
+    this.createMatrixText(cx, height * CONTROLS_LINE_3_Y_RATIO, 'B: Activate (when READY) | P: Pause', 8, TOKENS.primary);
 
     // POWER-UPS legend heading + icon/label columns.
-    this.createMatrixText(cx, height * LEGEND_HEADING_Y_RATIO, 'POWER-UPS', 12, MATRIX_COLORS.CYAN_HEX);
+    this.createMatrixText(cx, height * LEGEND_HEADING_Y_RATIO, 'POWER-UPS', 12, TOKENS.accent);
 
     const iconY = height * LEGEND_ICON_Y_RATIO;
     const labelY = height * LEGEND_LABEL_Y_RATIO;
     const columnCount = POWERUP_LEGEND.ENTRIES.length;
-    // Symmetric column spacing with 60 px side padding.
-    const usableWidth = width - 120;
-    const columnSpacing = usableWidth / (columnCount - 1);
-    const firstX = (width - usableWidth) / 2;
+    // a group under its heading reads as one list, not six loose icons
+    const columnSpacing = 96;
+    const firstX = cx - (columnSpacing * (columnCount - 1)) / 2;
 
     POWERUP_LEGEND.ENTRIES.forEach((entry, i) => {
       const x = firstX + columnSpacing * i;

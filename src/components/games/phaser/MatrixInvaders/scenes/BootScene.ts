@@ -1,18 +1,28 @@
 import { BootScene } from '@/lib/phaser/scenes/BootScene';
 import { SCENE_KEYS, MATRIX_COLORS } from '@/lib/phaser/types';
 import { GAME_CONFIG, POWERUP_DEFS, type EnemyType, type PowerUpType } from '../config';
+import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
+import { loadHeld } from '@/lib/phaser/held-art';
 
+const ERROR = toNumber(TOKENS.error);
+const WARNING = toNumber(TOKENS.warning);
+const LIGHT = toNumber(TOKENS.light);
+const ACCENT = toNumber(TOKENS.accent);
+
+// enemies are drawn below and the old backdrop is gone: neither loads
 const SPRITE_ASSETS = [
   { key: 'sprite_player', path: 'assets/matrix-invaders/player.png' },
-  { key: 'sprite_enemy_code', path: 'assets/matrix-invaders/enemy_code.png' },
-  { key: 'sprite_enemy_agent', path: 'assets/matrix-invaders/enemy_agent.png' },
-  { key: 'sprite_enemy_sentinel', path: 'assets/matrix-invaders/enemy_sentinel.png' },
-  { key: 'sprite_enemy_virus', path: 'assets/matrix-invaders/enemy_virus.png' },
   { key: 'sprite_bullet_player', path: 'assets/matrix-invaders/bullet_player.png' },
   { key: 'sprite_bullet_enemy', path: 'assets/matrix-invaders/bullet_enemy.png' },
   { key: 'laser_green', path: 'assets/matrix-invaders/laser_green.png' },
   { key: 'laser_red', path: 'assets/matrix-invaders/laser_red.png' },
-  { key: 'backdrop', path: 'assets/matrix-invaders/backdrop.png' },
+];
+
+// free-pack art this checkout may not have; the game draws its own without
+const HELD_FILES = [
+  { key: 'invaders_skyline', path: 'matrix-invaders/skyline.png' },
+  { key: 'invaders_sparks', path: 'matrix-invaders/sparks.png', frame: 48 },
+  { key: 'invaders_smoke', path: 'matrix-invaders/smoke.png', frame: 48 },
 ];
 
 export class MatrixInvadersBootScene extends BootScene {
@@ -24,6 +34,7 @@ export class MatrixInvadersBootScene extends BootScene {
     for (const { key, path } of SPRITE_ASSETS) {
       this.load.image(key, path);
     }
+    loadHeld(this, HELD_FILES);
   }
 
   create(): void {
@@ -35,13 +46,14 @@ export class MatrixInvadersBootScene extends BootScene {
     }
     // R85.I1: enemies always use procedural UFO/battleship silhouettes.
     // The PNG fallbacks render as face-like blobs at scale (Tom's
-    // "look like pigs" playtest note) — the procedural path is the
-    // canonical source so the sprite sheet is intentionally ignored here.
+    // "look like pigs" playtest note), so the PNGs are not loaded at all.
     this.createEnemyTextures();
     this.createBossTexture();
     if (!this.textures.exists('sprite_bullet_player')) {
       this.createBulletTextures();
     }
+    // play draws every enemy shot with this, PNGs or not
+    this.createEnemyBulletTexture();
     this.createPowerUpTextures();
     super.create();
   }
@@ -54,9 +66,9 @@ export class MatrixInvadersBootScene extends BootScene {
     g.fillStyle(MATRIX_COLORS.MEDIUM_GREEN, 1);
     g.fillRect(4, Math.floor(H * 0.4), W - 8, Math.ceil(H * 0.6));
     g.fillTriangle(W / 2, 0, 4, Math.floor(H * 0.4), W - 4, Math.floor(H * 0.4));
-    g.fillStyle(0xffffff, 1);
+    g.fillStyle(LIGHT, 1);
     g.fillCircle(W / 2, Math.floor(H * 0.35), 3);
-    g.fillStyle(MATRIX_COLORS.CYAN, 0.8);
+    g.fillStyle(ACCENT, 0.8);
     g.fillRect(8, H - 4, 6, 4);
     g.fillRect(W - 14, H - 4, 6, 4);
     g.generateTexture('player', W, H);
@@ -66,12 +78,12 @@ export class MatrixInvadersBootScene extends BootScene {
     gs.fillStyle(MATRIX_COLORS.MEDIUM_GREEN, 1);
     gs.fillRect(4, Math.floor(H * 0.4), W - 8, Math.ceil(H * 0.6));
     gs.fillTriangle(W / 2, 0, 4, Math.floor(H * 0.4), W - 4, Math.floor(H * 0.4));
-    gs.fillStyle(0xffffff, 1);
+    gs.fillStyle(LIGHT, 1);
     gs.fillCircle(W / 2, Math.floor(H * 0.35), 3);
-    gs.fillStyle(MATRIX_COLORS.CYAN, 0.8);
+    gs.fillStyle(ACCENT, 0.8);
     gs.fillRect(8, H - 4, 6, 4);
     gs.fillRect(W - 14, H - 4, 6, 4);
-    gs.lineStyle(2, MATRIX_COLORS.MAGENTA, 0.7);
+    gs.lineStyle(2, LIGHT, 0.7);
     gs.strokeCircle(W / 2, H / 2, Math.max(W, H) * 0.55);
     gs.generateTexture('player_shield', W, H);
     gs.destroy();
@@ -185,22 +197,22 @@ export class MatrixInvadersBootScene extends BootScene {
     const H = GAME_CONFIG.BOSS_HEIGHT;
 
     const g = this.make.graphics({ x: 0, y: 0 });
-    g.fillStyle(MATRIX_COLORS.MAGENTA, 0.6);
+    g.fillStyle(ERROR, 0.6);
     g.fillRoundedRect(4, 4, W - 8, H - 8, 6);
-    g.lineStyle(2, MATRIX_COLORS.MAGENTA, 1);
+    g.lineStyle(2, ERROR, 1);
     g.strokeRoundedRect(4, 4, W - 8, H - 8, 6);
 
-    g.fillStyle(0xffffff, 1);
+    g.fillStyle(LIGHT, 1);
     g.fillCircle(Math.floor(W * 0.35), Math.floor(H * 0.35), 5);
     g.fillCircle(Math.floor(W * 0.65), Math.floor(H * 0.35), 5);
-    g.fillStyle(MATRIX_COLORS.RED, 1);
+    g.fillStyle(WARNING, 1);
     g.fillCircle(Math.floor(W * 0.35), Math.floor(H * 0.35), 2);
     g.fillCircle(Math.floor(W * 0.65), Math.floor(H * 0.35), 2);
 
-    g.lineStyle(2, MATRIX_COLORS.RED, 0.8);
+    g.lineStyle(2, WARNING, 0.8);
     g.strokeRect(Math.floor(W * 0.3), Math.floor(H * 0.6), Math.floor(W * 0.4), Math.floor(H * 0.15));
 
-    g.fillStyle(MATRIX_COLORS.RED, 0.8);
+    g.fillStyle(WARNING, 0.8);
     g.fillRect(Math.floor(W * 0.2), H - 8, 8, 8);
     g.fillRect(Math.floor(W / 2) - 4, H - 8, 8, 8);
     g.fillRect(Math.floor(W * 0.8) - 8, H - 8, 8, 8);
@@ -215,7 +227,9 @@ export class MatrixInvadersBootScene extends BootScene {
     gp.fillRect(0, 0, GAME_CONFIG.PLAYER_BULLET_WIDTH, GAME_CONFIG.PLAYER_BULLET_HEIGHT);
     gp.generateTexture('bullet_player', GAME_CONFIG.PLAYER_BULLET_WIDTH, GAME_CONFIG.PLAYER_BULLET_HEIGHT);
     gp.destroy();
+  }
 
+  private createEnemyBulletTexture(): void {
     // R85.I3: enemy bullet as a layered threat — outer red halo, red body,
     // bright white-hot core column. Three layers give the bullet edge
     // anti-aliasing against the matrix-rain + scanline backdrop that the
@@ -224,15 +238,15 @@ export class MatrixInvadersBootScene extends BootScene {
     const h = GAME_CONFIG.ENEMY_BULLET_HEIGHT;
     const ge = this.make.graphics({ x: 0, y: 0 });
     // Outer halo — full extent, low alpha (glow feel)
-    ge.fillStyle(MATRIX_COLORS.RED, 0.35);
+    ge.fillStyle(ERROR, 0.35);
     ge.fillRoundedRect(0, 0, w, h, Math.min(3, Math.floor(w / 2)));
     // Inner body — centre 60% of width, solid red
-    ge.fillStyle(MATRIX_COLORS.RED, 1);
+    ge.fillStyle(ERROR, 1);
     const bodyX = Math.floor(w * 0.2);
     const bodyW = Math.max(2, Math.floor(w * 0.6));
     ge.fillRect(bodyX, 1, bodyW, h - 2);
     // Hot core — 2px bright white column for contrast
-    ge.fillStyle(0xffffff, 0.9);
+    ge.fillStyle(LIGHT, 0.9);
     const coreX = Math.max(0, Math.floor(w / 2) - 1);
     ge.fillRect(coreX, 2, 2, h - 4);
     ge.generateTexture('bullet_enemy', w, h);

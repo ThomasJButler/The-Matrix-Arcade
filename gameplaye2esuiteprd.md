@@ -68,7 +68,7 @@ Add `exposeTestState()` to `BaseScene.ts` — writes game state to `window.__PHA
 - [x] `e2e/fixtures/test-utils.ts` (new) — `enableTestMode()`, `getPhaserState()`, `getReactGamePhase()`, `getReactScore()`, `waitForPhaserState()`, `waitForScore()`, `waitForGameOver()`, `waitForPhaserScene()`, `ensurePhaserFocus()`, `loseFocus()`, `recoverFocus()`
 - [x] `e2e/fixtures/game-helpers.ts` (new) — per-game action functions: `startPhaserGame()`, `moveSnake()`, `triggerSnakeDeath()`, `dropPiece()`, `shootInvader()`, `flap()`, `movePaddle()`, `hopForward()`, `moveInMaze()`, `selectTrack()`, `hitNotes()`, `jump()`, etc.
 - [x] `e2e/fixtures/arcade.fixture.ts` — add `gameplayPage` fixture with auto-enabled test mode
-- [x] `package.json` — add `"test:gameplay": "npx playwright test e2e/gameplay/"` script
+- [x] `package.json` — add `"test:gameplay": "bunx playwright test e2e/gameplay/"` script
 
 #### Phase 3 — Advanced Gameplay Specs (76 tests across 12 files)
 

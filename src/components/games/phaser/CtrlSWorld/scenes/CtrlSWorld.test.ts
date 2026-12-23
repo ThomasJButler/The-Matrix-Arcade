@@ -6,11 +6,12 @@
  * can instantiate and that config wiring is correct.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { PHASER_CONFIG, CTRLS_SCENE_KEYS, CTRLS_REGISTRY_KEYS, GAME_CONFIG, CHARACTERS, PORTRAIT_CONFIG, LAYOUT, HUB_CONFIG, MUSIC_TRACKS, CHARACTER_TICK_MAP, NARRATOR_TICK, STINGER_KEYS, type ChapterStatus } from '../config';
+import { MUTED, TOKENS } from '../../../../../lib/phaser/ui/tokens';
 import { getPuzzleById } from '../../../../../data/puzzles';
 import { getChapter, getPuzzleTriggersForParagraph } from '../../../../../data/ctrlsChapters';
-import { CtrlSBootScene } from './BootScene';
+import { CtrlSBootScene, BACKGROUND_ASSETS } from './BootScene';
 import { CtrlSMenuScene } from './MenuScene';
 import { CtrlSChapterHubScene, computeChapterProgress } from './ChapterHubScene';
 import { CtrlSNarrativeScene } from './NarrativeScene';
@@ -54,6 +55,34 @@ describe('CTRL-S World Phaser — Config', () => {
     expect(render.mipmapFilter).toBe('');
   });
 
+});
+
+describe('CTRL-S World Phaser — random seed in test mode', () => {
+  afterEach(() => {
+    delete window.__TEST__;
+    delete window.__SEED__;
+    vi.resetModules();
+  });
+
+  const configWith = async () => {
+    vi.resetModules();
+    return (await import('../config')).PHASER_CONFIG;
+  };
+
+  it('has no seed outside test mode, so a player gets a different story run each time', async () => {
+    expect((await configWith()).seed).toBeUndefined();
+  });
+
+  it('seeds Phaser.Math.RND from the test seed in test mode', async () => {
+    window.__TEST__ = true;
+    window.__SEED__ = 42;
+    expect((await configWith()).seed).toEqual(['42']);
+  });
+
+  it('seeds with 42 when test mode gives no seed', async () => {
+    window.__TEST__ = true;
+    expect((await configWith()).seed).toEqual(['42']);
+  });
 });
 
 describe('CTRL-S World Phaser — Scene Construction', () => {
@@ -101,7 +130,7 @@ describe('CTRL-S World Phaser — Character Registry', () => {
       expect(char.name).toBeTruthy();
       expect(char.initial).toHaveLength(1);
       expect(char.colour).toBeGreaterThan(0);
-      expect(char.colourHex).toMatch(/^#[0-9a-f]{6}$/);
+      expect(char.colourHex).toMatch(/^#[0-9a-fA-F]{6}$/);
     });
   });
 
@@ -117,98 +146,40 @@ describe('CTRL-S World Phaser — Character Registry', () => {
     expect(CHARACTERS.samuel.portraitKey).toBeUndefined();
   });
 
-  it('each character has a unique colour', () => {
-    const colours = Object.values(CHARACTERS).map((c) => c.colour);
-    expect(new Set(colours).size).toBe(colours.length);
+  it('each character speaks in a site token', () => {
+    const tokens = [...Object.values(TOKENS), MUTED].map((t) => t.toLowerCase());
+    const chars = Object.values(CHARACTERS);
+    chars.forEach((c) => expect(tokens).toContain(c.colourHex.toLowerCase()));
+    // seven speakers, six readable tokens: only steve and the protector share
+    const shared = chars.length - new Set(chars.map((c) => c.colour)).size;
+    expect(shared).toBe(1);
   });
 });
 
 describe('CTRL-S World Phaser — Portrait Config', () => {
   it('has valid portrait dimensions', () => {
     expect(PORTRAIT_CONFIG.SIZE).toBeGreaterThan(0);
-    expect(PORTRAIT_CONFIG.PANEL_WIDTH).toBeGreaterThan(PORTRAIT_CONFIG.SIZE);
-    // R83.CTRLS.25: TEXT_INDENT is a legacy value kept for back-compat — the
-    // live narrative layout now anchors body text at LAYOUT.BODY_TEXT_X (top-
-    // right column), and the portrait anchors inside the seeded middle-left
-    // safe zone. The sanity bound stays in place to stop the legacy value
-    // from drifting outside meaningful indent territory.
-    expect(PORTRAIT_CONFIG.TEXT_INDENT).toBeGreaterThan(PORTRAIT_CONFIG.PANEL_WIDTH);
   });
 });
 
-// R83.CTRLS.25 — Funky asymmetric narrative layout invariants. Replaces the
-// .18 two-pane 40/60 split with a dynamic composition: title + text anchor
-// top-right, portrait lands inside a seeded middle-left / lower-third zone,
-// ambient glyph scatter + L-bracket zone borders complete the frame. These
-// tests lock the target values in place so future polish can't drift the
-// zones back into symmetry without the suite shouting.
-describe('CTRL-S World Phaser — Funky Layout (R83.CTRLS.25)', () => {
-  it('title right-edge anchors 60 px inside the canvas right', () => {
-    // Title renders with origin (1, 0); TITLE_RIGHT_X is the right edge.
-    // 60 px margin is Tom's "comfortable inside the bezel" window — a 40 px
-    // margin felt cramped against the scanline overlay in R82 playtests.
-    expect(LAYOUT.TITLE_RIGHT_X).toBe(GAME_CONFIG.WIDTH - 60);
-    expect(LAYOUT.TITLE_Y).toBeGreaterThanOrEqual(16);
-    expect(LAYOUT.TITLE_Y).toBeLessThan(GAME_CONFIG.TEXT.MARGIN_Y);
+// the story column sits in the middle of the canvas; this replaces the
+// off-centre layout of R83.CTRLS.25 on purpose
+describe('CTRL-S World Phaser — Centred Reader Layout', () => {
+  it('centres the story column left to right, about two thirds of the canvas wide', () => {
+    expect(LAYOUT.BODY_TEXT_X + LAYOUT.BODY_TEXT_WIDTH / 2).toBe(400);
+    expect(LAYOUT.BODY_TEXT_WIDTH).toBeGreaterThanOrEqual(500);
+    expect(LAYOUT.BODY_TEXT_WIDTH).toBeLessThanOrEqual(560);
   });
 
-  it('body text column starts in the top-right third and right-aligns with the title', () => {
-    // BODY_TEXT_X at 37.5 % of the canvas gives the eye a clear left margin
-    // for the portrait + inline ASCII to breathe into. Wrap + right-edge
-    // arithmetic must match the title anchor so the column reads as one stack.
-    expect(LAYOUT.BODY_TEXT_X).toBeGreaterThanOrEqual(GAME_CONFIG.WIDTH * 0.35);
-    expect(LAYOUT.BODY_TEXT_X).toBeLessThanOrEqual(GAME_CONFIG.WIDTH * 0.4);
-    expect(LAYOUT.BODY_TEXT_X + LAYOUT.BODY_TEXT_WRAP_WIDTH).toBe(LAYOUT.BODY_TEXT_RIGHT_X);
-    expect(LAYOUT.BODY_TEXT_RIGHT_X).toBe(LAYOUT.TITLE_RIGHT_X);
+  it('centres the chapter title above the story column, its band ending before the column can start', () => {
+    expect(LAYOUT.TITLE_X).toBe(400);
+    expect(LAYOUT.TITLE_Y + LAYOUT.TITLE_FONT_PX).toBeLessThanOrEqual(LAYOUT.BLOCK_TOP_MIN - 20);
   });
 
-  it('body text wrap width lands inside the 420-480 px target window', () => {
-    // 55 % ± a little of canvas width reads as a comfortable terminal column
-    // without drifting into letterbox-wide or cramped-narrow territory.
-    expect(LAYOUT.BODY_TEXT_WRAP_WIDTH).toBeGreaterThanOrEqual(420);
-    expect(LAYOUT.BODY_TEXT_WRAP_WIDTH).toBeLessThanOrEqual(480);
-  });
-
-  it('body text sits below the title band with a clear gap', () => {
-    expect(LAYOUT.BODY_TEXT_Y).toBeGreaterThan(LAYOUT.TITLE_Y);
-    expect(LAYOUT.BODY_TEXT_Y - LAYOUT.TITLE_Y).toBeGreaterThanOrEqual(30);
-  });
-
-  it('portrait safe zone lives in the middle-left / lower-third window', () => {
-    // Task body bounds: x ≈ 0.15–0.25 × W, y ≈ 0.55–0.65 × H.
-    expect(LAYOUT.PORTRAIT_ZONE_X_MIN).toBeCloseTo(GAME_CONFIG.WIDTH * 0.15, 0);
-    expect(LAYOUT.PORTRAIT_ZONE_X_MAX).toBeCloseTo(GAME_CONFIG.WIDTH * 0.25, 0);
-    expect(LAYOUT.PORTRAIT_ZONE_Y_MIN).toBeCloseTo(GAME_CONFIG.HEIGHT * 0.55, 0);
-    expect(LAYOUT.PORTRAIT_ZONE_Y_MAX).toBeCloseTo(GAME_CONFIG.HEIGHT * 0.65, 0);
-    // Defaults fall inside their safe zones so ctor-time reads land on a
-    // valid centre before any seeded roll happens.
-    expect(LAYOUT.PORTRAIT_DEFAULT_X).toBeGreaterThanOrEqual(LAYOUT.PORTRAIT_ZONE_X_MIN);
-    expect(LAYOUT.PORTRAIT_DEFAULT_X).toBeLessThanOrEqual(LAYOUT.PORTRAIT_ZONE_X_MAX);
-    expect(LAYOUT.PORTRAIT_DEFAULT_Y).toBeGreaterThanOrEqual(LAYOUT.PORTRAIT_ZONE_Y_MIN);
-    expect(LAYOUT.PORTRAIT_DEFAULT_Y).toBeLessThanOrEqual(LAYOUT.PORTRAIT_ZONE_Y_MAX);
-  });
-
-  it('portrait zone never collides with the body text column', () => {
-    // Portrait right-edge + a small buffer must stay left of the body text
-    // column's left-edge so a large-size portrait never bleeds into the
-    // narrative column regardless of seeded X.
-    const portraitRightEdge = LAYOUT.PORTRAIT_ZONE_X_MAX + PORTRAIT_CONFIG.SIZE / 2;
-    expect(portraitRightEdge).toBeLessThan(LAYOUT.BODY_TEXT_X);
-  });
-
-  it('chapter sigil anchors above the portrait zone so both can co-exist', () => {
-    // Sigil origin (0.5, 0) grows downward from CHAPTER_SIGIL_Y. Its bottom
-    // edge must clear the portrait zone's top edge with breathing room for
-    // the portrait's top border + name strip.
-    expect(LAYOUT.CHAPTER_SIGIL_Y).toBeLessThan(LAYOUT.PORTRAIT_ZONE_Y_MIN);
-    expect(LAYOUT.CHAPTER_SIGIL_X).toBeGreaterThanOrEqual(LAYOUT.PORTRAIT_ZONE_X_MIN);
-    expect(LAYOUT.CHAPTER_SIGIL_X).toBeLessThanOrEqual(LAYOUT.PORTRAIT_ZONE_X_MAX);
-  });
-
-  it('inline ASCII anchors in the left column between sigil and portrait', () => {
-    expect(LAYOUT.INLINE_ASCII_X).toBeLessThan(LAYOUT.BODY_TEXT_X);
-    expect(LAYOUT.INLINE_ASCII_Y).toBeGreaterThan(LAYOUT.CHAPTER_SIGIL_Y);
-    expect(LAYOUT.INLINE_ASCII_Y).toBeLessThan(LAYOUT.PORTRAIT_ZONE_Y_MIN);
+  it('puts the speaker portrait in the left margin on the column\'s centre line, clear of the text', () => {
+    expect(LAYOUT.PORTRAIT_Y).toBe(LAYOUT.BLOCK_CENTRE_Y);
+    expect(LAYOUT.PORTRAIT_X - PORTRAIT_CONFIG.SIZE / 2).toBeGreaterThanOrEqual(24);
+    expect(LAYOUT.PORTRAIT_X + PORTRAIT_CONFIG.SIZE / 2 + 24).toBeLessThanOrEqual(LAYOUT.BODY_TEXT_X);
   });
 
   it('atmosphere glyph bounds match Tom\'s 8-14 scattered-glyph brief', () => {
@@ -234,28 +205,35 @@ describe('CTRL-S World Phaser — Funky Layout (R83.CTRLS.25)', () => {
   });
 });
 
-describe('NarrativeScene — R83.CTRLS.25 funky layout wiring', () => {
-  // Structural source-string checks guarding the scene-level plumbing of the
-  // funky layout (Phaser is mocked under jsdom, so we can't snapshot the
-  // rendered frame). Regressing the scene back to the two-pane layout would
-  // remove the right-aligned title origin, the atmosphere/border factories,
-  // and the seeded portrait anchor — each of which is asserted here.
-  it('chapter title uses origin (1, 0) so TITLE_RIGHT_X is the right edge', () => {
+describe('NarrativeScene — centred reader wiring', () => {
+  // source checks, as Phaser is mocked here; the pictures prove the frame
+  it('centres the chapter title on LAYOUT.TITLE_X', () => {
     const createSrc = CtrlSNarrativeScene.prototype.create.toString();
-    // The setOrigin call must land on chapterTitle AFTER it's created. An
-    // ordering regression (origin set on a different GO) is caught by
-    // requiring the origin assertion to appear in the same create() body
-    // that positions the title at LAYOUT.TITLE_RIGHT_X.
-    expect(createSrc).toMatch(/LAYOUT\.TITLE_RIGHT_X/);
-    expect(createSrc).toMatch(/chapterTitle\.setOrigin\(1,\s*0\)/);
+    expect(createSrc).toMatch(/LAYOUT\.TITLE_X/);
+    expect(createSrc).toMatch(/chapterTitle\.setOrigin\(0\.5,\s*0\)/);
   });
 
-  it('create seeds portrait anchor via chapter-specific RandomDataGenerator', () => {
-    const createSrc = CtrlSNarrativeScene.prototype.create.toString();
-    expect(createSrc).toMatch(/RandomDataGenerator/);
-    expect(createSrc).toMatch(/ctrls-chapter-/);
-    expect(createSrc).toMatch(/portraitAnchorX/);
-    expect(createSrc).toMatch(/portraitAnchorY/);
+  it('places each passage with placeReaderBlock before it types', () => {
+    const src = (CtrlSNarrativeScene.prototype as unknown as Record<string, () => void>)
+      .onParagraphStart.toString();
+    expect(src).toMatch(/placeBlock\(/);
+    const placeSrc = (CtrlSNarrativeScene.prototype as unknown as Record<string, () => void>)
+      .placeBlock.toString();
+    expect(placeSrc).toMatch(/placeReaderBlock\(/);
+  });
+
+  it('redraws the corner brackets round each passage\'s words and the lines that hang below them', () => {
+    const proto = CtrlSNarrativeScene.prototype as unknown as Record<string, () => void>;
+    expect(proto.placeBlock.toString()).toMatch(/drawBrackets\(\)/);
+    expect(proto.growBelow.toString()).toMatch(/drawBrackets\(\)/);
+    expect(proto.drawBrackets.toString()).toMatch(/this\.frame/);
+    expect(proto.drawBrackets.toString()).not.toMatch(/keepOut/);
+  });
+
+  it('writes the story in the light token, the brightest text on screen', () => {
+    const src = (CtrlSNarrativeScene.prototype as unknown as Record<string, () => void>)
+      .bodyStyle.toString();
+    expect(src).toMatch(/TOKENS\.light/);
   });
 
   it('create invokes the atmosphere + border factories', () => {
@@ -271,11 +249,11 @@ describe('NarrativeScene — R83.CTRLS.25 funky layout wiring', () => {
     expect(typeof proto.createZoneBorders).toBe('function');
   });
 
-  it('showPortrait anchors on seeded portraitAnchorX / portraitAnchorY', () => {
+  it('showPortrait anchors on LAYOUT.PORTRAIT_X / PORTRAIT_Y', () => {
     const src = (CtrlSNarrativeScene.prototype as unknown as Record<string, () => void>)
       .showPortrait.toString();
-    expect(src).toMatch(/portraitAnchorX/);
-    expect(src).toMatch(/portraitAnchorY/);
+    expect(src).toMatch(/LAYOUT\.PORTRAIT_X/);
+    expect(src).toMatch(/LAYOUT\.PORTRAIT_Y/);
   });
 
   it('shutdown tears down atmosphere glyphs + zone borders (leak guard)', () => {
@@ -622,22 +600,15 @@ describe('CTRL-S World Phaser — Character SFX', () => {
   });
 });
 
-describe('BootScene — R83.CTRLS.14 image deblur pipeline', () => {
-  // R83.CTRLS.14 fix: blurry character portraits came from the global
-  // `antialias: true` / `pixelArt: false` config forcing bilinear upscaling
-  // on every texture, which softened the 24×24 pixel portraits into mush when
-  // drawn into the 66×66 portrait panel. The fix applies NEAREST filter at
-  // the texture level for portraits + icons (pixel-art-intent) while leaving
-  // backgrounds + text canvases on LINEAR so photoreal backdrops and antialiased
-  // text still look right. These invariants lock the filter-application hook
-  // in place so a future refactor that deletes the load-complete listener
-  // regresses to blurry portraits without failing silently.
-  it('exposes applyPixelArtFilter on the BootScene prototype', () => {
-    // Private method check via prototype string reflection — keeps the test
-    // resilient to TS-strict private-field access rules without needing a
-    // source-reflection dependency.
-    const proto = CtrlSBootScene.prototype as unknown as Record<string, unknown>;
-    expect(typeof proto.applyPixelArtFilter).toBe('function');
+describe('BootScene — what it asks the loader for', () => {
+  // the portraits, icons and three backdrops were never in public/, so every
+  // boot logged ten failed loads; the smoke run checks the three left are there
+  it('asks only for the three backdrops that were ever in public/', () => {
+    expect(BACKGROUND_ASSETS.map((a) => [a.key, a.path])).toEqual([
+      ['bg-digital-construct', 'assets/ctrl-s/backgrounds/digital-construct.png'],
+      ['bg-dystopian-streets', 'assets/ctrl-s/backgrounds/dystopian-streets.png'],
+      ['bg-new-dawn', 'assets/ctrl-s/backgrounds/new-dawn.png'],
+    ]);
   });
 });
 
@@ -671,14 +642,6 @@ describe('NarrativeScene — R83.CTRLS.13 text renderer invariants', () => {
   it('exposes computeTextWrapWidth helper (single source of truth for wrap width)', () => {
     const proto = CtrlSNarrativeScene.prototype as unknown as Record<string, unknown>;
     expect(typeof proto.computeTextWrapWidth).toBe('function');
-  });
-
-  it('has cursorScaleTween + indentTween fields reserved for tween hygiene', () => {
-    // Can't read private fields directly under TS strict, but the shutdown
-    // path touches them by name. A keyword scan of the compiled prototype
-    // body gives us a smoke check without pulling in a source-reflection dep.
-    const src = CtrlSNarrativeScene.prototype.constructor.toString();
-    expect(src.length).toBeGreaterThan(0);
   });
 });
 

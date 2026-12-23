@@ -10,10 +10,13 @@
 
 import Phaser from 'phaser';
 import { BaseScene } from '../../../../../lib/phaser/scenes/BaseScene';
-import { SCENE_KEYS, MATRIX_COLORS, MATRIX_FONTS, REGISTRY_KEYS } from '../../../../../lib/phaser/types';
+import { SCENE_KEYS, MATRIX_FONTS, REGISTRY_KEYS } from '../../../../../lib/phaser/types';
+import { TOKENS } from '../../../../../lib/phaser/ui/tokens';
 import { GAME_CONFIG, NOTE_PROBABILITIES, ACHIEVEMENTS } from '../config';
 import { ChartNote, getTrackCharts } from '../charts';
 import { TRACK_COMPLETE_REASON } from './GameOverScene';
+import { createHud, type RhythmHud } from '../hud';
+import { COLOUR, LANE_COLOURS, type Grade } from '../look';
 
 /** Note types */
 type NoteType = 'normal' | 'hold' | 'double';
@@ -31,7 +34,7 @@ interface Note extends Phaser.GameObjects.Container {
 }
 
 /** Timing result */
-type TimingGrade = 'perfect' | 'great' | 'good' | 'miss';
+type TimingGrade = Grade;
 
 export class RhythmHackerGameScene extends BaseScene {
   // Track data
@@ -71,25 +74,15 @@ export class RhythmHackerGameScene extends BaseScene {
   private activeNotes: Note[] = [];
 
   // UI elements
-  private laneBackgrounds: Phaser.GameObjects.Image[] = [];
   private keyIndicators: Phaser.GameObjects.Image[] = [];
-  private scoreText!: Phaser.GameObjects.Text;
-  private comboText!: Phaser.GameObjects.Text;
-  private healthBar!: Phaser.GameObjects.Graphics;
-  private gradeText!: Phaser.GameObjects.Text;
-  private timeText!: Phaser.GameObjects.Text;
-  private multiplierText!: Phaser.GameObjects.Text;
+  private keyLabels: Phaser.GameObjects.Text[] = [];
+  private hud!: RhythmHud;
 
   // Visual enhancements
   private laneFlashes: Phaser.GameObjects.Image[] = [];
-  private useParticleSprites = false;
-  private useUiSprites = false;
   private hitLineImage!: Phaser.GameObjects.Image;
-  private hitLineGlow!: Phaser.GameObjects.Graphics;
   private gridGraphics!: Phaser.GameObjects.Graphics;
   private comboGlow!: Phaser.GameObjects.Graphics;
-  private matrixRainChars: Phaser.GameObjects.Text[] = [];
-  private laneCyanTinted = false;
 
   // Input
   private laneKeys: Phaser.Input.Keyboard.Key[] = [];
@@ -172,7 +165,6 @@ export class RhythmHackerGameScene extends BaseScene {
     this.isCountdown = true;
     this.countdownTime = 0;
     this.isTrackComplete = false;
-    this.laneBackgrounds = [];
 
     const saveSystem = this.registry.get(REGISTRY_KEYS.SAVE_SYSTEM);
     if (saveSystem) {
@@ -180,10 +172,9 @@ export class RhythmHackerGameScene extends BaseScene {
       this.highScore = saveData?.games?.rhythmHacker?.highScore ?? 0;
     }
     this.keyIndicators = [];
+    this.keyLabels = [];
     this.laneFlashes = [];
     this.recentLanes = [];
-    this.useParticleSprites = !!this.registry?.get('particleSpriteMode');
-    this.useUiSprites = !!this.registry?.get('uiSpriteMode');
 
     // Calculate lane positions
     const { LANES, WIDTH } = GAME_CONFIG;
@@ -294,11 +285,10 @@ export class RhythmHackerGameScene extends BaseScene {
     this.countdownText = this.add.text(WIDTH / 2, HEIGHT / 2 - 50, Math.ceil(GAME_CONFIG.COUNTDOWN.DURATION / 1000).toString(), {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '120px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
+      color: TOKENS.primary,
     });
     this.countdownText.setOrigin(0.5);
     this.countdownText.setDepth(200);
-    this.countdownText.setShadow(0, 0, MATRIX_COLORS.PRIMARY_HEX, 2);
   }
 
   /**
@@ -314,7 +304,7 @@ export class RhythmHackerGameScene extends BaseScene {
       this.countdownText.setText(countdownSeconds.toString());
     } else if (countdownSeconds <= 0 && this.countdownTime < GO_DISPLAY_END) {
       this.countdownText.setText('GO!');
-      this.countdownText.setColor(MATRIX_COLORS.CYAN_HEX);
+      this.countdownText.setColor(TOKENS.accent);
     } else {
       // Countdown finished — reset note spawn timing since gameTime
       // now starts at 0 after countdown (not during)
@@ -331,8 +321,6 @@ export class RhythmHackerGameScene extends BaseScene {
    */
   private createLanes(): void {
     const { LANES, HEIGHT, NOTES, WIDTH } = GAME_CONFIG;
-    const totalWidth = LANES.COUNT * LANES.WIDTH + (LANES.COUNT - 1) * LANES.SPACING;
-    const areaStartX = (WIDTH - totalWidth) / 2;
 
     // Scrolling grid overlay — redrawn each frame for highway motion
     this.gridGraphics = this.add.graphics();
@@ -341,8 +329,7 @@ export class RhythmHackerGameScene extends BaseScene {
     this.laneX.forEach((x, _i) => {
       // Lane background
       const bg = this.add.image(x, HEIGHT / 2, 'lane_bg');
-      bg.setAlpha(0.3);
-      this.laneBackgrounds.push(bg);
+      bg.setAlpha(0.55);
 
       // Beat flash overlay — invisible by default, pulsed on beat
       const flash = this.add.image(x, HEIGHT / 2, 'lane_flash');
@@ -358,21 +345,15 @@ export class RhythmHackerGameScene extends BaseScene {
       divider.setDepth(1.5);
     }
 
-    // Combo glow — drawn behind hit line, intensity scales with combo
+    // Combo glow — drawn behind hit line, a thin band that grows with combo
     this.comboGlow = this.add.graphics();
     this.comboGlow.setDepth(3);
-
-    // Hit line glow — wider ambient glow behind the hit line
-    this.hitLineGlow = this.add.graphics();
-    this.hitLineGlow.fillStyle(MATRIX_COLORS.PRIMARY, 0.15);
-    this.hitLineGlow.fillRect(areaStartX - 5, NOTES.HIT_LINE_Y - 20, totalWidth + 10, 40);
-    this.hitLineGlow.setDepth(4);
 
     // Hit line
     this.hitLineImage = this.add.image(WIDTH / 2, NOTES.HIT_LINE_Y, 'hit_line');
     this.hitLineImage.setDepth(5);
 
-    // Key indicators
+    // Key indicators: the four keys the player hits, the brightest thing below the line
     this.laneX.forEach((x, i) => {
       const key = this.add.image(x, NOTES.HIT_LINE_Y + 35, `key_${i}`);
       key.setDepth(10);
@@ -381,138 +362,28 @@ export class RhythmHackerGameScene extends BaseScene {
       const label = this.add.text(x, NOTES.HIT_LINE_Y + 35, LANES.KEYS[i], {
         fontFamily: MATRIX_FONTS.PRIMARY,
         fontSize: '20px',
-        color: MATRIX_COLORS.WHITE_HEX,
+        color: TOKENS.light,
       });
       label.setOrigin(0.5);
       label.setDepth(11);
+      this.keyLabels.push(label);
     });
   }
 
   /**
-   * Create UI elements with hologram panel backdrops.
-   * Left gutter: score, time, track. Right gutter: health, combo, multiplier.
-   * Grade floats above the hit line in the lane area.
+   * Build the HUD on the kit: score, time and the track card in the left
+   * gutter; health, combo and multiplier in the right. Nothing is drawn over
+   * the lanes, and it is filled in here, not on the first update.
    */
   private createUI(): void {
-    const { WIDTH, LANES } = GAME_CONFIG;
-
-    const totalLaneWidth = LANES.COUNT * LANES.WIDTH + (LANES.COUNT - 1) * LANES.SPACING;
-    const leftGutterRight = (WIDTH - totalLaneWidth) / 2 - 15;
-    const rightGutterLeft = WIDTH - leftGutterRight + 15;
-
-    // --- LEFT GUTTER ---
-
-    // Score panel backdrop
-    const scorePanel = this.add.image(20 + 56, 45, 'ui_panel_green');
-    scorePanel.setOrigin(0.5);
-    scorePanel.setDisplaySize(leftGutterRight - 10, 55);
-    scorePanel.setAlpha(0.4);
-    scorePanel.setDepth(99);
-
-    this.scoreText = this.add.text(20, 25, 'SCORE\n0', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '12px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-      lineSpacing: 8,
-    });
-    this.scoreText.setDepth(100);
-
-    // Time panel backdrop
-    const timePanel = this.add.image(20 + 56, 112, 'ui_panel_empty');
-    timePanel.setOrigin(0.5);
-    timePanel.setDisplaySize(leftGutterRight - 10, 45);
-    timePanel.setAlpha(0.35);
-    timePanel.setDepth(99);
+    const { NOTES } = GAME_CONFIG;
+    const track = GAME_CONFIG.TRACKS[this.trackIndex];
+    this.hud = createHud(this, { name: track.name, difficulty: this.difficulty, bpm: this.trackBpm }, this.laneX, NOTES.HIT_LINE_Y);
 
     // R87.RH2 — HUD countdown starts from the effective duration (capped at
-    // 120 s) so the displayed TIME hits 0 when the guillotine fires. Before
-    // RH2 this read `trackDuration` (e.g. 228 s for IN THE MOONLIGHT), which
-    // left the player staring at "TIME 108s" on the final frame.
+    // 120 s) so the displayed TIME hits 0 when the guillotine fires.
     const effectiveDurationSec = Math.floor(this.getEffectiveTrackDurationMs() / 1000);
-    this.timeText = this.add.text(20, 96, `TIME\n${effectiveDurationSec}s`, {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '10px',
-      color: MATRIX_COLORS.CYAN_HEX,
-      lineSpacing: 6,
-    });
-    this.timeText.setDepth(100);
-
-    // Track name
-    const track = GAME_CONFIG.TRACKS[this.trackIndex];
-    const trackName = this.add.text(20, 160, track.name, {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '9px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-      wordWrap: { width: leftGutterRight - 20 },
-    });
-    trackName.setDepth(100);
-
-    // Difficulty badge
-    const diffColors: Record<string, string> = {
-      easy: MATRIX_COLORS.PRIMARY_HEX,
-      normal: MATRIX_COLORS.CYAN_HEX,
-      hard: MATRIX_COLORS.YELLOW_HEX,
-      insane: MATRIX_COLORS.RED_HEX,
-    };
-    const diffText = this.add.text(20, 195, this.difficulty.toUpperCase(), {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '8px',
-      color: diffColors[this.difficulty] ?? MATRIX_COLORS.PRIMARY_HEX,
-    });
-    diffText.setDepth(100);
-
-    // --- RIGHT GUTTER ---
-
-    // Health panel backdrop — switches to red panel at low health
-    const healthPanelKey = 'ui_panel_green';
-    const healthPanel = this.add.image(rightGutterLeft + 56, 45, healthPanelKey);
-    healthPanel.setOrigin(0.5);
-    healthPanel.setDisplaySize(Math.min(WIDTH - rightGutterLeft - 10, 150), 55);
-    healthPanel.setAlpha(0.4);
-    healthPanel.setDepth(99);
-    healthPanel.setData('panelRef', true);
-
-    const healthLabel = this.add.text(rightGutterLeft, 25, 'HEALTH', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '9px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    healthLabel.setDepth(100);
-
-    const healthBarWidth = Math.min(WIDTH - rightGutterLeft - 20, 140);
-    const healthBg = this.add.graphics();
-    healthBg.fillStyle(0x222222, 1);
-    healthBg.fillRoundedRect(rightGutterLeft, 45, healthBarWidth, 16, 3);
-    healthBg.setDepth(100);
-
-    this.healthBar = this.add.graphics();
-    this.healthBar.setDepth(101);
-
-    // Combo
-    this.comboText = this.add.text(rightGutterLeft, 90, '', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '16px',
-      color: MATRIX_COLORS.CYAN_HEX,
-      wordWrap: { width: WIDTH - rightGutterLeft - 10 },
-    });
-    this.comboText.setDepth(100);
-
-    // Multiplier display
-    this.multiplierText = this.add.text(rightGutterLeft, 145, '', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '10px',
-      color: MATRIX_COLORS.YELLOW_HEX,
-    });
-    this.multiplierText.setDepth(100);
-
-    // Grade display
-    this.gradeText = this.add.text(WIDTH / 2, 40, '', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '18px',
-      color: MATRIX_COLORS.WHITE_HEX,
-    });
-    this.gradeText.setOrigin(0.5);
-    this.gradeText.setDepth(100);
+    this.hud.update({ score: 0, seconds: effectiveDurationSec, combo: 0, multiplier: 1, health: 1, time: 0 });
   }
 
   /**
@@ -545,6 +416,7 @@ export class RhythmHackerGameScene extends BaseScene {
   private onKeyDown(lane: number): void {
     this.keyHeld[lane] = true;
     this.keyIndicators[lane].setTexture(`key_pressed_${lane}`);
+    this.keyLabels[lane]?.setColor(TOKENS.dark);
 
     // Ignore note-matching during countdown — no notes exist yet
     if (this.isCountdown) return;
@@ -568,7 +440,7 @@ export class RhythmHackerGameScene extends BaseScene {
 
       if (this.health <= 0) {
         this.stopTrackAudio();
-        this.cameras.main.flash(150, 255, 0, 0, false, undefined, undefined, 0.2);
+        this.cameras.main.flash(150, 255, 51, 102, false, undefined, undefined, 0.2);
         if (this.score > this.highScore) this.highScore = this.score;
         this.reportScore(this.score, this.highScore);
         this.gameOver(this.score, 'Health depleted', this.highScore, this.buildEndStats(), this.trackIndex + 1, this.getGameDuration());
@@ -582,6 +454,7 @@ export class RhythmHackerGameScene extends BaseScene {
   private onKeyUp(lane: number): void {
     this.keyHeld[lane] = false;
     this.keyIndicators[lane].setTexture(`key_${lane}`);
+    this.keyLabels[lane]?.setColor(TOKENS.light);
 
     // Check for held notes
     this.activeNotes.forEach((note) => {
@@ -679,11 +552,6 @@ export class RhythmHackerGameScene extends BaseScene {
         this.health = Math.max(0, this.health - GAME_CONFIG.HEALTH.MISS_DAMAGE);
         this.combo = 0;
         this.playSound('rhythmMiss');
-        // Reset cyan tint on combo break
-        if (this.laneCyanTinted) {
-          this.laneCyanTinted = false;
-          this.laneBackgrounds.forEach(bg => bg.clearTint());
-        }
         break;
     }
 
@@ -708,11 +576,8 @@ export class RhythmHackerGameScene extends BaseScene {
       this.unlockAchievement(ACHIEVEMENTS.COMBO_100);
     }
 
-    // Show grade
-    this.showGrade(grade, note.x, GAME_CONFIG.NOTES.HIT_LINE_Y - 50);
-
-    // Create hit effect
-    this.createHitEffect(note.x, GAME_CONFIG.NOTES.HIT_LINE_Y, grade);
+    // Show grade, with its rings and shards
+    this.showGrade(grade, note.x);
 
     // Remove note if not hold
     if (note.noteType !== 'hold' || grade === 'miss') {
@@ -729,7 +594,7 @@ export class RhythmHackerGameScene extends BaseScene {
     // all three routes obey the same (score, highScore) contract.
     if (this.health <= 0) {
       this.stopTrackAudio();
-      this.cameras.main.flash(150, 255, 0, 0, false, undefined, undefined, 0.2);
+      this.cameras.main.flash(150, 255, 51, 102, false, undefined, undefined, 0.2);
       if (this.score > this.highScore) this.highScore = this.score;
       this.reportScore(this.score, this.highScore);
       this.gameOver(this.score, 'Health depleted', this.highScore, this.buildEndStats(), this.trackIndex + 1, this.getGameDuration());
@@ -746,10 +611,10 @@ export class RhythmHackerGameScene extends BaseScene {
 
     if (holdComplete) {
       this.score += this.calculateScore(50);
-      this.showGrade('great', note.x, GAME_CONFIG.NOTES.HIT_LINE_Y - 50);
+      this.showGrade('great', note.x);
     } else {
       this.combo = 0;
-      this.showGrade('miss', note.x, GAME_CONFIG.NOTES.HIT_LINE_Y - 50);
+      this.showGrade('miss', note.x);
     }
 
     this.removeNote(note);
@@ -763,179 +628,21 @@ export class RhythmHackerGameScene extends BaseScene {
     return Math.floor(baseScore * (1 + comboBonus));
   }
 
-  /**
-   * Show a combo milestone burst at the centre of the lane area.
-   */
+  // the news plate and a ring on every lane, not text over the notes
   private showComboMilestone(combo: number): void {
-    const { WIDTH } = GAME_CONFIG;
-    const milestoneText = this.add.text(WIDTH / 2, 300, `${combo} COMBO!`, {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '24px',
-      color: MATRIX_COLORS.YELLOW_HEX,
-    });
-    milestoneText.setOrigin(0.5);
-    milestoneText.setDepth(200);
-    milestoneText.setShadow(0, 0, MATRIX_COLORS.YELLOW_HEX, 10);
-
-    this.tweens.add({
-      targets: milestoneText,
-      scale: { from: 0.5, to: 1.4 },
-      alpha: { from: 1, to: 0 },
-      y: 250,
-      duration: 800,
-      ease: 'Power2',
-      onComplete: () => milestoneText.destroy(),
-    });
+    this.hud.milestone(combo);
   }
 
-  /**
-   * Trigger screen-shake, matrix-rain burst, and colour shift on combo milestones.
-   */
+  // shake scaled to the milestone
   private triggerComboEffects(combo: number): void {
-    // Screen shake — intensity scales with milestone
     const shakeIntensity = combo >= 50 ? 0.012 : combo >= 25 ? 0.008 : 0.005;
     const shakeDuration = combo >= 50 ? 300 : combo >= 25 ? 200 : 150;
     this.cameras.main.shake(shakeDuration, shakeIntensity);
-
-    // Matrix rain burst — spawn falling characters across the lane area
-    this.spawnMatrixRainBurst(combo);
-
-    // Colour shift — tint lane backgrounds cyan at 25+ combo
-    if (combo >= 25 && !this.laneCyanTinted) {
-      this.laneCyanTinted = true;
-      this.laneBackgrounds.forEach(bg => bg.setTint(MATRIX_COLORS.CYAN));
-    }
   }
 
-  /**
-   * Spawn a burst of falling Matrix-style characters across the lane area.
-   * Count and speed scale with the combo milestone.
-   */
-  private spawnMatrixRainBurst(combo: number): void {
-    const { WIDTH, HEIGHT, LANES } = GAME_CONFIG;
-    const totalWidth = LANES.COUNT * LANES.WIDTH + (LANES.COUNT - 1) * LANES.SPACING;
-    const startX = (WIDTH - totalWidth) / 2;
-    const count = combo >= 50 ? 30 : combo >= 25 ? 20 : 12;
-    const matrixChars = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789';
-
-    for (let i = 0; i < count; i++) {
-      const x = startX + Math.random() * totalWidth;
-      const char = matrixChars[Math.floor(Math.random() * matrixChars.length)];
-      const rainText = this.add.text(x, -20 - Math.random() * 100, char, {
-        fontFamily: 'monospace',
-        fontSize: `${12 + Math.random() * 10}px`,
-        color: combo >= 50 ? MATRIX_COLORS.CYAN_HEX : MATRIX_COLORS.PRIMARY_HEX,
-      });
-      rainText.setAlpha(0.4 + Math.random() * 0.5);
-      rainText.setDepth(45);
-      this.matrixRainChars.push(rainText);
-
-      const speed = 200 + Math.random() * 300;
-      const duration = (HEIGHT + 120) / speed * 1000;
-
-      this.tweens.add({
-        targets: rainText,
-        y: HEIGHT + 20,
-        alpha: 0,
-        duration,
-        delay: Math.random() * 300,
-        onComplete: () => {
-          const idx = this.matrixRainChars.indexOf(rainText);
-          if (idx !== -1) this.matrixRainChars.splice(idx, 1);
-          rainText.destroy();
-        },
-      });
-    }
-  }
-
-  /**
-   * Show grade text with glow shadow and scale pop for higher grades.
-   */
-  private showGrade(grade: TimingGrade, x: number, y: number): void {
-    const colors: Record<TimingGrade, string> = {
-      perfect: MATRIX_COLORS.CYAN_HEX,
-      great: MATRIX_COLORS.PRIMARY_HEX,
-      good: MATRIX_COLORS.DIM_GREEN_HEX,
-      miss: '#660000',
-    };
-    const sizes: Record<TimingGrade, string> = {
-      perfect: '20px',
-      great: '16px',
-      good: '14px',
-      miss: '12px',
-    };
-
-    const gradeText = this.add.text(x, y, grade.toUpperCase(), {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: sizes[grade],
-      color: colors[grade],
-    });
-    gradeText.setOrigin(0.5);
-    gradeText.setDepth(50);
-    gradeText.setShadow(0, 0, colors[grade], grade === 'perfect' ? 8 : 4);
-
-    const startScale = grade === 'perfect' ? 1.3 : 1.0;
-    gradeText.setScale(startScale);
-
-    this.tweens.add({
-      targets: gradeText,
-      y: y - 40,
-      alpha: 0,
-      scale: 0.6,
-      duration: 600,
-      ease: 'Power2',
-      onComplete: () => gradeText.destroy(),
-    });
-  }
-
-  /**
-   * Create hit effect — firework particle sprites when available,
-   * procedural fallback circles otherwise.
-   */
-  private createHitEffect(x: number, y: number, grade: TimingGrade): void {
-    const gradeTints: Record<TimingGrade, number> = {
-      perfect: MATRIX_COLORS.CYAN,
-      great: MATRIX_COLORS.PRIMARY,
-      good: MATRIX_COLORS.DIM_GREEN,
-      miss: 0x660000,
-    };
-    const tint = gradeTints[grade];
-
-    const particleKeys = this.useParticleSprites
-      ? ['particle_pink_1', 'particle_pink_2', 'particle_purple_1', 'particle_purple_2', 'particle_yellow_1']
-      : null;
-
-    const count = grade === 'perfect' ? 8 : grade === 'miss' ? 3 : 5;
-
-    for (let i = 0; i < count; i++) {
-      const textureKey = particleKeys
-        ? particleKeys[i % particleKeys.length]
-        : `effect_${grade}`;
-
-      const particle = this.add.image(x, y, textureKey);
-
-      if (particleKeys) {
-        particle.setDisplaySize(20, 20);
-        particle.setTint(tint);
-      } else {
-        particle.setScale(0.5);
-      }
-      particle.setDepth(40);
-
-      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.5;
-      const speed = 80 + Math.random() * 60;
-
-      this.tweens.add({
-        targets: particle,
-        x: x + Math.cos(angle) * speed,
-        y: y + Math.sin(angle) * speed,
-        scale: 0,
-        alpha: 0,
-        rotation: Math.random() * Math.PI,
-        duration: grade === 'perfect' ? 500 : 350,
-        onComplete: () => particle.destroy(),
-      });
-    }
+  // the grade goes on the HUD's plate; x is the lane the rings burst on
+  private showGrade(grade: TimingGrade, x: number): void {
+    this.hud.grade(grade, x, GAME_CONFIG.NOTES.HIT_LINE_Y);
   }
 
   /**
@@ -1100,7 +807,7 @@ export class RhythmHackerGameScene extends BaseScene {
 
       // Hold body
       const holdBody = this.add.graphics();
-      holdBody.fillStyle(GAME_CONFIG.LANES.COLORS[lane], 0.5);
+      holdBody.fillStyle(LANE_COLOURS[lane], 0.3);
       holdBody.fillRect(-NOTES.HOLD_WIDTH / 2, -holdLength - NOTES.HEIGHT / 2, NOTES.HOLD_WIDTH, holdLength);
       container.add(holdBody);
 
@@ -1253,24 +960,7 @@ export class RhythmHackerGameScene extends BaseScene {
    * their transition moments.
    */
   private showTrackCompleteBanner(): void {
-    const { WIDTH, HEIGHT } = GAME_CONFIG;
-    const banner = this.add.text(WIDTH / 2, HEIGHT / 2, 'TRACK COMPLETE', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '36px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    banner.setOrigin(0.5);
-    banner.setDepth(300);
-    banner.setShadow(0, 0, MATRIX_COLORS.PRIMARY_HEX, 12);
-
-    this.tweens.add({
-      targets: banner,
-      alpha: 0,
-      scale: 1.5,
-      duration: GAME_CONFIG.TRACK_COMPLETE.BANNER_HOLD_MS,
-      ease: 'Quad.easeOut',
-      onComplete: () => banner.destroy(),
-    });
+    this.hud.complete(GAME_CONFIG.TRACK_COMPLETE.BANNER_HOLD_MS);
   }
 
   private buildEndStats(): { label: string; value: string | number }[] {
@@ -1291,53 +981,21 @@ export class RhythmHackerGameScene extends BaseScene {
    * Update UI — score, combo, health bar, multiplier, beat pulse, time.
    */
   private updateUI(): void {
-    this.scoreText.setText(`SCORE\n${this.score}`);
+    const { SCORING, HEALTH } = GAME_CONFIG;
 
-    // Combo display (right gutter)
-    if (this.combo >= 5) {
-      this.comboText.setText(`${this.combo}\nCOMBO`);
-      this.comboText.setVisible(true);
-    } else {
-      this.comboText.setVisible(false);
-    }
-
-    // Multiplier display
-    const comboMultiplier = 1 + Math.floor(this.combo / 10) * GAME_CONFIG.SCORING.COMBO_MULTIPLIER;
-    if (comboMultiplier > 1) {
-      this.multiplierText?.setText(`x${comboMultiplier.toFixed(1)}`);
-      this.multiplierText?.setVisible(true);
-    } else {
-      this.multiplierText?.setVisible(false);
-    }
-
-    // Health bar (right gutter)
-    const { WIDTH, LANES } = GAME_CONFIG;
-    const totalLaneWidth = LANES.COUNT * LANES.WIDTH + (LANES.COUNT - 1) * LANES.SPACING;
-    const leftGutterRight = (WIDTH - totalLaneWidth) / 2 - 15;
-    const rightGutterLeft = WIDTH - leftGutterRight + 15;
-    const healthBarWidth = Math.min(WIDTH - rightGutterLeft - 20, 140);
-
-    this.healthBar.clear();
-    const healthPercent = this.health / GAME_CONFIG.HEALTH.MAX;
-    let healthColor = MATRIX_COLORS.PRIMARY;
-    if (healthPercent < 0.3) {
-      healthColor = MATRIX_COLORS.RED;
-    } else if (healthPercent < 0.6) {
-      healthColor = MATRIX_COLORS.DIM_GREEN;
-    }
-    this.healthBar.fillStyle(healthColor, 1);
-    this.healthBar.fillRoundedRect(rightGutterLeft + 2, 47, (healthBarWidth - 4) * healthPercent, 12, 2);
-
-    // Time remaining (left gutter). R87.RH2 — countdown anchored to the
-    // effective duration so the visible TIME hits 0 exactly when the cap
-    // guillotine fires trackComplete().
+    // Time remaining. R87.RH2 — countdown anchored to the effective duration
+    // so the visible TIME hits 0 exactly when the cap guillotine fires.
     const effectiveDurationSec = Math.floor(this.getEffectiveTrackDurationMs() / 1000);
     const timeLeft = Math.max(0, effectiveDurationSec - Math.floor(this.gameTime / 1000));
-    this.timeText.setText(`TIME\n${timeLeft}s`);
 
-    if (timeLeft <= 10 && timeLeft > 0) {
-      this.timeText.setColor(Math.floor(this.gameTime / 200) % 2 === 0 ? '#005500' : MATRIX_COLORS.PRIMARY_HEX);
-    }
+    this.hud.update({
+      score: this.score,
+      seconds: timeLeft,
+      combo: this.combo,
+      multiplier: 1 + Math.floor(this.combo / 10) * SCORING.COMBO_MULTIPLIER,
+      health: this.health / HEALTH.MAX,
+      time: this.gameTime,
+    });
 
     // Beat pulse — flash lane overlays and hit line on each beat
     if (!this.isCountdown) {
@@ -1369,7 +1027,7 @@ export class RhythmHackerGameScene extends BaseScene {
     const gridSpacing = 40;
     const offset = (this.gameTime * 0.15) % gridSpacing;
 
-    this.gridGraphics.lineStyle(1, MATRIX_COLORS.PRIMARY, 0.06);
+    this.gridGraphics.lineStyle(1, COLOUR.primary, 0.06);
     for (let y = offset; y < HEIGHT; y += gridSpacing) {
       this.gridGraphics.lineBetween(startX, y, startX + totalWidth, y);
     }
@@ -1411,13 +1069,12 @@ export class RhythmHackerGameScene extends BaseScene {
     const startX = (WIDTH - totalWidth) / 2;
 
     const intensity = Math.min(this.combo / 100, 1);
-    const glowH = 30 + intensity * 20;
+    const glowH = 14 + intensity * 12;
 
-    // Warm glow: green → cyan → white as combo increases
-    let glowColor = MATRIX_COLORS.PRIMARY;
-    if (this.combo >= 50) glowColor = MATRIX_COLORS.CYAN;
+    // a thin band on the line: green, then mint from 50
+    const glowColor = this.combo >= 50 ? COLOUR.accent : COLOUR.primary;
 
-    this.comboGlow.fillStyle(glowColor, 0.08 + intensity * 0.12);
+    this.comboGlow.fillStyle(glowColor, 0.1 + intensity * 0.12);
     this.comboGlow.fillRect(startX - 5, NOTES.HIT_LINE_Y - glowH / 2, totalWidth + 10, glowH);
   }
 
@@ -1475,8 +1132,6 @@ export class RhythmHackerGameScene extends BaseScene {
     this.laneKeys = [];
     this.activeNotes = [];
     this.laneFlashes = [];
-    this.matrixRainChars.forEach(c => c.destroy());
-    this.matrixRainChars = [];
     this.gridGraphics?.destroy();
     this.comboGlow?.destroy();
     this.input.keyboard?.removeAllKeys(true);

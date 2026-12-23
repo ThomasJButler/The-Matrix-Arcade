@@ -16,11 +16,13 @@ interface LandingPageProps {
   onSelectGame: (index: number) => void;
   onClose: () => void;
   onShowScoreboard?: () => void;
+  // the game last open, marked on its card
+  selectedIndex?: number;
 }
 
 const ALL_CATEGORIES: GameCategory[] = ['Arcade', 'Classic', 'Shooter', 'Puzzle', 'Story', 'Rhythm'];
 
-export default function LandingPage({ onSelectGame, onClose, onShowScoreboard }: LandingPageProps) {
+export default function LandingPage({ onSelectGame, onClose, onShowScoreboard, selectedIndex }: LandingPageProps) {
   const [activeCategory, setActiveCategory] = useState<GameCategory | 'All'>('All');
   const [showControls, setShowControls] = useState(false);
   const inTestMode = typeof window !== 'undefined' && window.__TEST__;
@@ -226,10 +228,11 @@ export default function LandingPage({ onSelectGame, onClose, onShowScoreboard }:
               role="button"
               tabIndex={0}
               aria-label={`Play ${game.title}`}
-              className="group cursor-pointer border border-green-500/25 rounded-lg bg-green-500/[0.03] hover:bg-green-500/10 hover:border-green-500/50 focus:outline-none focus:ring-2 focus:ring-green-500/60 transition-all duration-300 overflow-hidden flex flex-col h-full"
+              aria-current={getOriginalIndex(index) === selectedIndex ? 'true' : undefined}
+              className="arcade-card skin-panel-modal group cursor-pointer flex flex-col h-full"
             >
               {/* Preview image with play overlay */}
-              <div className="relative h-44 overflow-hidden bg-black">
+              <div className="relative h-36 overflow-hidden bg-black">
                 {game.preview ? (
                   <img
                     src={game.preview}
@@ -250,8 +253,8 @@ export default function LandingPage({ onSelectGame, onClose, onShowScoreboard }:
                 </span>
               </div>
 
-              <div className="p-3 flex flex-col flex-1">
-                <h3 className="text-green-400 font-mono text-sm mb-1.5 group-hover:text-green-300 transition-colors truncate">
+              <div className="pt-3 flex flex-col flex-1">
+                <h3 className="arcade-card__title mb-2 group-hover:text-green-300 transition-colors truncate">
                   {game.title}
                 </h3>
                 <p className="text-green-500/70 font-mono text-[11px] leading-relaxed line-clamp-2 mb-2 flex-1">

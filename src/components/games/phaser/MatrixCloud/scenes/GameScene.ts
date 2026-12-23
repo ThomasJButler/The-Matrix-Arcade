@@ -6,6 +6,7 @@ import {
   ACHIEVEMENTS,
   BOSS_DEFS,
   BOSS_LEVELS,
+  POWERUP_DEFS,
   SLOW_MODE,
   PIPE_VARIANTS,
   PARALLAX,
@@ -20,6 +21,29 @@ import {
   type AttackType,
   type ParallaxRainLayerConfig,
 } from '../config';
+import { SMOKE, createHud, type CloudHud, type Timer } from '../hud';
+import { INTRO_SECONDS, bobAt, createIntro, type Intro } from '../intro';
+import { UI_TEXTURE } from '@/lib/phaser/ui/parts';
+import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
+
+// the edge drawn on each side of a gap, inside the pipe it belongs to
+const LIP = 5;
+// how long a gap stays lit once the bird is through it
+const PASS_GLOW_MS = 300;
+const SHIELD_RING = 22;
+// the boss's sweep in; its bar shows when it lands
+const BOSS_ENTRY_MS = 1500;
+
+// set once the intro has run, so a retry in the same session is shorter
+const INTRO_PLAYED = 'matrixCloudIntroPlayed';
+
+const KIT_ICONS: Partial<Record<PowerUpType, string>> = { extraLife: 'icon.medkit', doublePoints: 'icon.credits' };
+
+// built on call: config.ts imports this scene, so it isn't ready at load
+const pickupWords = (type: PowerUpType): string => {
+  const seconds = `${GAME_CONFIG.POWERUP_DURATION / 1000}s`;
+  return { shield: 'SHIELD', timeSlow: `SLOW ${seconds}`, extraLife: '+1 LIFE', doublePoints: `2X POINTS ${seconds}` }[type];
+};
 
 const PARALLAX_CHARS =
   'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789';
@@ -55,7 +79,7 @@ export class MatrixCloudGameScene extends BaseScene {
   private timeSlowTimer: Phaser.Time.TimerEvent | null = null;
   private doublePointsTimer: Phaser.Time.TimerEvent | null = null;
 
-  // R84.B3: slow-mode trail — yellow breadcrumbs behind the bird that make
+  // R84.B3: slow-mode trail — amber breadcrumbs behind the bird that make
   // the time-dilation visible at a glance. Emitter runs on `slowTrailTimer`;
   // live particles tracked in `slowTrailParticles` so resetState + shutdown
   // can tear them down deterministically without waiting on fade tweens.
@@ -85,15 +109,21 @@ export class MatrixCloudGameScene extends BaseScene {
   private hasJumped: boolean = false;
 
   // HUD
-  private scoreText!: Phaser.GameObjects.Text;
-  private highScoreText!: Phaser.GameObjects.Text;
-  private levelText!: Phaser.GameObjects.Text;
-  private comboText!: Phaser.GameObjects.Text;
-  private livesText!: Phaser.GameObjects.Text;
-  private powerUpIndicators: Phaser.GameObjects.Text[] = [];
+  private hud!: CloudHud;
+  // built once: each new Text draws a random id, moving the seeded pipes
+  private notice!: Phaser.GameObjects.Text;
+  // the gap edges and the shield ring, redrawn each frame over the pipes
+  private marks!: Phaser.GameObjects.Graphics;
+  private passedAt = new WeakMap<PipePair, number>();
 
   // Ground
   private groundRect!: Phaser.GameObjects.Rectangle;
+
+  // the grace period: the bird hovers until a flap or the count runs out
+  private intro!: Intro;
+  private inIntro = false;
+  private introMs = 0;
+  private introSeconds = 0;
 
   // R84.B5: 3-layer parallax — far city silhouette TileSprite + two Matrix-rain
   // cohorts at mid + near depth. Nulled when bg_city is absent (menu-only
@@ -244,7 +274,8 @@ export class MatrixCloudGameScene extends BaseScene {
         GAME_CONFIG.GROUND_HEIGHT,
         'ground_tile',
       );
-      groundTile.setDepth(5);
+      // the tile's own colours sink to a dark green under the plates
+      groundTile.setDepth(5).setTint(toNumber(TOKENS.secondary));
     }
 
     this.parallaxMidRain = this.createParallaxRainLayer(PARALLAX.MID);
@@ -257,7 +288,48 @@ export class MatrixCloudGameScene extends BaseScene {
     this.setupCommonInputs();
     this.playSound(SOUND_KEYS.MENU);
     this.playBackgroundMusic('/assets/audio/music/a-last-embrace.mp3');
-    this.startCountdown(5, () => {});
+    this.intro = createIntro(this);
+    this.startIntro();
+  }
+
+  private startIntro(): void {
+    const retry = this.registry.get(INTRO_PLAYED) === true;
+    this.registry.set(INTRO_PLAYED, true);
+    this.introSeconds = retry ? INTRO_SECONDS.retry : INTRO_SECONDS.first;
+    this.introMs = 0;
+    this.inIntro = true;
+    this.intro.count(this.introSeconds, 0);
+    this.playSound(SOUND_KEYS.HIT);
+  }
+
+  private takeControl(): void {
+    this.inIntro = false;
+    this.intro.destroy();
+    // the scoreboard's run length; the old countdown's GO used to start it
+    this.gameStartTime = Date.now();
+  }
+
+  // true once control passes, so the rest of the frame is play
+  private hoverIntro(delta: number): boolean {
+    if (this.flapPressed()) {
+      this.takeControl();
+      this.jump();
+      return true;
+    }
+    const secondsBefore = Math.floor(this.introMs / 1000);
+    this.introMs += delta;
+    if (this.introMs >= this.introSeconds * 1000) {
+      this.playSound(SOUND_KEYS.LEVEL_UP);
+      this.takeControl();
+      return true;
+    }
+    const secondsGone = Math.floor(this.introMs / 1000);
+    if (secondsGone > secondsBefore) this.playSound(SOUND_KEYS.HIT);
+    this.intro.count(this.introSeconds - secondsGone, this.introMs);
+    // only the drawing bobs: the bird's height for play stays put
+    if (!this.prefersReducedMotion()) this.player.setY(this.playerY + bobAt(this.introMs));
+    this.exposeTestState(this.getTestState());
+    return false;
   }
 
   private resetState(): void {
@@ -310,15 +382,15 @@ export class MatrixCloudGameScene extends BaseScene {
     this.milestonesHit = new Set();
   }
 
+  // the floor's edge only: the ground tile under the plates is the strip
   private createGround(): void {
     this.groundRect = this.add.rectangle(
       GAME_CONFIG.WIDTH / 2,
-      GAME_CONFIG.HEIGHT - GAME_CONFIG.GROUND_HEIGHT / 2,
+      GAME_CONFIG.HEIGHT - GAME_CONFIG.GROUND_HEIGHT,
       GAME_CONFIG.WIDTH,
-      GAME_CONFIG.GROUND_HEIGHT,
-      MATRIX_COLORS.DARK_GREEN,
+      2,
+      MATRIX_COLORS.PRIMARY,
     );
-    this.groundRect.setStrokeStyle(2, MATRIX_COLORS.PRIMARY);
     this.groundRect.setDepth(5);
   }
 
@@ -326,11 +398,13 @@ export class MatrixCloudGameScene extends BaseScene {
 
   private createParallaxFarLayer(): void {
     if (!this.textures?.exists('bg_city')) return;
+    // one row of skyline standing on the ground, not two stacked
+    const high = this.textures.get('bg_city').getSourceImage().height;
     const sprite = this.add.tileSprite(
       GAME_CONFIG.WIDTH / 2,
-      GAME_CONFIG.HEIGHT / 2,
+      GAME_CONFIG.HEIGHT - GAME_CONFIG.GROUND_HEIGHT - high / 2,
       GAME_CONFIG.WIDTH,
-      GAME_CONFIG.HEIGHT,
+      high,
       'bg_city',
     );
     sprite.setAlpha(PARALLAX.FAR.ALPHA);
@@ -428,47 +502,68 @@ export class MatrixCloudGameScene extends BaseScene {
   }
 
   private createHUD(): void {
-    this.scoreText = this.createMatrixText(10, 10, 'SCORE: 0', 10).setOrigin(0, 0);
-    this.highScoreText = this.createMatrixText(10, 28, 'HIGH: 0', 8).setOrigin(0, 0);
-    this.levelText = this.createMatrixText(GAME_CONFIG.WIDTH - 10, 10, 'LEVEL: 1', 10).setOrigin(1, 0);
-    this.comboText = this.createMatrixText(GAME_CONFIG.WIDTH - 10, 28, 'COMBO: x1.0', 8).setOrigin(1, 0);
-    this.livesText = this.createMatrixText(GAME_CONFIG.WIDTH / 2, 10, '', 10);
+    this.hud = createHud(this);
+    this.notice = this.createMatrixText(GAME_CONFIG.PLAYER_X, 0, '', 10).setDepth(12).setVisible(false);
+    this.marks = this.add.graphics().setDepth(4);
     this.updateHUD();
   }
 
-  private updateHUD(): void {
-    this.scoreText.setText(`SCORE: ${this.score}`);
-    this.highScoreText.setText(`HIGH: ${this.highScore}`);
-    this.levelText.setText(`LEVEL: ${this.level}`);
-    this.comboText.setText(`COMBO: x${this.combo.toFixed(1)}`);
-
-    let livesStr = '';
-    for (let i = 0; i < this.lives; i++) livesStr += '\u2665 ';
-    this.livesText.setText(livesStr.trim());
-    this.livesText.setColor(this.lives <= 1 ? MATRIX_COLORS.RED_HEX : MATRIX_COLORS.PRIMARY_HEX);
-
-    this.updatePowerUpIndicators();
+  private timersRunning(): Timer[] {
+    const running: Array<[Timer['type'], Phaser.Time.TimerEvent | null]> = [['timeSlow', this.timeSlowTimer], ['doublePoints', this.doublePointsTimer]];
+    return running.flatMap(([type, timer]) => (timer ? [{ type, left: timer.getRemaining() / GAME_CONFIG.POWERUP_DURATION }] : []));
   }
 
-  private updatePowerUpIndicators(): void {
-    for (const ind of this.powerUpIndicators) ind.destroy();
-    this.powerUpIndicators = [];
+  private updateHUD(): void {
+    const time = this.time.now;
+    this.hud.update({
+      score: this.score,
+      highScore: this.highScore,
+      level: this.level,
+      lives: this.lives,
+      timers: this.timersRunning(),
+      time,
+    });
+    if (this.boss) this.hud.setBoss(this.boss.health / this.boss.maxHealth, time);
+    this.drawMarks(time);
+  }
 
-    let y = 48;
-    if (this.shieldActive) {
-      const t = this.createMatrixText(GAME_CONFIG.WIDTH - 10, y, 'SHIELD', 7, MATRIX_COLORS.MAGENTA_HEX).setOrigin(1, 0);
-      this.powerUpIndicators.push(t);
-      y += 14;
+  // each gap's edges in its pipe's colour; a gap just passed lights up
+  private drawMarks(time: number): void {
+    const g = this.marks;
+    g.clear();
+    const w = GAME_CONFIG.PIPE_WIDTH;
+    const floor = GAME_CONFIG.HEIGHT - GAME_CONFIG.GROUND_HEIGHT;
+    for (const pipe of this.pipes) {
+      const gap = pipe.gap ?? GAME_CONFIG.PIPE_GAP;
+      const since = time - (this.passedAt.get(pipe) ?? -Infinity);
+      const lit = since < PASS_GLOW_MS;
+      const colour = pipe.hit ? toNumber(TOKENS.error) : lit ? toNumber(TOKENS.light) : this.getPipeStyle(pipe.kind ?? 'normal').stroke;
+      g.lineStyle(1, colour, 0.6);
+      g.lineBetween(pipe.x, 0, pipe.x, pipe.gapY);
+      g.lineBetween(pipe.x + w, 0, pipe.x + w, pipe.gapY);
+      g.lineBetween(pipe.x, pipe.gapY + gap, pipe.x, floor);
+      g.lineBetween(pipe.x + w, pipe.gapY + gap, pipe.x + w, floor);
+      g.fillStyle(colour, 1);
+      g.fillRect(pipe.x, pipe.gapY - LIP, w, LIP);
+      g.fillRect(pipe.x, pipe.gapY + gap, w, LIP);
     }
-    if (this.timeSlowActive) {
-      const t = this.createMatrixText(GAME_CONFIG.WIDTH - 10, y, 'SLOW', 7, MATRIX_COLORS.YELLOW_HEX).setOrigin(1, 0);
-      this.powerUpIndicators.push(t);
-      y += 14;
-    }
-    if (this.doublePointsActive) {
-      const t = this.createMatrixText(GAME_CONFIG.WIDTH - 10, y, '2X POINTS', 7, MATRIX_COLORS.CYAN_HEX).setOrigin(1, 0);
-      this.powerUpIndicators.push(t);
-    }
+    if (!this.shieldActive) return;
+    g.lineStyle(2, toNumber(TOKENS.accent), 0.9);
+    g.strokeCircle(GAME_CONFIG.PLAYER_X, this.playerY, SHIELD_RING);
+  }
+
+  // one line at a time near the bird, on the Text built with the HUD
+  private say(text: string, colour: string): void {
+    const note = this.notice;
+    this.tweens.killTweensOf(note);
+    note.setText(text).setColor(colour).setPosition(GAME_CONFIG.PLAYER_X + 10, this.playerY - 34).setAlpha(1).setVisible(true);
+    this.safeEphemeralPopup({
+      targets: note,
+      y: note.y - 24,
+      alpha: 0,
+      duration: 900,
+      onComplete: () => note.setVisible(false),
+    });
   }
 
   private setupInput(): void {
@@ -479,7 +574,9 @@ export class MatrixCloudGameScene extends BaseScene {
       this.enterKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
 
       this.input.on('pointerdown', () => {
-        if (!this.isGameOver && !this.isPaused) this.jump();
+        if (this.isGameOver || this.isPaused) return;
+        if (this.inIntro) this.takeControl();
+        this.jump();
       });
     });
   }
@@ -530,13 +627,14 @@ export class MatrixCloudGameScene extends BaseScene {
    */
   protected override resumeGame(): void {
     super.resumeGame();
-    if (this.isGameOver || this.isCountingDown) return;
+    if (this.isGameOver || this.isCountingDown || this.inIntro) return;
     this.startCountdown(5, () => {});
   }
 
   update(_time: number, delta: number): void {
     if (this.isPaused || this.isGameOver) return;
     if (this.isCountingDown) return;
+    if (this.inIntro && !this.hoverIntro(delta)) return;
 
     const dt = delta / 1000;
     const speedMult = this.timeSlowActive ? GAME_CONFIG.TIME_SLOW_FACTOR : 1.0;
@@ -559,10 +657,12 @@ export class MatrixCloudGameScene extends BaseScene {
     this.exposeTestState(this.getTestState());
   }
 
+  private flapPressed(): boolean {
+    return Phaser.Input.Keyboard.JustDown(this.spaceKey) || Phaser.Input.Keyboard.JustDown(this.enterKey);
+  }
+
   private handleInput(): void {
-    if (Phaser.Input.Keyboard.JustDown(this.spaceKey) || Phaser.Input.Keyboard.JustDown(this.enterKey)) {
-      this.jump();
-    }
+    if (this.flapPressed()) this.jump();
   }
 
   // --- PLAYER PHYSICS ---
@@ -605,10 +705,9 @@ export class MatrixCloudGameScene extends BaseScene {
   private updatePlayerTexture(): void {
     const spriteMode = this.game.registry.get('spriteMode') === true;
     if (spriteMode) {
+      // the shield shows as a ring round the bird, so it keeps its colours
       if (this.isInvulnerable) {
-        this.player.setTint(0xff4444);
-      } else if (this.shieldActive) {
-        this.player.setTint(MATRIX_COLORS.MAGENTA);
+        this.player.setTint(toNumber(TOKENS.error));
       } else {
         this.player.clearTint();
       }
@@ -654,6 +753,7 @@ export class MatrixCloudGameScene extends BaseScene {
           this.scorePipe(pipe);
         }
         pipe.passed = true;
+        this.passedAt.set(pipe, this.time.now);
       }
 
       if (!pipe.hit) {
@@ -868,7 +968,7 @@ export class MatrixCloudGameScene extends BaseScene {
     return rect;
   }
 
-  // R84.B4: pipe-kind → palette. Moving = amber, zapper = red, bonus = cyan.
+  // R84.B4: pipe-kind → palette. Moving = amber, zapper = red, bonus = mint.
   // Returning numeric 0xRRGGBB from a single switch keeps the visual identity
   // of each variant co-located with the config constants.
   private getPipeStyle(kind: PipeKind): { fill: number; stroke: number } {
@@ -880,7 +980,7 @@ export class MatrixCloudGameScene extends BaseScene {
       case 'bonus':
         return { fill: PIPE_VARIANTS.BONUS_FILL, stroke: PIPE_VARIANTS.BONUS_STROKE };
       default:
-        return { fill: MATRIX_COLORS.DARK_GREEN, stroke: MATRIX_COLORS.PRIMARY };
+        return { fill: toNumber(TOKENS.secondary), stroke: toNumber(TOKENS.primary) };
     }
   }
 
@@ -992,12 +1092,11 @@ export class MatrixCloudGameScene extends BaseScene {
     const px = pipe.x + GAME_CONFIG.PIPE_WIDTH / 2;
     const py = pipe.gapY + gap / 2;
 
-    const sprite = this.add.sprite(px, py, `powerup_${type}`);
-    sprite.setDepth(4);
+    const sprite = this.fieldSprite(px, py, type);
     this.safeDecorativePulse({
       targets: sprite,
-      scaleX: 1.2,
-      scaleY: 1.2,
+      scaleX: sprite.scaleX * 1.2,
+      scaleY: sprite.scaleY * 1.2,
       alpha: 0.7,
       duration: 500,
       yoyo: true,
@@ -1043,8 +1142,8 @@ export class MatrixCloudGameScene extends BaseScene {
       this.playSound(SOUND_KEYS.LEVEL_UP);
     }
 
-    const popColor = pipe?.kind === 'bonus' ? MATRIX_COLORS.CYAN_HEX : MATRIX_COLORS.PRIMARY_HEX;
-    const popText = this.createMatrixText(this.player.x + 40, this.player.y - 20, `+${points}`, 10, popColor);
+    const popColor = pipe?.kind === 'bonus' ? TOKENS.accent : TOKENS.primary;
+    const popText = this.createMatrixText(this.player.x + 40, this.player.y - 20, `+${points}`, 10, popColor).setDepth(12);
     this.tweens.add({
       targets: popText,
       y: popText.y - 25,
@@ -1097,18 +1196,12 @@ export class MatrixCloudGameScene extends BaseScene {
     this.safeShake(200, 0.005);
     this.safeFlash(150, 0, 255, 0, false, undefined, undefined, 0.15);
 
-    const levelText = this.createMatrixText(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2, `LEVEL ${this.level}`, 16, MATRIX_COLORS.CYAN_HEX);
-    this.safeEphemeralPopup({
-      targets: levelText,
-      y: levelText.y - 40,
-      alpha: 0,
-      duration: 1500,
-      onComplete: () => levelText.destroy(),
-    });
+    this.say(`LEVEL ${this.level}`, TOKENS.accent);
 
     const bossType = BOSS_LEVELS[this.level];
     if (bossType && !this.bossesDefeated.has(bossType)) {
       this.pendingBossSpawn = bossType;
+      this.hud.warnBoss(bossType);
       this.time.delayedCall(1000, () => {
         if (this.pendingBossSpawn && !this.isGameOver) {
           this.startBossBattle(this.pendingBossSpawn);
@@ -1137,13 +1230,12 @@ export class MatrixCloudGameScene extends BaseScene {
       ? safeStart + Math.random() * (safeEnd - safeStart)
       : pipeX + spacing / 2;
 
-    const sprite = this.add.sprite(x, y, `powerup_${type}`);
-    sprite.setDepth(4);
+    const sprite = this.fieldSprite(x, y, type);
 
     this.safeDecorativePulse({
       targets: sprite,
-      scaleX: 1.2,
-      scaleY: 1.2,
+      scaleX: sprite.scaleX * 1.2,
+      scaleY: sprite.scaleY * 1.2,
       alpha: 0.7,
       duration: 500,
       yoyo: true,
@@ -1151,6 +1243,14 @@ export class MatrixCloudGameScene extends BaseScene {
     });
 
     this.fieldPowerUps.push({ sprite, type, x, y });
+  }
+
+  // above the pipes' edges (4), so a pickup in a gap is never hidden
+  private fieldSprite(x: number, y: number, type: PowerUpType): Phaser.GameObjects.Sprite {
+    const kit = KIT_ICONS[type];
+    const sprite = kit ? this.add.sprite(x, y, UI_TEXTURE, kit) : this.add.sprite(x, y, `powerup_${type}`);
+    if (kit) sprite.setDisplaySize(GAME_CONFIG.POWERUP_SIZE, GAME_CONFIG.POWERUP_SIZE);
+    return sprite.setDepth(9);
   }
 
   private updateFieldPowerUps(dt: number, speedMult: number): void {
@@ -1186,6 +1286,7 @@ export class MatrixCloudGameScene extends BaseScene {
     this.powerUpsCollected++;
     this.playSound(SOUND_KEYS.COLLECTIBLE);
     this.activatePowerUp(pu.type);
+    this.say(pickupWords(pu.type), `#${POWERUP_DEFS[pu.type].color.toString(16).padStart(6, '0').toUpperCase()}`);
   }
 
   private activatePowerUp(type: PowerUpType): void {
@@ -1280,6 +1381,9 @@ export class MatrixCloudGameScene extends BaseScene {
       return;
     }
 
+    this.burst(TOKENS.error);
+    this.say(this.lives === 1 ? 'LAST LIFE' : `${this.lives} LIVES LEFT`, TOKENS.error);
+
     this.startInvulnerability();
 
     this.playerY = Math.min(this.playerY, GAME_CONFIG.HEIGHT - GAME_CONFIG.GROUND_HEIGHT - GAME_CONFIG.PLAYER_HEIGHT);
@@ -1341,8 +1445,31 @@ export class MatrixCloudGameScene extends BaseScene {
     });
   }
 
+  // a ring thrown off the bird: a hit, or the end of the run
+  private burst(colour: string): void {
+    const ring = this.add.circle(GAME_CONFIG.PLAYER_X, this.playerY, SHIELD_RING, toNumber(colour), 0).setStrokeStyle(3, toNumber(colour), 1);
+    ring.setDepth(11);
+    this.safeEphemeralPopup({
+      targets: ring,
+      scaleX: 2.5,
+      scaleY: 2.5,
+      alpha: 0,
+      duration: 450,
+      onComplete: () => ring.destroy(),
+    });
+  }
+
+  // the pack's smoke where the bird went down; the ring alone without it
+  private smoke(): void {
+    if (!this.textures.exists(SMOKE)) return;
+    if (!this.anims.exists(SMOKE)) this.anims.create({ key: SMOKE, frames: this.anims.generateFrameNumbers(SMOKE), frameRate: 8 });
+    const puff = this.add.sprite(GAME_CONFIG.PLAYER_X, this.playerY, SMOKE).setDisplaySize(96, 96).setTint(toNumber(TOKENS.light)).setDepth(11);
+    puff.play(SMOKE);
+    puff.once('animationcomplete', () => puff.destroy());
+  }
+
   private showShieldBreakEffect(): void {
-    const ring = this.add.circle(GAME_CONFIG.PLAYER_X, this.playerY, 10, MATRIX_COLORS.MAGENTA, 0.6);
+    const ring = this.add.circle(GAME_CONFIG.PLAYER_X, this.playerY, 10, toNumber(TOKENS.accent), 0.6);
     ring.setDepth(15);
     this.safeEphemeralPopup({
       targets: ring,
@@ -1356,6 +1483,9 @@ export class MatrixCloudGameScene extends BaseScene {
 
   private handleGameOver(): void {
     this.isGameOver = true;
+    this.burst(TOKENS.error);
+    this.smoke();
+    this.player.setVisible(true).setTint(toNumber(TOKENS.error));
     this.playSound(SOUND_KEYS.GAME_OVER);
     this.safeShake(180, 0.012);
     this.safeFlash(120, 255, 0, 0, false, undefined, undefined, 0.25);
@@ -1400,15 +1530,8 @@ export class MatrixCloudGameScene extends BaseScene {
     const sprite = this.add.sprite(GAME_CONFIG.WIDTH + def.size, GAME_CONFIG.HEIGHT / 2, `boss_${type}`);
     sprite.setDepth(8);
 
-    const healthBg = this.add.graphics();
-    const healthBar = this.add.graphics();
-    healthBg.setDepth(9);
-    healthBar.setDepth(9);
-
     this.boss = {
       sprite,
-      healthBar,
-      healthBg,
       type,
       health: def.health,
       maxHealth: def.health,
@@ -1437,14 +1560,10 @@ export class MatrixCloudGameScene extends BaseScene {
 
     this.playSound(SOUND_KEYS.DANGER_WARNING);
     this.safeShake(300, 0.01);
-
-    const bossText = this.createMatrixText(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2, `${type.replace('_', ' ').toUpperCase()}`, 14, MATRIX_COLORS.RED_HEX);
-    this.safeEphemeralPopup({
-      targets: bossText,
-      alpha: 0,
-      y: bossText.y - 30,
-      duration: 2000,
-      onComplete: () => bossText.destroy(),
+    this.hud.warnBoss(type);
+    // the name keeps breathing while the boss sweeps in, then its bar shows
+    this.time.delayedCall(BOSS_ENTRY_MS, () => {
+      if (this.boss?.sprite === sprite) this.hud.showBoss();
     });
   }
 
@@ -1461,7 +1580,6 @@ export class MatrixCloudGameScene extends BaseScene {
 
     this.updateBossMovement(dt, speedMult);
     this.updateBossAttacks(dt, speedMult);
-    this.drawBossHealthBar();
 
     this.bossAttackCooldown -= dt;
     if (this.bossAttackCooldown <= 0) {
@@ -1565,25 +1683,6 @@ export class MatrixCloudGameScene extends BaseScene {
     }
   }
 
-  private drawBossHealthBar(): void {
-    if (!this.boss) return;
-
-    const def = BOSS_DEFS[this.boss.type];
-    const barWidth = def.size;
-    const barHeight = 6;
-    const barX = this.boss.x - barWidth / 2;
-    const barY = this.boss.y - def.size / 2 - 12;
-
-    this.boss.healthBg.clear();
-    this.boss.healthBg.fillStyle(0x330000, 1);
-    this.boss.healthBg.fillRect(barX, barY, barWidth, barHeight);
-
-    const healthFrac = this.boss.health / this.boss.maxHealth;
-    this.boss.healthBar.clear();
-    this.boss.healthBar.fillStyle(MATRIX_COLORS.RED, 1);
-    this.boss.healthBar.fillRect(barX, barY, barWidth * healthFrac, barHeight);
-  }
-
   private defeatBoss(): void {
     if (!this.boss) return;
 
@@ -1595,7 +1694,7 @@ export class MatrixCloudGameScene extends BaseScene {
     this.playSound(SOUND_KEYS.LEVEL_UP);
     this.safeShake(300, 0.015);
 
-    const rewardText = this.createMatrixText(this.boss.x, this.boss.y, `+${reward}`, 14, MATRIX_COLORS.YELLOW_HEX);
+    const rewardText = this.createMatrixText(this.boss.x, this.boss.y, `+${reward}`, 14, TOKENS.warning).setDepth(12);
     this.safeEphemeralPopup({
       targets: rewardText,
       y: rewardText.y - 50,
@@ -1628,10 +1727,9 @@ export class MatrixCloudGameScene extends BaseScene {
   private clearBossBattle(): void {
     if (this.boss) {
       this.boss.sprite.destroy();
-      this.boss.healthBar.destroy();
-      this.boss.healthBg.destroy();
       this.boss = null;
     }
+    this.hud.hideBoss();
 
     for (const attack of this.bossAttacks) {
       attack.sprite.destroy();
@@ -1678,6 +1776,9 @@ export class MatrixCloudGameScene extends BaseScene {
       pipeCount: this.pipes.length,
       fieldPowerUpCount: this.fieldPowerUps.length,
       countdownValue: this.countdownValue,
+      // the intro is the countdown the specs wait for or skip
+      isCountingDown: this.isCountingDown || this.inIntro,
+      introLeft: this.inIntro ? this.introSeconds - Math.floor(this.introMs / 1000) : 0,
     };
   }
 
@@ -1708,11 +1809,6 @@ export class MatrixCloudGameScene extends BaseScene {
     this.fieldPowerUps = [];
 
     this.clearBossBattle();
-
-    for (const ind of this.powerUpIndicators) {
-      ind.destroy();
-    }
-    this.powerUpIndicators = [];
 
     this.destroyParallaxLayers();
 

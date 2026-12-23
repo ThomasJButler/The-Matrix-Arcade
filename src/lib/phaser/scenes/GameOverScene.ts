@@ -8,6 +8,9 @@
 import Phaser from 'phaser';
 import { BaseScene } from './BaseScene';
 import { SCENE_KEYS, MATRIX_COLORS, MATRIX_FONTS, type GameOverStat } from '../types';
+import { button } from '../ui/button';
+import { panel } from '../ui/panel';
+import { MUTED, TOKENS, toNumber } from '../ui/tokens';
 
 export interface GameOverSceneConfig {
   /** Scene key for this game over scene */
@@ -57,7 +60,6 @@ export class GameOverScene extends BaseScene {
     const centerX = width / 2;
     const hasStats = this.stats.length > 0;
 
-    const titleY = hasStats ? 0.08 : 0.15;
     const reasonY = hasStats ? 0.16 : 0.25;
     const scoreY = hasStats ? 0.25 : 0.40;
     const scoreValueY = hasStats ? 0.31 : 0.48;
@@ -65,10 +67,13 @@ export class GameOverScene extends BaseScene {
     const restartY = hasStats ? 0.78 : 0.72;
     const menuY = hasStats ? 0.88 : 0.82;
 
-    this.createMatrixText(centerX, height * titleY, this.getTitleText(), hasStats ? 24 : 28, this.getTitleColor());
+    const top = height * 0.03;
+    panel(this, { name: 'panel.dialog', x: width * 0.05, y: top, w: width * 0.9, h: height * 0.94, unit: 0.5 });
+    // the dialog's title strip is 20 px tall at unit 0.5, centred 19 px down
+    this.createMatrixText(centerX, top + 19, this.getTitleText(), 14, this.getTitleColor());
 
     if (this.reason) {
-      this.createMatrixText(centerX, height * reasonY, this.reason, 11, MATRIX_COLORS.YELLOW_HEX);
+      this.createMatrixText(centerX, height * reasonY, this.reason, 11, TOKENS.warning);
     }
 
     this.createMatrixText(centerX, height * scoreY, 'SCORE', 12);
@@ -76,7 +81,7 @@ export class GameOverScene extends BaseScene {
 
     const isNewHighScore = this.finalScore >= this.highScore && this.finalScore > 0;
     if (isNewHighScore) {
-      this.createMatrixText(centerX, height * highScoreY, 'NEW HIGH SCORE!', 14, MATRIX_COLORS.YELLOW_HEX);
+      this.createMatrixText(centerX, height * highScoreY, 'NEW HIGH SCORE!', 14, TOKENS.warning);
       this.createFlashingEffect(centerX, height * highScoreY);
     } else {
       this.createMatrixText(centerX, height * highScoreY, `HIGH SCORE: ${this.highScore}`, 11);
@@ -86,8 +91,8 @@ export class GameOverScene extends BaseScene {
       this.renderStatsGrid(centerX, height * 0.46, width, height);
     }
 
-    this.createButton(centerX, height * restartY, 'RESTART', () => this.restartGame());
-    this.createButton(centerX, height * menuY, 'MENU', () => this.goToMenu());
+    button(this, { kind: 'primary', x: centerX, y: height * restartY, w: 180, h: 36, label: 'RESTART', onClick: () => this.clicked(() => this.restartGame()) });
+    button(this, { kind: 'secondary', x: centerX, y: height * menuY, w: 180, h: 36, label: 'MENU', onClick: () => this.clicked(() => this.goToMenu()) });
 
     this.setupGameOverInput();
     this.setupCommonInputs();
@@ -114,7 +119,7 @@ export class GameOverScene extends BaseScene {
    * subclasses returning a win variant should return a celebratory hue.
    */
   protected getTitleColor(): string {
-    return MATRIX_COLORS.RED_HEX;
+    return TOKENS.error;
   }
 
   /**
@@ -144,7 +149,7 @@ export class GameOverScene extends BaseScene {
       this.add.text(x - 8, y, stats[i].label.toUpperCase(), {
         fontFamily: MATRIX_FONTS.PRIMARY,
         fontSize: '8px',
-        color: MATRIX_COLORS.MUTED_GREEN_HEX,
+        color: MUTED,
         align: 'right',
       }).setOrigin(1, 0.5);
 
@@ -157,63 +162,9 @@ export class GameOverScene extends BaseScene {
     }
   }
 
-  /**
-   * Create interactive button
-   */
-  protected createButton(
-    x: number,
-    y: number,
-    label: string,
-    onClick: () => void
-  ): Phaser.GameObjects.Container {
-    const container = this.add.container(x, y);
-
-    // Button background
-    const bg = this.add.graphics();
-    bg.fillStyle(MATRIX_COLORS.DARK_GREEN, 1);
-    bg.fillRoundedRect(-80, -20, 160, 40, 6);
-    bg.lineStyle(2, MATRIX_COLORS.PRIMARY, 1);
-    bg.strokeRoundedRect(-80, -20, 160, 40, 6);
-
-    // Button text
-    const text = this.add.text(0, 0, label, {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '14px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    text.setOrigin(0.5);
-
-    container.add([bg, text]);
-
-    // Make interactive
-    const hitArea = new Phaser.Geom.Rectangle(-80, -20, 160, 40);
-    container.setInteractive(hitArea, Phaser.Geom.Rectangle.Contains);
-
-    // Hover effect
-    container.on('pointerover', () => {
-      bg.clear();
-      bg.fillStyle(MATRIX_COLORS.PRIMARY, 0.3);
-      bg.fillRoundedRect(-80, -20, 160, 40, 6);
-      bg.lineStyle(3, MATRIX_COLORS.PRIMARY, 1);
-      bg.strokeRoundedRect(-80, -20, 160, 40, 6);
-      text.setColor(MATRIX_COLORS.WHITE_HEX);
-    });
-
-    container.on('pointerout', () => {
-      bg.clear();
-      bg.fillStyle(MATRIX_COLORS.DARK_GREEN, 1);
-      bg.fillRoundedRect(-80, -20, 160, 40, 6);
-      bg.lineStyle(2, MATRIX_COLORS.PRIMARY, 1);
-      bg.strokeRoundedRect(-80, -20, 160, 40, 6);
-      text.setColor(MATRIX_COLORS.PRIMARY_HEX);
-    });
-
-    container.on('pointerdown', () => {
-      this.playSound('menu');
-      onClick();
-    });
-
-    return container;
+  private clicked(then: () => void): void {
+    this.playSound('menu');
+    then();
   }
 
   /**
@@ -221,7 +172,7 @@ export class GameOverScene extends BaseScene {
    */
   protected createFlashingEffect(x: number, y: number): void {
     const flash = this.add.graphics();
-    flash.fillStyle(MATRIX_COLORS.YELLOW, 0.2);
+    flash.fillStyle(toNumber(TOKENS.warning), 0.2);
     flash.fillRoundedRect(x - 120, y - 15, 240, 30, 4);
 
     this.tweens.add({

@@ -11,6 +11,7 @@
  */
 import { GameOverScene } from '../../../../../lib/phaser/scenes/GameOverScene';
 import { SCENE_KEYS, MATRIX_COLORS } from '../../../../../lib/phaser/types';
+import { TOKENS } from '../../../../../lib/phaser/ui/tokens';
 
 export const TRACK_COMPLETE_REASON = 'TRACK COMPLETE';
 
@@ -28,6 +29,6 @@ export class RhythmHackerGameOverScene extends GameOverScene {
   }
 
   protected override getTitleColor(): string {
-    return this.reason === TRACK_COMPLETE_REASON ? MATRIX_COLORS.PRIMARY_HEX : MATRIX_COLORS.RED_HEX;
+    return this.reason === TRACK_COMPLETE_REASON ? MATRIX_COLORS.PRIMARY_HEX : TOKENS.error;
   }
 }

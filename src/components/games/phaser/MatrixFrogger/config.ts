@@ -17,7 +17,11 @@ import { HighScoreEntryScene } from '../../../../lib/phaser/scenes/HighScoreEntr
 export const GAME_CONFIG = {
   /** Game dimensions */
   WIDTH: 800,
-  HEIGHT: 600,
+  // 40 px over the old 600 hold the HUD band above the lanes
+  HEIGHT: 640,
+
+  // lanes start under the HUD band
+  LANE_TOP: 56,
 
   /** Grid settings - 64x64 sprites */
   CELL_SIZE: 64,
@@ -109,8 +113,8 @@ export const GAME_CONFIG = {
 
   /** Lane visual colours */
   LANE_COLORS: {
-    SAFE_ZONE: 0x001a00,
-    ROAD_SURFACE: 0x0a0a0a,
+    SAFE_ZONE: 0x003300,
+    ROAD_SURFACE: 0x001100,
     ROAD_MARKING: 0x003300,
     FINISH_LINE: 0x00ff00,
     START_ZONE: 0x001100,

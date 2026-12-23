@@ -1,13 +1,12 @@
 import Phaser from 'phaser';
 import { BaseScene } from '@/lib/phaser/scenes/BaseScene';
-import { SCENE_KEYS, MATRIX_COLORS, MATRIX_FONTS, SOUND_KEYS, REGISTRY_KEYS } from '@/lib/phaser/types';
+import { SCENE_KEYS, MATRIX_COLORS, SOUND_KEYS, REGISTRY_KEYS } from '@/lib/phaser/types';
 import {
   GAME_CONFIG,
   ACHIEVEMENTS,
   ATMOSPHERE,
   ENEMY_DEFS,
   POWERUP_DEFS,
-  POWERUP_LEGEND,
   ROW_TINTS,
   type EnemyState,
   type BossState,
@@ -17,6 +16,17 @@ import {
   type EnemyType,
   type PowerUpType,
 } from '../config';
+import { createHud, type InvadersHud } from '../hud';
+import { MUTED, TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
+import { UI_TEXTURE } from '@/lib/phaser/ui/parts';
+
+// not icon(): a falling pickup is no HUD part for the glitch run to hold
+const KIT_PICKUPS: Partial<Record<PowerUpType, string>> = { bomb: 'icon.grenade', rapidFire: 'icon.smg' };
+
+// the site's tokens, which this game draws in since its reskin
+const ERROR = toNumber(TOKENS.error);
+const SMOKE = toNumber(MUTED);
+const LIGHT = toNumber(TOKENS.light);
 
 export class MatrixInvadersGameScene extends BaseScene {
   private player!: Phaser.GameObjects.Sprite;
@@ -73,32 +83,7 @@ export class MatrixInvadersGameScene extends BaseScene {
   private waveTransitioning = false;
   private achievementsUnlocked = new Set<string>();
 
-  private scoreText!: Phaser.GameObjects.Text;
-  private waveText!: Phaser.GameObjects.Text;
-  private comboText!: Phaser.GameObjects.Text;
-  private highScoreText!: Phaser.GameObjects.Text;
-  private healthBarBg!: Phaser.GameObjects.Graphics;
-  private healthBarFill!: Phaser.GameObjects.Graphics;
-  private bulletTimeText!: Phaser.GameObjects.Text;
-  // R85.I2: persistent bullet-time HUD — label + meter shown for the entire
-  // run so players learn the B-key verb through repeated glance. Pulse fires
-  // once per cooldown-complete edge.
-  private bulletTimeLabel!: Phaser.GameObjects.Text;
-  private bulletTimeChargeBg!: Phaser.GameObjects.Graphics;
-  private bulletTimeChargeFill!: Phaser.GameObjects.Graphics;
-  private bulletTimeReadyPulse!: Phaser.GameObjects.Text;
-  private waveCompleteText!: Phaser.GameObjects.Text;
-  private bossWarningText!: Phaser.GameObjects.Text;
-  private healthLabel!: Phaser.GameObjects.Text;
-  // R85.I6: on-pickup power-up legend — 4 stacked Text nodes driven by
-  // POWERUP_LEGEND.ENTRIES. Owning them as an array (not individually) makes
-  // the back-to-back-pickup guard trivial: we compare the in-flight cohort
-  // against `this.powerUpLegend` by reference in the fade-out onComplete so
-  // a newer legend that took over while this one was mid-fade doesn't get
-  // its fresh text destroyed by a stale tween callback.
-  private powerUpLegend: Phaser.GameObjects.Text[] = [];
-  private powerUpLegendHideTimer?: Phaser.Time.TimerEvent;
-
+  private hud!: InvadersHud;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private spaceKey!: Phaser.Input.Keyboard.Key;
   private wasdA!: Phaser.Input.Keyboard.Key;
@@ -123,6 +108,7 @@ export class MatrixInvadersGameScene extends BaseScene {
   create(): void {
     this._spriteMode = this.game.registry.get('spriteMode') === true;
     this.createMatrixBackground();
+    this.createSkyline();
     // R85.I7: rain density tripled (10 → 30). Atmospheric backdrop density
     // is the cheapest lever for "more jazz" — fills the dead-black zones
     // between enemy rows with drifting glyphs. See ATMOSPHERE.RAIN_DENSITY.
@@ -140,6 +126,12 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.playSound(SOUND_KEYS.MENU);
     this.playBackgroundMusic('/assets/audio/music/ostcrunch2-epic.mp3');
     this.startCountdown(5, () => {});
+  }
+
+  // under the rain (depth 0), and only when the free pack is on disk
+  private createSkyline(): void {
+    if (!this.textures.exists('invaders_skyline')) return;
+    this.add.image(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT, 'invaders_skyline').setOrigin(0.5, 1).setTint(toNumber(TOKENS.primary)).setAlpha(0.15).setDepth(-1);
   }
 
   // R85.I7: horizontal CRT scanlines painted as a single Graphics object.
@@ -164,7 +156,7 @@ export class MatrixInvadersGameScene extends BaseScene {
 
   private resetState(): void {
     this.score = 0;
-    this.wave = 1;
+    this.wave = this.testStartWave() ?? 1;
     this.combo = 0;
     this.playerHealth = GAME_CONFIG.PLAYER_MAX_HEALTH;
     this.isInvulnerable = false;
@@ -197,11 +189,13 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.enemyBullets = [];
     this.particles = [];
     this.fieldPowerUps = [];
-    // R85.I6: Phaser reuses the scene instance on restart, so class fields
-    // (including powerUpLegend + its hide timer) persist across resets. Clear
-    // defensively so a legend lingering from the prior run doesn't survive
-    // into the new game.
-    this.clearPowerUpLegend();
+  }
+
+  // the glitch run starts at a boss with ?wave=5; players never see this
+  private testStartWave(): number | undefined {
+    if (typeof window === 'undefined' || !(window as { __TEST__?: boolean }).__TEST__) return undefined;
+    const wave = Number.parseInt(new URLSearchParams(window.location.search).get('wave') ?? '', 10);
+    return wave > 0 ? wave : undefined;
   }
 
   private createPlayer(): void {
@@ -227,9 +221,9 @@ export class MatrixInvadersGameScene extends BaseScene {
   private drawShieldAura(): void {
     const r = Math.max(GAME_CONFIG.PLAYER_WIDTH, GAME_CONFIG.PLAYER_HEIGHT) * 0.7;
     this.shieldAura.clear();
-    this.shieldAura.fillStyle(MATRIX_COLORS.MAGENTA, 0.12);
+    this.shieldAura.fillStyle(LIGHT, 0.12);
     this.shieldAura.fillCircle(0, 0, r);
-    this.shieldAura.lineStyle(2, MATRIX_COLORS.MAGENTA, 0.9);
+    this.shieldAura.lineStyle(2, LIGHT, 0.9);
     this.shieldAura.strokeCircle(0, 0, r);
   }
 
@@ -246,52 +240,9 @@ export class MatrixInvadersGameScene extends BaseScene {
   }
 
   private createHUD(): void {
-    this.scoreText = this.createMatrixText(10, 12, 'SCORE: 0', 10);
-    this.scoreText.setOrigin(0, 0);
-
-    this.waveText = this.createMatrixText(10, 30, 'WAVE: 1', 10);
-    this.waveText.setOrigin(0, 0);
-
-    this.comboText = this.createMatrixText(10, 48, '', 10, MATRIX_COLORS.CYAN_HEX);
-    this.comboText.setOrigin(0, 0);
-
-    this.highScoreText = this.createMatrixText(GAME_CONFIG.WIDTH - 10, 12, 'HI: 0', 10);
-    this.highScoreText.setOrigin(1, 0);
-
-    this.healthLabel = this.createMatrixText(GAME_CONFIG.WIDTH - 210, 30, 'HEALTH', 8);
-    this.healthLabel.setOrigin(0, 0);
-
-    this.healthBarBg = this.add.graphics();
-    this.healthBarFill = this.add.graphics();
-
-    this.bulletTimeText = this.createMatrixText(
-      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT * 0.45, 'BULLET TIME ACTIVE', 12, MATRIX_COLORS.MAGENTA_HEX
-    );
-    this.bulletTimeText.setVisible(false);
-    this.bulletTimeText.setDepth(100);
-
-    // R85.I2: persistent key-reminder label + meter bar in the left HUD column
-    // below the combo readout. Magenta to match the active-banner + pulse.
-    this.bulletTimeLabel = this.createMatrixText(10, 68, '[B] BULLET TIME', 8, MATRIX_COLORS.MAGENTA_HEX);
-    this.bulletTimeLabel.setOrigin(0, 0);
-    this.bulletTimeChargeBg = this.add.graphics();
-    this.bulletTimeChargeFill = this.add.graphics();
-
-    this.bulletTimeReadyPulse = this.createMatrixText(
-      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT * 0.3, 'BULLET TIME READY', 10, MATRIX_COLORS.MAGENTA_HEX
-    );
-    this.bulletTimeReadyPulse.setVisible(false);
-    this.bulletTimeReadyPulse.setDepth(100);
-
-    this.waveCompleteText = this.createMatrixText(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT * 0.4, '', 12);
-    this.waveCompleteText.setVisible(false);
-    this.waveCompleteText.setDepth(100);
-
-    this.bossWarningText = this.createMatrixText(
-      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT * 0.3, 'BOSS INCOMING', 16, MATRIX_COLORS.MAGENTA_HEX
-    );
-    this.bossWarningText.setVisible(false);
-    this.bossWarningText.setDepth(100);
+    this.hud = createHud(this);
+    // update() waits out the countdown, so fill it now
+    this.updateHUD(0);
   }
 
   private setupInput(): void {
@@ -405,12 +356,11 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.bulletTimeCharge = 1;
     this.bulletTimeWasReady = false;
     this.bulletTimeUses++;
-    this.bulletTimeText.setVisible(true);
+    this.hud.say('bulletTime');
     this.playSound(SOUND_KEYS.POWERUP);
 
     this.time.delayedCall(GAME_CONFIG.BULLET_TIME_DURATION, () => {
       this.bulletTimeActive = false;
-      this.bulletTimeText.setVisible(false);
     });
   }
 
@@ -431,15 +381,8 @@ export class MatrixInvadersGameScene extends BaseScene {
   }
 
   private pulseBulletTimeReady(): void {
-    this.bulletTimeReadyPulse.setVisible(true).setAlpha(1);
+    this.hud.say('bulletTimeReady');
     this.playSound(SOUND_KEYS.POWERUP);
-    this.tweens.add({
-      targets: this.bulletTimeReadyPulse,
-      alpha: 0,
-      duration: 900,
-      ease: 'Sine.easeOut',
-      onComplete: () => this.bulletTimeReadyPulse.setVisible(false),
-    });
   }
 
   private handleEnemyShooting(dt: number): void {
@@ -447,17 +390,11 @@ export class MatrixInvadersGameScene extends BaseScene {
 
     for (const enemy of this.enemies) {
       if (Math.random() < fireChance * dt) {
-        // R85.I3: single source of truth for bullet size. Texture-key
-        // selection still prefers the artwork PNGs, but dimensions come
-        // from config so all three render paths agree.
-        const hasLaserRed = this.textures?.exists('laser_red') ?? false;
-        const texKey = hasLaserRed
-          ? 'laser_red'
-          : this._spriteMode ? 'sprite_bullet_enemy' : 'bullet_enemy';
+        // the drawn halo and core read at speed; both PNGs are dark specks
         const img = this.add.image(
           enemy.sprite.x,
           enemy.sprite.y + enemy.height / 2,
-          texKey
+          'bullet_enemy'
         );
         img.setDisplaySize(GAME_CONFIG.ENEMY_BULLET_WIDTH, GAME_CONFIG.ENEMY_BULLET_HEIGHT);
         img.setDepth(5);
@@ -509,11 +446,12 @@ export class MatrixInvadersGameScene extends BaseScene {
     }
   }
 
-  // R85.I3: trail ghost — small red rect that fades via the existing
+  // R85.I3: trail ghost, a red streak that fades via the existing
   // particle decay loop. Depth 4 keeps it below the bullet (depth 5) so
   // the bright core stays readable on top of the glow tail.
   private spawnEnemyBulletTrail(x: number, y: number): void {
-    const rect = this.add.rectangle(x, y, 3, 3, MATRIX_COLORS.RED, 0.7);
+    // 12 px is one trail interval of travel, so the ghosts join up
+    const rect = this.add.rectangle(x, y, 4, 12, ERROR, 0.7);
     rect.setDepth(4);
     this.particles.push({ rect, vx: 0, vy: 0, life: 0.5 });
   }
@@ -565,18 +503,15 @@ export class MatrixInvadersGameScene extends BaseScene {
     const amplitude = (GAME_CONFIG.WIDTH - GAME_CONFIG.BOSS_WIDTH) / 2 - 20;
     this.boss.sprite.x = centerX + Math.sin(this.bossTime * GAME_CONFIG.BOSS_SPEED) * amplitude;
 
-    this.drawBossHealthBar();
-
     // R85.I8: encounter + enrage scaling. encounterMult ramps fire rate per
     // 5-wave encounter so wave-25 bosses are visibly nastier than wave-5.
-    // enrageMult doubles the rate when HP dips below 25% — the bar is already
-    // red at that threshold (drawBossHealthBar), so the visual warning the
-    // player was trained on pre-R85.I8 now carries real mechanical weight.
+    // enrageMult doubles the rate when HP dips below 25%, where the bar pulses.
     const encounterMult =
       1 + (this.boss.encounter - 1) * GAME_CONFIG.BOSS_FIRE_CHANCE_PER_ENCOUNTER;
     const healthPct = this.boss.maxHealth > 0
       ? this.boss.health / this.boss.maxHealth
       : 1;
+    this.hud.setBoss(Math.max(0, healthPct), this.bossTime * 1000);
     const enrageMult = healthPct < GAME_CONFIG.BOSS_ENRAGE_THRESHOLD
       ? GAME_CONFIG.BOSS_ENRAGE_FIRE_MULTIPLIER
       : 1;
@@ -591,7 +526,7 @@ export class MatrixInvadersGameScene extends BaseScene {
           : this._spriteMode ? 'sprite_bullet_enemy' : 'bullet_enemy';
         const img = this.add.image(
           this.boss.sprite.x + offset,
-          this.boss.sprite.y + this.boss.height / 2,
+          GAME_CONFIG.BOSS_SHOT_Y,
           texKey
         );
         img.setDisplaySize(
@@ -711,10 +646,7 @@ export class MatrixInvadersGameScene extends BaseScene {
       const dy = this.player.y - pu.sprite.y;
       if (Math.sqrt(dx * dx + dy * dy) < pickupDist) {
         this.activatePowerUp(pu.type);
-        // R85.I6: on-pickup legend teaches the verb + effect + duration for
-        // each power-up. Picked-up row highlights, others dim. Rebuilt every
-        // pickup so repeat pickups refresh the timer instead of stacking.
-        this.showPowerUpLegend(pu.type);
+        this.hud.say(pu.type);
         // R85.I4: kill the pickup's yoyo tween so it doesn't outlive the
         // sprite — pickup is the hot path where leaks accumulate fastest.
         this.tweens.killTweensOf(pu.sprite);
@@ -734,7 +666,7 @@ export class MatrixInvadersGameScene extends BaseScene {
       this.killEnemy(enemyIndex);
     } else {
       this.playSound(SOUND_KEYS.HIT);
-      enemy.sprite.setTint(MATRIX_COLORS.WHITE);
+      enemy.sprite.setTint(LIGHT);
       this.time.delayedCall(100, () => {
         if (enemy.sprite.active) enemy.sprite.clearTint();
       });
@@ -757,11 +689,8 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.playSound(SOUND_KEYS.SCORE);
     this.cameras.main.shake(50, 0.003);
 
-    this.spawnExplosion(x, y, def.color);
-    // R85.I7: Matrix-green halo on every kill — brands kills with the series
-    // palette rather than the per-enemy tint (which can be red/yellow/cyan).
-    // Decays via the existing particles[] loop so no new lifecycle code.
-    this.spawnKillFlash(x, y);
+    // the R85.I7 halo comes only with the squares; over sparks it boxed them
+    if (!this.spawnBurst(x, y, def.color)) this.spawnKillFlash(x, y);
     // R85.I7: every Nth kill in a combo chain fires a subtle green camera
     // flash. combo is post-increment above, so `combo % N === 0` triggers
     // on 5th/10th/15th/… kill without needing a separate counter. Shaping
@@ -797,7 +726,7 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.boss.health -= damage;
     this.playSound(SOUND_KEYS.HIT);
 
-    this.boss.sprite.setTint(MATRIX_COLORS.WHITE);
+    this.boss.sprite.setTint(LIGHT);
     this.time.delayedCall(100, () => {
       if (this.boss?.sprite.active) this.boss.sprite.clearTint();
     });
@@ -835,10 +764,10 @@ export class MatrixInvadersGameScene extends BaseScene {
     const sideCount = Math.round(mainCount * 0.5);
     const bottomCount = Math.round(mainCount * 0.375);
 
-    this.spawnExplosion(x, y, MATRIX_COLORS.MAGENTA, mainCount);
-    this.spawnExplosion(x - 30, y, MATRIX_COLORS.RED, sideCount);
-    this.spawnExplosion(x + 30, y, MATRIX_COLORS.RED, sideCount);
-    this.spawnExplosion(x, y + 20, MATRIX_COLORS.WHITE, bottomCount);
+    this.spawnExplosion(x, y, ERROR, mainCount);
+    this.spawnExplosion(x - 30, y, toNumber(TOKENS.warning), sideCount);
+    this.spawnExplosion(x + 30, y, toNumber(TOKENS.warning), sideCount);
+    this.spawnExplosion(x, y + 20, LIGHT, bottomCount);
 
     // R85.I8: camera juice — shake + green flash. Parity intent with
     // wave-complete's camera feedback but stronger because defeating the
@@ -861,8 +790,7 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.reportScore(this.score, this.highScore);
 
     this.boss.sprite.destroy();
-    this.boss.healthBar.destroy();
-    this.boss.healthBg.destroy();
+    this.hud.hideBoss();
     this.boss = null;
     this.isBossWave = false;
 
@@ -899,10 +827,28 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.playSound(SOUND_KEYS.HIT);
     this.cameras.main.shake(200, 0.005);
 
-    this.spawnExplosion(this.player.x, this.player.y, MATRIX_COLORS.RED, 10);
+    const dying = this.playerHealth <= 0;
+    const foot = this.player.y + GAME_CONFIG.PLAYER_HEIGHT / 2;
+    // the game-over screen waits for the puff, or nobody would see it
+    const smoke = dying ? this.playHeld('invaders_smoke', this.player.x, foot) : undefined;
+    // red squares over the smoke read as debris, so a death has none
+    if (!smoke) this.spawnExplosion(this.player.x, this.player.y, ERROR, 10);
 
-    if (this.playerHealth <= 0) {
-      this.handleGameOver();
+    if (dying) {
+      if (!smoke) {
+        this.handleGameOver();
+        return;
+      }
+      // play holds still while it smokes, so a ship nobody sees cannot fire
+      this.isGameOver = true;
+      this.player.setVisible(false);
+      this.updateHUD(this.time.now);
+      // the pack's puff is a few px at the foot of its frame, left of centre
+      smoke.setScale(4).setOrigin(0.33, 1).setTint(SMOKE).once('animationcomplete', () => this.endGame());
+      // two smaller puffs either side make one cloud of the wisp
+      for (const dx of [-18, 18]) {
+        this.playHeld('invaders_smoke', this.player.x + dx, foot - 4)?.setScale(3).setOrigin(0.33, 1).setTint(SMOKE);
+      }
       return;
     }
 
@@ -987,11 +933,10 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.bossSpawning = true;
     this.bossTime = 0;
 
-    this.bossWarningText.setVisible(true);
+    this.hud.say('bossIncoming');
     this.playSound(SOUND_KEYS.LEVEL_UP);
 
-    this.time.delayedCall(1500, () => {
-      this.bossWarningText.setVisible(false);
+    this.time.delayedCall(GAME_CONFIG.BOSS_WARNING_MS, () => {
       this.bossSpawning = false;
 
       const encounter = this.wave / 5;
@@ -1000,15 +945,9 @@ export class MatrixInvadersGameScene extends BaseScene {
 
       const sprite = this.add.sprite(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.BOSS_Y, 'boss');
       sprite.setDepth(3);
-      const healthBg = this.add.graphics();
-      healthBg.setDepth(10);
-      const healthBar = this.add.graphics();
-      healthBar.setDepth(10);
 
       this.boss = {
         sprite,
-        healthBar,
-        healthBg,
         health,
         maxHealth: health,
         value,
@@ -1021,30 +960,8 @@ export class MatrixInvadersGameScene extends BaseScene {
         encounter,
       };
 
-      this.drawBossHealthBar();
+      this.hud.showBoss();
     });
-  }
-
-  private drawBossHealthBar(): void {
-    if (!this.boss) return;
-
-    const barWidth = 100;
-    const barHeight = 6;
-    const x = this.boss.sprite.x - barWidth / 2;
-    const y = this.boss.sprite.y - this.boss.height / 2 - 12;
-    const healthPct = Math.max(0, this.boss.health / this.boss.maxHealth);
-
-    let color = MATRIX_COLORS.PRIMARY;
-    if (healthPct < 0.25) color = MATRIX_COLORS.RED;
-    else if (healthPct < 0.5) color = MATRIX_COLORS.YELLOW;
-
-    this.boss.healthBg.clear();
-    this.boss.healthBg.fillStyle(MATRIX_COLORS.DARK_GREY, 1);
-    this.boss.healthBg.fillRect(x, y, barWidth, barHeight);
-
-    this.boss.healthBar.clear();
-    this.boss.healthBar.fillStyle(color, 1);
-    this.boss.healthBar.fillRect(x, y, barWidth * healthPct, barHeight);
   }
 
   private checkWaveComplete(): void {
@@ -1062,8 +979,7 @@ export class MatrixInvadersGameScene extends BaseScene {
     if (this.wave >= 10) this.tryUnlockAchievement(ACHIEVEMENTS.WAVE_10);
     if (this.wave >= 20) this.tryUnlockAchievement(ACHIEVEMENTS.WAVE_20);
 
-    this.waveCompleteText.setText('WAVE COMPLETE\nHEALTH RESTORED!');
-    this.waveCompleteText.setVisible(true);
+    this.hud.say('waveComplete');
     this.playSound(SOUND_KEYS.LEVEL_UP);
     this.cameras.main.shake(150, 0.006);
     this.cameras.main.flash(150, 0, 255, 0, false, undefined, undefined, 0.15);
@@ -1072,7 +988,6 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.clearAllBullets();
 
     this.time.delayedCall(GAME_CONFIG.WAVE_DELAY, () => {
-      this.waveCompleteText.setVisible(false);
       this.wave++;
       this.isBossWave = false;
       this.waveTransitioning = false;
@@ -1095,14 +1010,17 @@ export class MatrixInvadersGameScene extends BaseScene {
   private handleGameOver(): void {
     if (this.isGameOver) return;
     this.isGameOver = true;
+    this.endGame();
+  }
 
+  private endGame(): void {
     if (this.combo >= 10) this.tryUnlockAchievement(ACHIEVEMENTS.COMBO_10);
     if (this.bulletTimeUses >= 5) this.tryUnlockAchievement(ACHIEVEMENTS.BULLET_TIME);
     if (this.score >= 10000) this.tryUnlockAchievement(ACHIEVEMENTS.HIGH_SCORE);
 
     this.playSound(SOUND_KEYS.GAME_OVER);
     this.cameras.main.shake(180, 0.012);
-    this.cameras.main.flash(120, 255, 0, 0, false, undefined, undefined, 0.25);
+    this.cameras.main.flash(120, 0xff, 0x33, 0x66, false, undefined, undefined, 0.25);
 
     const reason = this.playerHealth <= 0 ? 'Ship destroyed' : 'Enemies reached your position';
     this.gameOver(this.score, reason, this.highScore, [
@@ -1119,7 +1037,10 @@ export class MatrixInvadersGameScene extends BaseScene {
     const types: PowerUpType[] = ['rapidFire', 'shield', 'scoreMultiplier', 'bomb'];
     const type = types[Math.floor(Math.random() * types.length)];
 
-    const sprite = this.add.sprite(x, y, `powerup_${type}`);
+    const kit = KIT_PICKUPS[type];
+    const sprite = kit
+      ? this.add.sprite(x, y, UI_TEXTURE, kit).setDisplaySize(GAME_CONFIG.POWERUP_SIZE, GAME_CONFIG.POWERUP_SIZE)
+      : this.add.sprite(x, y, `powerup_${type}`);
     sprite.setDepth(4);
 
     // R85.I4: infinite yoyo tween. Before R85.I4 it was leaked — the sprite
@@ -1128,8 +1049,8 @@ export class MatrixInvadersGameScene extends BaseScene {
     // now killed at every destroy site (pickup + off-screen cleanup).
     this.tweens.add({
       targets: sprite,
-      scaleX: 1.2,
-      scaleY: 1.2,
+      scaleX: sprite.scaleX * 1.2,
+      scaleY: sprite.scaleY * 1.2,
       alpha: 0.7,
       duration: 400,
       yoyo: true,
@@ -1180,7 +1101,7 @@ export class MatrixInvadersGameScene extends BaseScene {
   private activateBomb(): void {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const enemy = this.enemies[i];
-      this.spawnExplosion(enemy.sprite.x, enemy.sprite.y, ENEMY_DEFS[enemy.type].color, 5);
+      this.spawnBurst(enemy.sprite.x, enemy.sprite.y, ENEMY_DEFS[enemy.type].color, 5);
       this.score += enemy.value;
       this.enemiesKilled++;
       enemy.sprite.destroy();
@@ -1201,6 +1122,25 @@ export class MatrixInvadersGameScene extends BaseScene {
   }
 
   // -- Effects --
+
+  // plays a held free-pack strip once; false when this checkout has none
+  private playHeld(key: string, x: number, y: number): Phaser.GameObjects.Sprite | undefined {
+    if (!this.textures.exists(key)) return undefined;
+    if (!this.anims.exists(key)) {
+      this.anims.create({ key, frames: this.anims.generateFrameNumbers(key, { start: 0, end: 3 }), frameRate: 12 });
+    }
+    const sprite = this.add.sprite(x, y, key).setDepth(6);
+    sprite.play(key);
+    sprite.once('animationcomplete', () => sprite.destroy());
+    return sprite;
+  }
+
+  // the sparks when the free pack is here (true), the squares when not
+  private spawnBurst(x: number, y: number, color: number, count?: number): boolean {
+    if (this.playHeld('invaders_sparks', x, y)) return true;
+    this.spawnExplosion(x, y, color, count);
+    return false;
+  }
 
   private spawnExplosion(x: number, y: number, color: number, count: number = GAME_CONFIG.PARTICLE_COUNT): void {
     for (let i = 0; i < count; i++) {
@@ -1266,13 +1206,16 @@ export class MatrixInvadersGameScene extends BaseScene {
   // -- HUD --
 
   private updateHUD(time: number): void {
-    this.scoreText.setText(`SCORE: ${this.score}`);
-    this.waveText.setText(`WAVE: ${this.wave}`);
-    this.comboText.setText(this.combo > 0 ? `COMBO: ${this.combo}x` : '');
-    this.highScoreText.setText(`HI: ${this.highScore}`);
-
-    this.drawHealthBar(time);
-    this.drawBulletTimeMeter(time);
+    this.hud.update({
+      score: this.score,
+      wave: this.wave,
+      highScore: this.highScore,
+      combo: this.combo,
+      health: this.playerHealth / GAME_CONFIG.PLAYER_MAX_HEALTH,
+      charge: this.bulletTimeCharge,
+      ready: this.bulletTimeCharge >= 1 && !this.bulletTimeActive,
+      time,
+    });
     // R85.I4: shield visuals live on a separate layer — see updateShieldAura.
     // updateHUD no longer touches the player sprite at all, which means no
     // per-frame texture churn can interfere with the hit-blink setVisible()
@@ -1294,57 +1237,6 @@ export class MatrixInvadersGameScene extends BaseScene {
     if (!this.shieldAura.visible) this.shieldAura.setVisible(true);
     const pulse = 0.75 + 0.25 * Math.sin(time * 0.005);
     this.shieldAura.setAlpha(pulse);
-  }
-
-  private drawHealthBar(time: number): void {
-    const barX = GAME_CONFIG.WIDTH - 210;
-    const barY = 42;
-    const barW = 200;
-    const barH = 10;
-    const healthPct = this.playerHealth / GAME_CONFIG.PLAYER_MAX_HEALTH;
-
-    let color = MATRIX_COLORS.PRIMARY;
-    if (healthPct < 0.25) {
-      const pulse = Math.sin(time * 0.005) * 0.3 + 0.7;
-      color = MATRIX_COLORS.RED;
-      this.healthBarFill.setAlpha(pulse);
-    } else if (healthPct < 0.5) {
-      color = MATRIX_COLORS.YELLOW;
-      this.healthBarFill.setAlpha(1);
-    } else {
-      this.healthBarFill.setAlpha(1);
-    }
-
-    this.healthBarBg.clear();
-    this.healthBarBg.fillStyle(MATRIX_COLORS.DARK_GREY, 1);
-    this.healthBarBg.fillRect(barX, barY, barW, barH);
-    this.healthBarBg.lineStyle(1, MATRIX_COLORS.PRIMARY, 0.5);
-    this.healthBarBg.strokeRect(barX, barY, barW, barH);
-
-    this.healthBarFill.clear();
-    this.healthBarFill.fillStyle(color, 1);
-    this.healthBarFill.fillRect(barX, barY, barW * healthPct, barH);
-  }
-
-  // R85.I2: meter below the combo readout. Fill pulses gently when ready +
-  // idle so the eye catches it without being distracting during active play.
-  private drawBulletTimeMeter(time: number): void {
-    const barX = 10;
-    const barY = 80;
-    const barW = 140;
-    const barH = 6;
-
-    this.bulletTimeChargeBg.clear();
-    this.bulletTimeChargeBg.fillStyle(MATRIX_COLORS.DARK_GREY, 1);
-    this.bulletTimeChargeBg.fillRect(barX, barY, barW, barH);
-    this.bulletTimeChargeBg.lineStyle(1, MATRIX_COLORS.MAGENTA, 0.6);
-    this.bulletTimeChargeBg.strokeRect(barX, barY, barW, barH);
-
-    this.bulletTimeChargeFill.clear();
-    const isReady = this.bulletTimeCharge >= 1 && !this.bulletTimeActive;
-    const alpha = isReady ? 0.75 + 0.25 * Math.sin(time * 0.008) : 1;
-    this.bulletTimeChargeFill.fillStyle(MATRIX_COLORS.MAGENTA, alpha);
-    this.bulletTimeChargeFill.fillRect(barX, barY, barW * this.bulletTimeCharge, barH);
   }
 
   // -- Achievements --
@@ -1369,99 +1261,6 @@ export class MatrixInvadersGameScene extends BaseScene {
     this.playerBullets = [];
     for (const b of this.enemyBullets) b.sprite.destroy();
     this.enemyBullets = [];
-  }
-
-  // ── R85.I6: power-up legend ─────────────────────────────────────────
-  //
-  // Three-method stack copied from Vortex Pong's R84.P5 implementation.
-  // `showPowerUpLegend` rebuilds from scratch on every pickup (the hot
-  // path), `hidePowerUpLegend` is the 4s-timer callback that fades the
-  // whole cohort out, `clearPowerUpLegend` is the synchronous teardown
-  // used by show-on-top-of-show and by scene shutdown.
-  //
-  // The critical invariant is that rapid back-to-back pickups must not leak
-  // Text nodes or fire a stale 4s-hide against a newer cohort. The guard is
-  // that hidePowerUpLegend captures the array reference in a local `targets`
-  // and only destroys those nodes; show() resets `this.powerUpLegend` to a
-  // fresh array so the stale tween sees a detached reference.
-
-  private showPowerUpLegend(activatedType: PowerUpType): void {
-    this.clearPowerUpLegend();
-    const cx = GAME_CONFIG.WIDTH / 2;
-    const baseY = GAME_CONFIG.HEIGHT * POWERUP_LEGEND.BASE_Y_RATIO;
-    const reducedMotion = this.prefersReducedMotion();
-
-    POWERUP_LEGEND.ENTRIES.forEach((entry, i) => {
-      const def = POWERUP_DEFS[entry.type];
-      const isActive = entry.type === activatedType;
-      const colour = `#${def.color.toString(16).padStart(6, '0')}`;
-      const text = this.add.text(
-        cx,
-        baseY + i * POWERUP_LEGEND.LINE_HEIGHT,
-        `${entry.name} · ${entry.effect} · ${entry.duration}`,
-        {
-          fontFamily: MATRIX_FONTS.PRIMARY,
-          fontSize: '10px',
-          color: colour,
-          align: 'center',
-        },
-      );
-      text.setOrigin(0.5, 0.5);
-      text.setDepth(100);
-      const targetAlpha = isActive ? POWERUP_LEGEND.ACTIVE_ALPHA : POWERUP_LEGEND.INACTIVE_ALPHA;
-      if (reducedMotion) {
-        text.setAlpha(targetAlpha);
-      } else {
-        text.setAlpha(0);
-        this.tweens.add({
-          targets: text,
-          alpha: targetAlpha,
-          duration: POWERUP_LEGEND.FADE_IN_MS,
-          ease: 'Quad.easeOut',
-        });
-      }
-      this.powerUpLegend.push(text);
-    });
-
-    this.powerUpLegendHideTimer = this.time.delayedCall(
-      POWERUP_LEGEND.DISPLAY_MS,
-      () => this.hidePowerUpLegend(),
-    );
-  }
-
-  private hidePowerUpLegend(): void {
-    if (this.powerUpLegend.length === 0) return;
-    const targets = this.powerUpLegend;
-    if (this.prefersReducedMotion()) {
-      this.clearPowerUpLegend();
-      return;
-    }
-    this.tweens.add({
-      targets,
-      alpha: 0,
-      duration: POWERUP_LEGEND.FADE_OUT_MS,
-      onComplete: () => {
-        // Guard: a second pickup landing mid-fade will have already rebuilt
-        // `this.powerUpLegend`; only destroy the original cohort.
-        targets.forEach((t) => t.destroy());
-        if (this.powerUpLegend === targets) this.powerUpLegend = [];
-      },
-    });
-  }
-
-  private clearPowerUpLegend(): void {
-    this.powerUpLegendHideTimer?.remove(false);
-    this.powerUpLegendHideTimer = undefined;
-    if (this.powerUpLegend.length > 0) {
-      this.tweens.killTweensOf(this.powerUpLegend);
-      this.powerUpLegend.forEach((t) => t.destroy());
-      this.powerUpLegend = [];
-    }
-  }
-
-  private prefersReducedMotion(): boolean {
-    return typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
   }
 
   private getTestState(): Record<string, unknown> {
@@ -1513,19 +1312,12 @@ export class MatrixInvadersGameScene extends BaseScene {
 
     if (this.boss) {
       this.boss.sprite.destroy();
-      this.boss.healthBar.destroy();
-      this.boss.healthBg.destroy();
       this.boss = null;
     }
 
-    // R85.I6: tear down any active legend cohort + its pending hide timer so
-    // teardown doesn't leak Text nodes or fire a delayed-call after the scene
-    // is gone.
-    this.clearPowerUpLegend();
-
     // R85.I7: scanline overlay Graphics cleanup. Phaser normally GCs scene
     // game objects on shutdown, but explicit destroy mirrors the pattern
-    // used by shieldAura and the HUD bars so any future refactor that loses
+    // used by shieldAura so any future refactor that loses
     // the implicit cleanup doesn't silently leak a 450-line Graphics.
     this.scanlineOverlay?.destroy();
     this.scanlineOverlay = undefined;

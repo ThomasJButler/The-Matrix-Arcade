@@ -10,8 +10,12 @@
 
 import Phaser from 'phaser';
 import { BaseScene } from '../../../../../lib/phaser/scenes/BaseScene';
-import { SCENE_KEYS, MATRIX_COLORS, MATRIX_FONTS, SOUND_KEYS, REGISTRY_KEYS } from '../../../../../lib/phaser/types';
+import { SCENE_KEYS, SOUND_KEYS, REGISTRY_KEYS } from '../../../../../lib/phaser/types';
+import { TOKENS, toNumber } from '../../../../../lib/phaser/ui/tokens';
 import { GAME_CONFIG, ACHIEVEMENTS } from '../config';
+import { createHud, type CloudJumperHud } from '../hud';
+import { BACKDROP_ALPHA, CLOUD_TINTS, type PickupKind } from '../look';
+import { quietly } from '../../../../../lib/phaser/ui/quiet';
 
 /** Cloud types */
 type CloudType = 'normal' | 'moving' | 'disappearing' | 'storm';
@@ -35,6 +39,9 @@ interface Obstacle extends Phaser.Physics.Arcade.Sprite {
   obstacleType: string;
   speed: number;
 }
+
+// past the lowest cloud top (y360) it is the last half second before y500
+const FALL_WARNING_Y = 350;
 
 export class CloudJumperGameScene extends BaseScene {
   // Player
@@ -63,6 +70,8 @@ export class CloudJumperGameScene extends BaseScene {
   // Game state
   private distance = 0;
   private score = 0;
+  // landings and pickups, on top of the distance points
+  private awarded = 0;
   private highScore = 0;
   private collectiblesCount = 0;
   private bounceStreak = 0;
@@ -82,8 +91,9 @@ export class CloudJumperGameScene extends BaseScene {
   private bgNear!: Phaser.GameObjects.TileSprite;
 
   // UI
-  private scoreText!: Phaser.GameObjects.Text;
-  private distanceText!: Phaser.GameObjects.Text;
+  private hud!: CloudJumperHud;
+  // a touch lasting two frames shows its effects once
+  private lastLandFx = -Infinity;
 
   // Cloud generation
   private lastCloudX = 0;
@@ -117,11 +127,12 @@ export class CloudJumperGameScene extends BaseScene {
 
   create(): void {
     // Sky background
-    this.cameras.main.setBackgroundColor(MATRIX_COLORS.NEAR_BLACK); // Dark Matrix-green sky
+    this.cameras.main.setBackgroundColor(toNumber(TOKENS.dark));
 
     // Reset state
     this.distance = 0;
     this.score = 0;
+    this.awarded = 0;
     this.collectiblesCount = 0;
     this.bounceStreak = 0;
     this.scrollSpeed = GAME_CONFIG.SCROLL.SPEED_BASE;
@@ -133,6 +144,7 @@ export class CloudJumperGameScene extends BaseScene {
     this.lastCloudX = 0;
     this.jumpPressed = false;
     this.lastJumpTime = -Infinity;
+    this.lastLandFx = -Infinity;
 
     const saveSystem = this.registry.get(REGISTRY_KEYS.SAVE_SYSTEM);
     if (saveSystem) {
@@ -218,7 +230,7 @@ export class CloudJumperGameScene extends BaseScene {
 
     // Update score
     this.distance += this.scrollSpeed * (delta / 1000);
-    this.score = Math.floor(this.distance / GAME_CONFIG.SCORING.DISTANCE_DIVISOR);
+    this.score = Math.floor(this.distance / GAME_CONFIG.SCORING.DISTANCE_DIVISOR) + this.awarded;
 
     // Achievements
     this.checkAchievements();
@@ -250,37 +262,23 @@ export class CloudJumperGameScene extends BaseScene {
     const { WIDTH, HEIGHT } = GAME_CONFIG;
     const bgSpriteMode = this.game.registry.get('bgSpriteMode') === true;
 
+    // all three are felt, not read: a green tint at 0.15 or less
+    const tint = toNumber(TOKENS.primary);
     if (bgSpriteMode) {
       this.bgFar = this.add.tileSprite(WIDTH / 2, 75, WIDTH, 176, 'bg_sprite_cloud1');
-      this.bgFar.setScrollFactor(0);
-      this.bgFar.setDepth(-3);
-      this.bgFar.setAlpha(0.3);
-      this.bgFar.setTint(MATRIX_COLORS.PRIMARY);
-
       this.bgMid = this.add.tileSprite(WIDTH / 2, HEIGHT - 150, WIDTH, 176, 'bg_sprite_cloud2');
-      this.bgMid.setScrollFactor(0);
-      this.bgMid.setDepth(-2);
-      this.bgMid.setAlpha(0.4);
-      this.bgMid.setTint(MATRIX_COLORS.MEDIUM_GREEN);
-
       this.bgNear = this.add.tileSprite(WIDTH / 2, HEIGHT - 50, WIDTH, 176, 'bg_sprite_cloud1');
-      this.bgNear.setScrollFactor(0);
-      this.bgNear.setDepth(-1);
-      this.bgNear.setAlpha(0.5);
-      this.bgNear.setTint(MATRIX_COLORS.DIM_GREEN);
     } else {
       this.bgFar = this.add.tileSprite(WIDTH / 2, 75, WIDTH, 150, 'bg_far');
-      this.bgFar.setScrollFactor(0);
-      this.bgFar.setDepth(-3);
-
       this.bgMid = this.add.tileSprite(WIDTH / 2, HEIGHT - 150, WIDTH, 100, 'bg_mid');
-      this.bgMid.setScrollFactor(0);
-      this.bgMid.setDepth(-2);
-
       this.bgNear = this.add.tileSprite(WIDTH / 2, HEIGHT - 50, WIDTH, 60, 'bg_near');
-      this.bgNear.setScrollFactor(0);
-      this.bgNear.setDepth(-1);
     }
+    [this.bgFar, this.bgMid, this.bgNear].forEach((layer, i) => {
+      layer.setScrollFactor(0);
+      layer.setDepth(i - 3);
+      layer.setAlpha(BACKDROP_ALPHA);
+      layer.setTint(tint);
+    });
   }
 
   /**
@@ -312,25 +310,8 @@ export class CloudJumperGameScene extends BaseScene {
    * Create UI
    */
   private createUI(): void {
-    this.scoreText = this.add.text(20, 20, 'SCORE: 0', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '14px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-      stroke: MATRIX_COLORS.BACKGROUND_HEX,
-      strokeThickness: 3,
-    });
-    this.scoreText.setScrollFactor(0);
-    this.scoreText.setDepth(100);
-
-    this.distanceText = this.add.text(20, 45, 'DISTANCE: 0m', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '10px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-      stroke: MATRIX_COLORS.BACKGROUND_HEX,
-      strokeThickness: 2,
-    });
-    this.distanceText.setScrollFactor(0);
-    this.distanceText.setDepth(100);
+    // two draws, as the old SCORE and DISTANCE Texts took
+    this.hud = quietly(() => createHud(this), 2);
   }
 
   /**
@@ -481,6 +462,7 @@ export class CloudJumperGameScene extends BaseScene {
     this.canJump = true;
 
     // Increment bounce streak (storm clouds break the streak)
+    const streakBefore = this.bounceStreak;
     if (cloud.cloudType === 'storm') {
       this.bounceStreak = 0;
     } else {
@@ -493,7 +475,7 @@ export class CloudJumperGameScene extends BaseScene {
       case 'moving':
         body.setVelocityY(GAME_CONFIG.PLAYER.JUMP_VELOCITY * 0.8);
         this.playSound('jump');
-        this.score += GAME_CONFIG.SCORING.CLOUD_BONUS;
+        this.award(GAME_CONFIG.SCORING.CLOUD_BONUS);
         break;
 
       case 'disappearing':
@@ -528,23 +510,43 @@ export class CloudJumperGameScene extends BaseScene {
           this.unlockAchievement(ACHIEVEMENTS.SURVIVE_STORM);
         }
         // Visual feedback
-        this.player.setTint(0xff6666);
+        this.player.setTint(toNumber(TOKENS.error));
         this.time.delayedCall(200, () => this.player.clearTint());
+        this.hud.stormed(this.player.x, this.player.y + 16, streakBefore);
         break;
     }
 
+    // a touch lasting two frames shows its ring and sparks once
+    if (cloud.cloudType !== 'storm' && this.time.now - this.lastLandFx > 120) {
+      this.lastLandFx = this.time.now;
+      this.hud.landed(this.player.x, this.player.y + 16, CLOUD_TINTS[cloud.cloudType], this.bounceStreak);
+    }
+
     this.player.setTexture(this.playerSpriteMode ? 'player_sprite_idle' : 'player');
+  }
+
+  private award(points: number): void {
+    // not the countdown's bounces, nor a touch in the fade of a death
+    if (this.isCountingDown || this.isGameOver) return;
+    this.awarded += points;
+    this.score += points;
   }
 
   /**
    * Collect item
    */
   private collectItem(item: Collectible): void {
+    if (this.isGameOver) return;
+    // the overlap fires on every frame of the fade; a pickup counts once
+    const body = item.body as Phaser.Physics.Arcade.Body;
+    if (!body.enable) return;
+    body.enable = false;
     this.collectiblesCount++;
-    this.score += GAME_CONFIG.SCORING.COLLECTIBLE;
+    this.award(GAME_CONFIG.SCORING.COLLECTIBLE);
     this.playSound(SOUND_KEYS.COLLECTIBLE);
 
     // Visual effect
+    this.hud.pickedUp(item.collectType as PickupKind, item.x, item.y, GAME_CONFIG.SCORING.COLLECTIBLE);
     this.tweens.add({
       targets: item,
       scale: 1.5,
@@ -564,15 +566,16 @@ export class CloudJumperGameScene extends BaseScene {
   private hitObstacle(_obstacle: Obstacle): void {
     // Game over
     this.playSound('hit');
-    this.playerDeath();
+    this.playerDeath(true);
   }
 
   /**
    * Player death
    */
-  private playerDeath(): void {
+  private playerDeath(hit = false): void {
     if (this.isGameOver) return;
     this.isGameOver = true;
+    this.hud.died(this.player.x, this.player.y, hit);
 
     // R87.C4: Soft procedural sine-arpeggio via CLOUD_JUMPER_DEATH replaces
     // the previous GAME_OVER route (sfx_explosion_emp.mp3, Tom: "harrowing
@@ -580,7 +583,7 @@ export class CloudJumperGameScene extends BaseScene {
     // descent rather than a punitive explosion.
     this.playSound(SOUND_KEYS.CLOUD_JUMPER_DEATH);
     this.cameras.main.shake(200, 0.012);
-    this.cameras.main.flash(120, 255, 0, 0, false, undefined, undefined, 0.25);
+    this.cameras.main.flash(120, 255, 51, 102, false, undefined, undefined, 0.25);
 
     this.player.setTexture('player_dead');
     this.player.clearTint();
@@ -675,13 +678,6 @@ export class CloudJumperGameScene extends BaseScene {
   /**
    * Create a cloud
    */
-  private static readonly CLOUD_TINTS: Record<CloudType, number> = {
-    normal: MATRIX_COLORS.WHITE,
-    moving: 0x66ffff,
-    disappearing: 0xaaaaaa,
-    storm: 0xff6666,
-  };
-
   private createCloud(x: number, y: number, type: CloudType): Cloud {
     const spriteMode = this.game.registry.get('spriteMode') === true;
     const textureKey = spriteMode ? `cloud_sprite_${type}` : `cloud_${type}`;
@@ -695,8 +691,7 @@ export class CloudJumperGameScene extends BaseScene {
     const cloudBody = cloud.body as Phaser.Physics.Arcade.Body;
     if (spriteMode) {
       cloud.setDisplaySize(width, GAME_CONFIG.CLOUDS.HEIGHT);
-      const tint = CloudJumperGameScene.CLOUD_TINTS[type];
-      if (tint !== MATRIX_COLORS.WHITE) cloud.setTint(tint);
+      cloud.setTint(CLOUD_TINTS[type]);
       cloudBody.setSize(cloud.width, cloud.height);
     } else {
       cloud.setScale(width / 120, 1);
@@ -845,7 +840,6 @@ export class CloudJumperGameScene extends BaseScene {
     item.collectType = type;
     if (collectibleSpriteMode) {
       item.setScale(1.5);
-      item.setTint(MATRIX_COLORS.PRIMARY);
     }
     item.setDepth(6);
 
@@ -881,7 +875,9 @@ export class CloudJumperGameScene extends BaseScene {
     obstacle.speed = Phaser.Math.Between(50, 150);
     obstacle.setDepth(8);
     if (obstacleSpriteMode) {
-      obstacle.setTint(0xff3333);
+      // the orb's art is dark purple: filled, it reads as the danger it is
+      if (type === 'plane') obstacle.setTintFill(toNumber(TOKENS.error));
+      else obstacle.setTint(toNumber(TOKENS.error));
     }
 
     // Birds flap
@@ -914,6 +910,7 @@ export class CloudJumperGameScene extends BaseScene {
         );
         if (dist < 30 && dist > 10) {
           this.hadCloseCall = true;
+          this.hud.closeCall();
           this.unlockAchievement(ACHIEVEMENTS.CLOSE_CALL);
         }
       }
@@ -1036,11 +1033,19 @@ export class CloudJumperGameScene extends BaseScene {
    * Update UI
    */
   private updateUI(): void {
-    this.scoreText.setText(`SCORE: ${this.score}`);
-    this.distanceText.setText(`DISTANCE: ${Math.floor(this.distance)}m`);
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    this.hud.update({
+      score: this.score,
+      distance: this.distance,
+      streak: this.bounceStreak,
+      time: this.time.now,
+      x: this.player.x,
+      y: this.player.y,
+      // past the last cloud tops and still dropping
+      falling: !this.isGameOver && body.velocity.y > 0 && this.player.y > FALL_WARNING_Y,
+    });
 
     // Update player texture based on velocity
-    const body = this.player.body as Phaser.Physics.Arcade.Body;
     if (body.velocity.y > 100) {
       this.player.setTexture(this.playerSpriteMode ? 'player_sprite_fall' : 'player_fall');
     }
