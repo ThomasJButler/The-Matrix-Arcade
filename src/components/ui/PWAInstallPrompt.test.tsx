@@ -399,7 +399,7 @@ describe('PWAInstallPrompt', () => {
       expect(wrapper).toBeTruthy();
     });
 
-    it('has Matrix green border', () => {
+    it('heads the prompt with the kit plate, INSTALL NOW primary and LATER secondary', () => {
       render(<PWAInstallPrompt />);
 
       const mockEvent = new Event('beforeinstallprompt');
@@ -417,8 +417,9 @@ describe('PWAInstallPrompt', () => {
         vi.advanceTimersByTime(2000);
       });
 
-      const card = screen.getByText('INSTALL MATRIX ARCADE').closest('.border-green-500');
-      expect(card).toBeTruthy();
+      expect(screen.getByText('INSTALL MATRIX ARCADE').closest('.skin-plate')).toBeTruthy();
+      expect(screen.getByText('INSTALL NOW')).toHaveClass('skin-button-primary');
+      expect(screen.getByText('LATER')).toHaveClass('skin-button-secondary');
     });
   });
 

@@ -13,8 +13,12 @@
 
 import Phaser from 'phaser';
 import { BaseScene } from '../../../../../lib/phaser/scenes/BaseScene';
-import { SCENE_KEYS, MATRIX_COLORS, MATRIX_FONTS, SOUND_KEYS, REGISTRY_KEYS } from '../../../../../lib/phaser/types';
+import { SCENE_KEYS, MATRIX_FONTS, SOUND_KEYS, REGISTRY_KEYS } from '../../../../../lib/phaser/types';
 import { GAME_CONFIG, ACHIEVEMENTS } from '../config';
+import { TOKENS, toNumber } from '../../../../../lib/phaser/ui/tokens';
+import { createHud, type FroggerHud, type HudState, type Power } from '../hud';
+import { BACKDROP_ALPHA, COLOUR, DANGER, PICKUP_HEX } from '../look';
+import { burn, quietly } from '../quiet';
 
 /** Enemy sprite with movement data */
 interface Enemy extends Phaser.Physics.Arcade.Sprite {
@@ -32,6 +36,27 @@ interface Pill extends Phaser.Physics.Arcade.Sprite {
 
 /** Power-up types */
 type PowerUpType = 'bullet_time' | 'ghost' | 'shield' | 'magnet' | 'neo_mode';
+
+// a function: config.ts imports this file before GAME_CONFIG exists
+const powerMs = (type: PowerUpType): number => ({
+  bullet_time: GAME_CONFIG.POWERUPS.BULLET_TIME.DURATION,
+  ghost: GAME_CONFIG.POWERUPS.GHOST.DURATION,
+  shield: 1,
+  magnet: GAME_CONFIG.POWERUPS.MAGNET.DURATION,
+  neo_mode: GAME_CONFIG.POWERUPS.NEO_MODE.DURATION,
+})[type];
+
+const POWER_NAMES: Record<PowerUpType, string> = {
+  bullet_time: 'BULLET TIME',
+  ghost: 'GHOST',
+  shield: 'SHIELD',
+  magnet: 'MAGNET',
+  neo_mode: 'NEO MODE',
+};
+
+// the old HUD made five Texts in create() and the banner one per level
+const OLD_HUD_TEXTS = 5;
+const OLD_BANNER_TEXTS = 1;
 
 /** Active power-up state */
 interface ActivePowerUp {
@@ -64,7 +89,6 @@ export class FroggerGameScene extends BaseScene {
   private kungFuCharges = GAME_CONFIG.KUNG_FU.MAX_CHARGES;
   private kungFuTotalUsed = 0;
   private lastKungFuTime = 0;
-  private kungFuIcons: Phaser.GameObjects.Sprite[] = [];
 
   // Power-ups
   private activePowerUps: ActivePowerUp[] = [];
@@ -79,11 +103,10 @@ export class FroggerGameScene extends BaseScene {
   private deathEffects!: Phaser.GameObjects.Group;
 
   // UI
-  private scoreText!: Phaser.GameObjects.Text;
-  private distanceText!: Phaser.GameObjects.Text;
-  private powerUpDisplay!: Phaser.GameObjects.Container;
-  private comboText!: Phaser.GameObjects.Text;
-  private levelText!: Phaser.GameObjects.Text;
+  private hud!: FroggerHud;
+  // a soft ring under the frog and the points that rise off it
+  private halo!: Phaser.GameObjects.Graphics;
+  private pop!: Phaser.GameObjects.Text;
 
   // Lane visuals
   private laneGraphics!: Phaser.GameObjects.Graphics;
@@ -138,6 +161,7 @@ export class FroggerGameScene extends BaseScene {
     this.addFinishLineFly();
 
     this.rainGroup = this.addMatrixRain(25);
+    for (const drop of this.rainGroup.getChildren() as Phaser.GameObjects.Text[]) drop.setAlpha(drop.alpha * BACKDROP_ALPHA / 0.5);
 
     // Initialise game state
     this.score = 0;
@@ -242,6 +266,8 @@ export class FroggerGameScene extends BaseScene {
       dash.sprite.tilePositionX += GAME_CONFIG.PERSPECTIVE.LANE_DASH_SPEED * dash.direction * (delta / 1000);
     }
 
+    this.halo?.setPosition(this.player.x, this.player.y).setVisible(this.player.visible && this.player.alpha > 0.5);
+
     // During countdown, don't process gameplay
     if (this.isCountingDown) return;
 
@@ -266,6 +292,9 @@ export class FroggerGameScene extends BaseScene {
 
     // Check if player reached top
     this.checkProgress();
+
+    // the power-up bars drain every frame
+    this.updateUI();
 
     // Expose state for E2E tests
     this.exposeTestState({
@@ -310,10 +339,9 @@ export class FroggerGameScene extends BaseScene {
       const botIn = row < this.lanes.length - 1 ? this.laneInset(row + 1) : topIn;
 
       if (lane.type === 'safe') {
-        const colour = row === 0 ? GAME_CONFIG.LANE_COLORS.SAFE_ZONE : GAME_CONFIG.LANE_COLORS.START_ZONE;
-        this.laneGraphics.fillStyle(colour, 0.6);
+        this.laneGraphics.fillStyle(GAME_CONFIG.LANE_COLORS.SAFE_ZONE, 0.9);
       } else {
-        this.laneGraphics.fillStyle(GAME_CONFIG.LANE_COLORS.ROAD_SURFACE, 0.5);
+        this.laneGraphics.fillStyle(GAME_CONFIG.LANE_COLORS.ROAD_SURFACE, 0.9);
       }
 
       this.laneGraphics.beginPath();
@@ -336,10 +364,10 @@ export class FroggerGameScene extends BaseScene {
     const labelStyle = {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: '8px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
+      color: TOKENS.primary,
     };
 
-    const finishLabel = this.add.text(width / 2, this.laneYPos[0] + 6, 'FINISH', { ...labelStyle, color: MATRIX_COLORS.PRIMARY_HEX });
+    const finishLabel = this.add.text(width / 2, this.laneYPos[0] + 6, 'FINISH', labelStyle);
     finishLabel.setOrigin(0.5, 0);
     finishLabel.setAlpha(0.5);
     finishLabel.setDepth(2);
@@ -404,7 +432,7 @@ export class FroggerGameScene extends BaseScene {
         const key = Math.random() < 0.5 ? 'flower_ground_1' : 'flower_ground_2';
         const flower = this.add.image(tx + h / 2, y + h / 2, key);
         flower.setScale(flowerScale);
-        flower.setTint(MATRIX_COLORS.PRIMARY);
+        flower.setTint(COLOUR.primary);
         flower.setAlpha(0.25);
         flower.setDepth(1);
         this.safeZoneFlowers.push(flower);
@@ -423,6 +451,7 @@ export class FroggerGameScene extends BaseScene {
     this.flySprite.setDisplaySize(size, size);
     this.flySprite.setDepth(5);
     this.flySprite.setAlpha(0.8);
+    this.flySprite.setTint(COLOUR.primary);
 
     const sway = 40 * this.laneScale(0);
     this.tweens.add({
@@ -452,7 +481,7 @@ export class FroggerGameScene extends BaseScene {
       this.player.play('player_idle');
     }
     this.player.setDepth(10);
-    this.player.setTint(MATRIX_COLORS.PRIMARY);
+    this.player.setTint(COLOUR.light);
   }
 
   private applyPlayerPerspective(): void {
@@ -477,92 +506,69 @@ export class FroggerGameScene extends BaseScene {
   // ---------------------------------------------------------------------------
 
   private createUI(): void {
-    // Score
-    this.scoreText = this.add.text(10, 10, 'SCORE: 0', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '14px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    this.scoreText.setDepth(100);
-
-    // Distance
-    this.distanceText = this.add.text(10, 35, 'DISTANCE: 0', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '12px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    this.distanceText.setDepth(100);
-
-    // Level
-    this.levelText = this.add.text(GAME_CONFIG.WIDTH - 10, 35, 'LEVEL: 1', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '12px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    this.levelText.setOrigin(1, 0);
-    this.levelText.setDepth(100);
-
-    // Combo
-    this.comboText = this.add.text(10, 55, '', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '10px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    this.comboText.setDepth(100);
-
-    // Power-up display (top right)
-    this.powerUpDisplay = this.add.container(GAME_CONFIG.WIDTH - 10, 10);
-    this.powerUpDisplay.setDepth(100);
-
-    // Kung Fu charge icons (bottom left)
-    this.createKungFuDisplay();
+    // built off the seeded stream, which then takes the old Texts' draws
+    quietly(() => {
+      this.hud = createHud(this);
+      this.pop = this.add.text(0, 0, '', { fontFamily: MATRIX_FONTS.PRIMARY, fontSize: '10px', color: TOKENS.light })
+        .setOrigin(0.5, 1).setDepth(20).setVisible(false);
+    }, OLD_HUD_TEXTS);
+    this.halo = this.add.graphics().setDepth(9);
+    this.halo.fillStyle(COLOUR.primary, 0.18).fillEllipse(0, 0, 56, 40);
+    this.halo.lineStyle(2, COLOUR.light, 0.5).strokeEllipse(0, 0, 56, 40);
+    this.halo.setPosition(this.player.x, this.player.y);
   }
 
-  private createKungFuDisplay(): void {
-    this.kungFuIcons = [];
-    // R86.F3 — Kung Fu HUD relocated from the bottom-left (baseY = HEIGHT-35)
-    // into the top-left HUD stack alongside Score / Distance / Combo.
-    //
-    // Why: at the old bottom position the 3 icons rendered with their centres
-    // at y=577 (24×24, default origin 0.5/0.5) so their bottom edges sat at
-    // y=589 — only 11px clear of the 600-tall canvas floor, which inside the
-    // iPod portal bezel read as "cut off" per Tom's R86 playtest. The 7px
-    // label also sat at y=551 inside the player's START safe row (y=512-592),
-    // fusing visually with the lane background and the player sprite.
-    //
-    // Top-left gutter is safe: Frogger's 25° perspective taper leaves the
-    // x<120 strip dark through rows 0-2 (lane inset ≥120px), the same gutter
-    // Score/Distance/Combo already live in, so this placement doesn't obscure
-    // traffic and matches Tom's "needs moving up visually" note.
-    const baseX = 10;
-    const iconY = 95;
-    const labelY = iconY - 20;
+  // a ring that opens and fades where something happened
+  private ring(x: number, y: number, colour: number, size = 12, grow = 3, ms = 300): void {
+    const ring = this.add.graphics();
+    ring.lineStyle(3, colour, 1);
+    ring.strokeCircle(0, 0, size);
+    ring.x = x;
+    ring.y = y;
+    ring.setDepth(15);
+    this.tweens.add({ targets: ring, scaleX: grow, scaleY: grow, alpha: 0, duration: ms, onComplete: () => ring.destroy() });
+  }
 
-    const label = this.add.text(baseX, labelY, 'KUNG FU [K]', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '10px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
-    });
-    label.setAlpha(0.8);
-    label.setDepth(100);
-
-    for (let i = 0; i < GAME_CONFIG.KUNG_FU.MAX_CHARGES; i++) {
-      const icon = this.add.sprite(baseX + 14 + i * 28, iconY, 'kung_fu_icon');
-      icon.setDepth(100);
-      this.kungFuIcons.push(icon);
+  // eight dashes thrown out from a point, in one colour
+  private burst(x: number, y: number, colour: number, reach = 48, ms = 400): void {
+    for (let i = 0; i < 8; i++) {
+      const bit = this.add.graphics();
+      bit.fillStyle(colour, 1);
+      bit.fillCircle(0, 0, 3);
+      bit.x = x;
+      bit.y = y;
+      bit.setDepth(15);
+      const angle = (i / 8) * Math.PI * 2;
+      this.tweens.add({ targets: bit, x: x + Math.cos(angle) * reach, y: y + Math.sin(angle) * reach, alpha: 0, duration: ms, onComplete: () => bit.destroy() });
     }
   }
 
-  private updateKungFuDisplay(): void {
-    this.kungFuIcons.forEach((icon, i) => {
-      if (i < this.kungFuCharges) {
-        icon.setTexture('kung_fu_icon');
-        icon.setAlpha(1);
-      } else {
-        icon.setTexture('kung_fu_icon_empty');
-        icon.setAlpha(0.3);
-      }
-    });
+  // the points just scored rise off the frog
+  private showPoints(points: number): void {
+    if (!this.pop || !this.player) return;
+    this.tweens.killTweensOf?.(this.pop);
+    this.pop.setText(`+${points}`).setPosition(this.player.x, this.player.y - 20).setAlpha(1).setVisible(true);
+    this.tweens.add({ targets: this.pop, y: this.player.y - 44, alpha: 0, duration: 600, ease: 'Quad.easeOut' });
+  }
+
+  private hudState(): HudState {
+    const now = this.time.now;
+    const powers: Power[] = this.activePowerUps.map((p) => ({
+      type: p.type,
+      ms: p.endTime - now,
+      left: Math.min(1, Math.max(0, (p.endTime - now) / powerMs(p.type))),
+    }));
+    if (this.shieldHits > 0) powers.push({ type: 'shield', left: 1, ms: Infinity });
+    return {
+      score: this.score,
+      distance: this.maxDistance * 100,
+      combo: this.combo,
+      multiplier: this.getComboMultiplier(),
+      level: this.level,
+      charges: this.kungFuCharges,
+      powers,
+      time: now,
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -637,6 +643,7 @@ export class FroggerGameScene extends BaseScene {
       this.player.play('player_hop');
     }
     this.playSound(SOUND_KEYS.FROGGER_MOVE);
+    this.ring(this.player.x, this.player.y, COLOUR.primary, 10, 2.2, 220);
 
     this.tweens.add({
       targets: this.player,
@@ -716,7 +723,7 @@ export class FroggerGameScene extends BaseScene {
       this.shieldHits--;
       this.playSound('hit');
       this.createShieldBreakEffect();
-      this.removePowerUpFromDisplay('shield');
+      this.hud.say('SHIELD SAVED YOU', TOKENS.accent);
       this.unlockAchievement(ACHIEVEMENTS.SHIELD_SAVE);
       return;
     }
@@ -746,23 +753,8 @@ export class FroggerGameScene extends BaseScene {
   }
 
   private createEnemyDestroyEffect(x: number, y: number): void {
-    for (let i = 0; i < 8; i++) {
-      const particle = this.add.graphics();
-      particle.fillStyle(MATRIX_COLORS.CYAN, 1);
-      particle.fillCircle(0, 0, 3);
-      particle.x = x;
-      particle.y = y;
-
-      const angle = (i / 8) * Math.PI * 2;
-      this.tweens.add({
-        targets: particle,
-        x: x + Math.cos(angle) * 60,
-        y: y + Math.sin(angle) * 60,
-        alpha: 0,
-        duration: 400,
-        onComplete: () => particle.destroy(),
-      });
-    }
+    this.ring(x, y, COLOUR.light, 10, 3, 300);
+    this.burst(x, y, DANGER, 60, 400);
   }
 
   private updateNeoFlash(delta: number): void {
@@ -771,7 +763,7 @@ export class FroggerGameScene extends BaseScene {
     this.neoFlashTimer += delta;
     if (this.neoFlashTimer > 100) {
       this.neoFlashTimer = 0;
-      const colours = [MATRIX_COLORS.PRIMARY, MATRIX_COLORS.CYAN, MATRIX_COLORS.WHITE, MATRIX_COLORS.YELLOW];
+      const colours = [COLOUR.primary, COLOUR.accent, COLOUR.light, COLOUR.warning];
       const colour = colours[Math.floor(Math.random() * colours.length)];
       this.player.setTint(colour);
     }
@@ -814,7 +806,7 @@ export class FroggerGameScene extends BaseScene {
     this.playSound(SOUND_KEYS.KUNG_FU_HIT);
     this.cameras.main.shake(80, 0.006);
     this.addScore(50);
-    this.updateKungFuDisplay();
+    this.hud.say('KUNG FU  +50', TOKENS.warning, 1000);
 
     if (this.kungFuTotalUsed >= GAME_CONFIG.KUNG_FU.MAX_CHARGES) {
       this.unlockAchievement(ACHIEVEMENTS.KUNG_FU_MASTER);
@@ -823,7 +815,7 @@ export class FroggerGameScene extends BaseScene {
 
   private createKungFuEffect(x: number, y: number): void {
     const circle = this.add.graphics();
-    circle.lineStyle(3, MATRIX_COLORS.YELLOW, 1);
+    circle.lineStyle(3, COLOUR.warning, 1);
     circle.strokeCircle(0, 0, 10);
     circle.x = x;
     circle.y = y;
@@ -847,8 +839,11 @@ export class FroggerGameScene extends BaseScene {
     if (this.isGameOver) return;
     this.isGameOver = true;
 
-    this.player.setTint(MATRIX_COLORS.RED);
+    this.player.setTint(DANGER);
     this.playSound(SOUND_KEYS.FROGGER_DEATH);
+    this.burst(this.player.x, this.player.y, DANGER, 56, 500);
+    this.ring(this.player.x, this.player.y, DANGER, 14, 3, 500);
+    this.hud.say(enemy ? `HIT BY ${enemy.enemyType.toUpperCase()}` : 'GAME OVER', TOKENS.error, 3000);
 
     this.tweens.add({
       targets: this.player,
@@ -870,7 +865,7 @@ export class FroggerGameScene extends BaseScene {
     });
 
     this.cameras.main.shake(200, 0.012);
-    this.cameras.main.flash(120, 255, 0, 0, false, undefined, undefined, 0.25);
+    this.cameras.main.flash(120, 255, 51, 102, false, undefined, undefined, 0.25);
   }
 
   // ---------------------------------------------------------------------------
@@ -879,6 +874,7 @@ export class FroggerGameScene extends BaseScene {
 
   private collectPill(pill: Pill): void {
     const pillType = pill.pillType;
+    this.ring(pill.x, pill.y, toNumber(PICKUP_HEX[pillType]), 10, 2.5, 300);
     pill.destroy();
 
     if (pillType === 'red') {
@@ -895,6 +891,7 @@ export class FroggerGameScene extends BaseScene {
       this.activatePowerUp('neo_mode', GAME_CONFIG.POWERUPS.NEO_MODE.DURATION);
       this.neoDestroyCount = 0;
       this.playSound('powerup');
+      this.hud.say('NEO MODE', TOKENS.primary);
     } else {
       this.grantRandomPowerUp();
       this.playSound('powerup');
@@ -904,6 +901,7 @@ export class FroggerGameScene extends BaseScene {
   private grantRandomPowerUp(): void {
     const types: PowerUpType[] = ['bullet_time', 'ghost', 'shield', 'magnet'];
     const type = types[Phaser.Math.Between(0, types.length - 1)];
+    this.hud.say(POWER_NAMES[type], TOKENS.accent);
 
     switch (type) {
       case 'bullet_time':
@@ -918,7 +916,6 @@ export class FroggerGameScene extends BaseScene {
         break;
       case 'shield':
         this.shieldHits = GAME_CONFIG.POWERUPS.SHIELD.HITS;
-        this.addPowerUpToDisplay('shield');
         this.playSound('powerupShield');
         break;
       case 'magnet':
@@ -936,7 +933,6 @@ export class FroggerGameScene extends BaseScene {
       endTime: this.time.now + duration,
     });
 
-    this.addPowerUpToDisplay(type);
   }
 
   private hasPowerUp(type: PowerUpType): boolean {
@@ -948,35 +944,10 @@ export class FroggerGameScene extends BaseScene {
     this.activePowerUps = this.activePowerUps.filter((p) => p.endTime > time);
 
     expired.forEach((p) => {
-      this.removePowerUpFromDisplay(p.type);
       if (p.type === 'neo_mode') {
-        this.player.setTint(MATRIX_COLORS.PRIMARY);
+        this.player.setTint(COLOUR.light);
       }
     });
-  }
-
-  private addPowerUpToDisplay(type: PowerUpType | 'shield'): void {
-    const existing = this.powerUpDisplay.getByName(type);
-    if (existing) return;
-
-    const index = this.powerUpDisplay.length;
-    const icon = this.add.sprite(-40 * index - 16, 16, `powerup_${type}`);
-    icon.setName(type);
-    this.powerUpDisplay.add(icon);
-  }
-
-  private removePowerUpFromDisplay(type: PowerUpType | 'shield'): void {
-    const icon = this.powerUpDisplay.getByName(type);
-    if (icon) {
-      icon.destroy();
-      let index = 0;
-      this.powerUpDisplay.each((child: Phaser.GameObjects.GameObject) => {
-        if (child instanceof Phaser.GameObjects.Sprite) {
-          child.x = -40 * index - 16;
-          index++;
-        }
-      });
-    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1059,6 +1030,7 @@ export class FroggerGameScene extends BaseScene {
       enemy.setAngle(GAME_CONFIG.PERSPECTIVE.VEHICLE_ROTATION_DEG * (1 - perspScale));
     }
 
+    enemy.setDepth(6);
     if (enemy.body) {
       this.applyEnemyBody(enemy, lane.row);
     }
@@ -1070,10 +1042,11 @@ export class FroggerGameScene extends BaseScene {
 
     if (isChaser) {
       enemy.verticalSpeed = GAME_CONFIG.DIFFICULTY.CHASING_AGENT_VERTICAL_SPEED;
-      enemy.setTint(0xff3333);
+      enemy.setTint(DANGER);
     } else if (!useVehicle) {
       enemy.verticalSpeed = 0;
-      enemy.setTint(enemyType === 'agent' ? MATRIX_COLORS.PRIMARY : 0xff6600);
+      // the robot art is dark under a tint, so it is filled flat
+      enemy.setTintFill(DANGER);
     } else {
       enemy.verticalSpeed = 0;
     }
@@ -1152,6 +1125,7 @@ export class FroggerGameScene extends BaseScene {
 
     pill.setActive(true);
     pill.setVisible(true);
+    pill.setDepth(5);
     pill.pillType = pillType;
 
     this.tweens.add({
@@ -1327,28 +1301,9 @@ export class FroggerGameScene extends BaseScene {
   }
 
   private showLevelUpText(): void {
-    const text = this.add.text(
-      GAME_CONFIG.WIDTH / 2,
-      GAME_CONFIG.HEIGHT / 2,
-      `LEVEL ${this.level}`,
-      {
-        fontFamily: MATRIX_FONTS.PRIMARY,
-        fontSize: '32px',
-        color: MATRIX_COLORS.CYAN_HEX,
-      }
-    );
-    text.setOrigin(0.5);
-    text.setDepth(200);
-
-    this.tweens.add({
-      targets: text,
-      alpha: 0,
-      y: GAME_CONFIG.HEIGHT / 2 - 50,
-      scale: 1.5,
-      duration: 1000,
-      ease: 'Quad.easeOut',
-      onComplete: () => text.destroy(),
-    });
+    this.hud.say(`LEVEL ${this.level}  +${GAME_CONFIG.SCORING.CROSS_BONUS}`, TOKENS.accent, 1500);
+    // the old banner was a new Text, and the seeded traffic counts its draws
+    burn(OLD_BANNER_TEXTS);
   }
 
   // ---------------------------------------------------------------------------
@@ -1357,6 +1312,7 @@ export class FroggerGameScene extends BaseScene {
 
   private addScore(points: number): void {
     this.score += points;
+    this.showPoints(points);
     this.updateUI();
   }
 
@@ -1387,17 +1343,7 @@ export class FroggerGameScene extends BaseScene {
   }
 
   private updateUI(): void {
-    this.scoreText.setText(`SCORE: ${this.score}`);
-    this.distanceText.setText(`DISTANCE: ${this.maxDistance * 100}`);
-    this.levelText.setText(`LEVEL: ${this.level}`);
-
-    if (this.combo > 0) {
-      const mult = this.getComboMultiplier();
-      this.comboText.setText(`COMBO: ${this.combo}x${mult}`);
-      this.comboText.setVisible(true);
-    } else {
-      this.comboText.setVisible(false);
-    }
+    this.hud.update(this.hudState());
   }
 
   // ---------------------------------------------------------------------------
@@ -1410,7 +1356,7 @@ export class FroggerGameScene extends BaseScene {
 
     for (let i = 0; i < 10; i++) {
       const particle = this.add.graphics();
-      particle.fillStyle(MATRIX_COLORS.PRIMARY, 1);
+      particle.fillStyle(COLOUR.accent, 1);
       particle.fillCircle(0, 0, 4);
       particle.x = x;
       particle.y = y;
@@ -1457,7 +1403,7 @@ export class FroggerGameScene extends BaseScene {
     }
     const avail = rows * GAME_CONFIG.CELL_SIZE;
     const norm = avail / total;
-    let y = 16;
+    let y = GAME_CONFIG.LANE_TOP;
     for (let r = 0; r < rows; r++) {
       this.laneH[r] = heights[r] * norm;
       this.laneYPos[r] = y;
@@ -1477,7 +1423,7 @@ export class FroggerGameScene extends BaseScene {
     if (this.laneYPos?.length > 0) {
       return this.laneYPos[row] + this.laneH[row] / 2;
     }
-    return row * GAME_CONFIG.CELL_SIZE + GAME_CONFIG.CELL_SIZE / 2 + 16;
+    return row * GAME_CONFIG.CELL_SIZE + GAME_CONFIG.CELL_SIZE / 2 + GAME_CONFIG.LANE_TOP;
   }
 
   // ---------------------------------------------------------------------------
@@ -1493,7 +1439,6 @@ export class FroggerGameScene extends BaseScene {
     }
 
     this.activePowerUps = [];
-    this.kungFuIcons = [];
 
     this.enemies.clear(true, true);
     this.pills.clear(true, true);
@@ -1501,11 +1446,8 @@ export class FroggerGameScene extends BaseScene {
     this.rainGroup?.destroy(true);
     this.rainGroup = undefined!;
 
-    this.scoreText.destroy();
-    this.distanceText.destroy();
-    this.comboText.destroy();
-    this.levelText.destroy();
-    this.powerUpDisplay.destroy();
+    this.pop?.destroy();
+    this.halo?.destroy();
     this.laneGraphics.destroy();
 
     this.safeZoneFlowers.forEach(f => f.destroy());

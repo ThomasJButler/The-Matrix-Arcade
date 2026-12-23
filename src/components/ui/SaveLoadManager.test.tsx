@@ -340,9 +340,9 @@ describe('SaveLoadManager', () => {
       expect(container.querySelector('.bg-black\\/90')).toBeTruthy();
     });
 
-    it('has green border on modal', () => {
-      const { container } = render(<SaveLoadManager {...defaultProps} />);
-      expect(container.querySelector('.border-green-500')).toBeTruthy();
+    it('frames the modal in the kit dialog panel', () => {
+      render(<SaveLoadManager {...defaultProps} />);
+      expect(screen.getByRole('dialog')).toHaveClass('skin-panel-dialog');
     });
 
     it('uses monospace font', () => {
@@ -450,4 +450,16 @@ describe('SaveLoadManager - Error State', () => {
 
   // Same limitation as loading state test — see note above.
   it.todo('displays error message when save data fails to load (requires DI refactor)');
+});
+
+describe('SaveLoadManager wears the kit', () => {
+  it('puts its title in the strip, close on the close box, Save Now primary and the rest secondary', () => {
+    render(<SaveLoadManager isOpen onClose={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: 'SAVE DATA MANAGER' }).closest('.kit-dialog__title')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Close save data manager' })).toHaveClass('kit-dialog__close');
+    expect(screen.getByRole('button', { name: /Save Now/ })).toHaveClass('skin-button-primary');
+    const secondary = [/Export/, /Clear All/, /Restore Backup/].map((name) => screen.getByRole('button', { name }));
+    expect(secondary.filter((b) => !b.classList.contains('skin-button-secondary'))).toEqual([]);
+    expect(screen.getByText('Import').closest('label')).toHaveClass('skin-button-secondary');
+  });
 });

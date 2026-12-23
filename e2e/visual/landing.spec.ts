@@ -1,4 +1,8 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/arcade.fixture';
+
+// framer leaves an entry's transform at none once it has landed
+const settled = (page: Page) => page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('[style*="transform"]')].every((el) => el.style.transform === 'none'));
 
 /**
  * Landing page (game grid) visual + structural baselines.
@@ -10,6 +14,7 @@ test.describe('Landing page', () => {
     const cards = arcadePage.locator('[role="button"][aria-label^="Play "]');
     await expect(cards).toHaveCount(12);
     await expect(arcadePage).toHaveTitle(/Matrix|Arcade/i);
+    await settled(arcadePage);
     await expect(arcadePage).toHaveScreenshot('landing-full.png', { fullPage: true });
   });
 
@@ -34,6 +39,7 @@ test.describe('Landing page', () => {
     // Filtering should reduce visible cards.
     const cards = arcadePage.locator('[role="button"][aria-label^="Play "]');
     await expect(cards.first()).toBeVisible();
+    await settled(arcadePage);
     await expect(arcadePage.locator('section').nth(1)).toHaveScreenshot('landing-arcade-filter.png');
   });
 
@@ -52,4 +58,40 @@ test.describe('Landing page', () => {
     await expect(arcadePage.locator('[role="toolbar"][aria-label^="Game navigation wheel"]')).toBeVisible();
     await expect(arcadePage).toHaveScreenshot('portal-from-landing.png');
   });
+
+  for (const [width, height] of [[1280, 800], [1440, 900]]) {
+    test(`cards are 44 px targets, in the kit's panel and display face at ${width}`, async ({ arcadePage }) => {
+      await arcadePage.setViewportSize({ width, height });
+      const cards = arcadePage.locator('[role="button"][aria-label^="Play "]');
+      await expect(cards).toHaveCount(12);
+      const looks = await cards.evaluateAll((els) => els.map((el) => ({
+        height: el.getBoundingClientRect().height,
+        border: getComputedStyle(el).borderImageSource,
+        title: getComputedStyle(el.querySelector('h3')!).fontFamily,
+      })));
+      for (const look of looks) {
+        expect(look.height).toBeGreaterThanOrEqual(44);
+        expect(look.border).toContain('panel-modal.png');
+        expect(look.title).toContain('Press Start 2P');
+      }
+    });
+
+    test(`Tab walks all twelve cards in page order, each ringed in mint, and Enter opens the last at ${width}`, async ({ arcadePage }) => {
+      await arcadePage.setViewportSize({ width, height });
+      const cards = arcadePage.locator('[role="button"][aria-label^="Play "]');
+      await expect(cards.first()).toHaveAttribute('aria-label', 'Play CTRL-S | The World');
+      await expect(cards.last()).toHaveAttribute('aria-label', 'Play Code Breaker');
+      // a real Tab from the last filter pill, so the ring is the keyboard's
+      await arcadePage.locator('button[aria-pressed]').last().focus();
+      for (let i = 0; i < 12; i++) {
+        await arcadePage.keyboard.press('Tab');
+        await expect(cards.nth(i)).toBeFocused();
+        await expect(cards.nth(i)).toHaveCSS('outline-color', 'rgb(0, 255, 170)');
+        await expect(cards.nth(i)).toHaveCSS('outline-style', 'solid');
+      }
+      await arcadePage.keyboard.press('Enter');
+      await expect.poll(() => arcadePage.evaluate(() => document.body.dataset.portalGameId)).toBe('code-breaker');
+      await expect.poll(() => arcadePage.evaluate(() => document.body.dataset.portalReady)).toBe('true');
+    });
+  }
 });

@@ -9,6 +9,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { AnimatePresence } from 'framer-motion';
 import './styles/theme.css';
 import './styles/animations.css';
+import './styles/skin.css';
 import {
   Monitor,
   Gamepad2,
@@ -81,6 +82,8 @@ function App() {
     }
   });
   const [showLandingPage, setShowLandingPage] = useState(true);
+  // the grid marks the game last open, but not before anything has been
+  const [hasOpenedGame, setHasOpenedGame] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
   const [showHighScores, setShowHighScores] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
@@ -412,6 +415,19 @@ function App() {
     playSFX('score');
   }, [playSFX]);
 
+  // each Phaser scene exits on ESC itself, and skips a prevented key
+  const keptFromGame = useRef<KeyboardEvent | null>(null);
+  useEffect(() => {
+    const keepFromGame = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (!e.repeat && !document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault();
+      keptFromGame.current = e;
+    };
+    window.addEventListener('keydown', keepFromGame, true);
+    return () => window.removeEventListener('keydown', keepFromGame, true);
+  }, []);
+
   /**
    * @listens isPlaying, achievementManager, playSFX, showMobileWarning, playBackgroundMP3, handlePrevious, handleNext, toggleMute
    * Global keyboard shortcuts: ESC (exit), Arrow keys (navigate), Enter (play), A (achievements), V (mute)
@@ -427,10 +443,20 @@ function App() {
         achievementManager.toggleDisplay();
       }
       
-      // ESC key to exit games — resume landing BGM
-      if (e.key === 'Escape' && isPlaying) {
-        e.preventDefault();
-        handleExitGame();
+      // an open window takes ESC, and only a fresh press exits the game
+      if (e.key === 'Escape') {
+        if (keptFromGame.current === e) {
+          setShowInstructions(false);
+          setShowHighScores(false);
+          setShowAbout(false);
+          setShowScoreboard(false);
+          setShowSaveManager(false);
+          setShowAudioSettings(false);
+          achievementManager.closeDisplay();
+        } else if (isPlaying) {
+          e.preventDefault();
+          handleExitGame();
+        }
       }
       
       // Arrow keys for game navigation (when not playing)
@@ -506,19 +532,11 @@ function App() {
         e.preventDefault();
         setShowAbout(prev => !prev);
       }
-
-      // ESC also closes modals
-      if (e.key === 'Escape' && !isPlaying) {
-        if (showInstructions) { setShowInstructions(false); e.preventDefault(); }
-        if (showHighScores) { setShowHighScores(false); e.preventDefault(); }
-        if (showAbout) { setShowAbout(false); e.preventDefault(); }
-        if (showScoreboard) { setShowScoreboard(false); e.preventDefault(); }
-      }
     };
 
     window.addEventListener('keydown', handleKeyPress);
     return () => window.removeEventListener('keydown', handleKeyPress);
-  }, [isPlaying, achievementManager, playSFX, showMobileWarning, playBackgroundMP3, stopBackgroundMP3, handlePrevious, handleNext, toggleMute, trackPlayTime, checkNightOwlAchievement, checkDedicatedAchievement, selectedGame, showInstructions, showHighScores, showAbout, showScoreboard, games, handleExitGame]);
+  }, [isPlaying, achievementManager, playSFX, showMobileWarning, playBackgroundMP3, stopBackgroundMP3, handlePrevious, handleNext, toggleMute, trackPlayTime, checkNightOwlAchievement, checkDedicatedAchievement, selectedGame, games, handleExitGame]);
 
   // E2E ready markers — let Playwright wait on these instead of arbitrary settle delays.
   useEffect(() => {
@@ -546,7 +564,7 @@ function App() {
       <header
         className="relative border-b border-green-500/50 p-2 lg:p-3 overflow-hidden backdrop-blur-sm"
       >
-        <div className="max-w-7xl mx-auto flex items-center justify-between relative z-10">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-y-2 relative z-10">
           <div className="flex items-center gap-4">
             <div className="relative group">
               <Monitor className="w-8 h-8 relative z-10" />
@@ -559,11 +577,11 @@ function App() {
               rel="noopener noreferrer"
               className="flex items-center gap-2 text-sm hover:text-green-400 transition-colors group"
             >
-              <h1 className="text-xl lg:text-2xl font-bold tracking-wider group-hover:text-green-400 transition-colors phosphor-glow" style={{ fontFamily: 'var(--matrix-font-title)' }}>
+              <h1 className="text-lg sm:text-xl lg:text-2xl whitespace-nowrap font-bold tracking-wider group-hover:text-green-400 transition-colors phosphor-glow" style={{ fontFamily: 'var(--matrix-font-title)' }}>
                 THE MATRIX ARCADE
               </h1>
               <p className="text-xs text-green-400 tracking-widest hidden sm:block">
-                SYSTEM v2.0
+                SYSTEM v3.0
               </p>
             </a>
             </div>
@@ -698,7 +716,7 @@ function App() {
       >
         <div className="max-w-7xl mx-auto flex items-center justify-between relative z-10">
           <div className="font-mono text-xs lg:text-sm flex items-center gap-2 lg:gap-4">
-            <p className="tracking-wider hidden lg:block">THE MATRIX ARCADE v2.0</p>
+            <p className="tracking-wider hidden lg:block">THE MATRIX ARCADE v3.0</p>
             <div className="h-4 w-px bg-green-500/30 hidden lg:block"></div>
             <p className="text-green-400">TAKE THE RED PILL!</p>
           </div>
@@ -731,8 +749,10 @@ function App() {
           <LandingPage
             onSelectGame={(index) => {
               setSelectedGame(index);
+              setHasOpenedGame(true);
               setShowLandingPage(false);
             }}
+            selectedIndex={hasOpenedGame ? selectedGame : undefined}
             onClose={() => setShowLandingPage(false)}
             onShowScoreboard={() => setShowScoreboard(true)}
           />

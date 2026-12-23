@@ -8,6 +8,7 @@
 import Phaser from 'phaser';
 import { BaseScene } from './BaseScene';
 import { SCENE_KEYS, MATRIX_COLORS, MATRIX_FONTS } from '../types';
+import { loadUi, readyUi } from '../ui/boot';
 
 export interface BootSceneConfig {
   /** Scene key for this boot scene */
@@ -31,6 +32,8 @@ export class BootScene extends BaseScene {
   preload(): void {
     this.createLoadingScreen();
     this.setupLoadingEvents();
+    // here, not in loadCommonAssets(): 11 games override that without super
+    loadUi(this);
     this.loadCommonAssets();
 
     // Call subclass asset loading
@@ -43,7 +46,7 @@ export class BootScene extends BaseScene {
     // Check if we should skip menu and auto-start
     const autoStart = this.getAutoStart();
     const targetScene = autoStart ? SCENE_KEYS.GAME : this.nextScene;
-    this.scene.start(targetScene);
+    readyUi(this, () => this.scene.start(targetScene));
   }
 
   /**

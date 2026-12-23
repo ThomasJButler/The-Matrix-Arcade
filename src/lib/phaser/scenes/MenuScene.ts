@@ -7,7 +7,9 @@
 
 import Phaser from 'phaser';
 import { BaseScene } from './BaseScene';
-import { SCENE_KEYS, MATRIX_COLORS, MATRIX_FONTS } from '../types';
+import { SCENE_KEYS, MATRIX_COLORS } from '../types';
+import { button } from '../ui/button';
+import { TOKENS } from '../ui/tokens';
 
 export interface MenuSceneConfig {
   /** Scene key for this menu scene */
@@ -46,7 +48,7 @@ export class MenuScene extends BaseScene {
     this.createMatrixText(centerX, height * 0.25, this.title, 32);
 
     // Subtitle
-    this.createMatrixText(centerX, height * 0.4, this.subtitle, 12, MATRIX_COLORS.CYAN_HEX);
+    this.createMatrixText(centerX, height * 0.4, this.subtitle, 12, TOKENS.accent);
 
     // Start button — dropped from 0.60 → shared BaseScene ratio (R83.G4) so the
     // button stops overlapping the conventional 0.52–0.64 instruction band
@@ -81,54 +83,12 @@ export class MenuScene extends BaseScene {
    * Create interactive start button
    */
   protected createStartButton(x: number, y: number): Phaser.GameObjects.Container {
-    const container = this.add.container(x, y);
-
-    // Button background
-    const bg = this.add.graphics();
-    bg.fillStyle(MATRIX_COLORS.DARK_GREEN, 1);
-    bg.fillRoundedRect(-80, -25, 160, 50, 8);
-    bg.lineStyle(2, MATRIX_COLORS.PRIMARY, 1);
-    bg.strokeRoundedRect(-80, -25, 160, 50, 8);
-
-    // Button text
-    const text = this.add.text(0, 0, 'START', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '18px',
-      color: MATRIX_COLORS.PRIMARY_HEX,
+    const start = button(this, { kind: 'primary', x, y, w: 200, h: 40, label: 'START', onClick: () => this.startGame() });
+    // tab gives START keyboard focus, which shows its hover frame
+    this.waitForKeyboard(() => {
+      this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.TAB).on('down', () => start.setFocused(true));
     });
-    text.setOrigin(0.5);
-
-    container.add([bg, text]);
-
-    // Make interactive
-    const hitArea = new Phaser.Geom.Rectangle(-80, -25, 160, 50);
-    container.setInteractive(hitArea, Phaser.Geom.Rectangle.Contains);
-
-    // Hover effect
-    container.on('pointerover', () => {
-      bg.clear();
-      bg.fillStyle(MATRIX_COLORS.PRIMARY, 0.3);
-      bg.fillRoundedRect(-80, -25, 160, 50, 8);
-      bg.lineStyle(3, MATRIX_COLORS.PRIMARY, 1);
-      bg.strokeRoundedRect(-80, -25, 160, 50, 8);
-      text.setColor(MATRIX_COLORS.WHITE_HEX);
-    });
-
-    container.on('pointerout', () => {
-      bg.clear();
-      bg.fillStyle(MATRIX_COLORS.DARK_GREEN, 1);
-      bg.fillRoundedRect(-80, -25, 160, 50, 8);
-      bg.lineStyle(2, MATRIX_COLORS.PRIMARY, 1);
-      bg.strokeRoundedRect(-80, -25, 160, 50, 8);
-      text.setColor(MATRIX_COLORS.PRIMARY_HEX);
-    });
-
-    // Click to start
-    container.on('pointerdown', () => {
-      this.startGame();
-    });
-
-    return container;
+    return start;
   }
 
   /**

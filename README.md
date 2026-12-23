@@ -41,8 +41,8 @@ Live: [https://the-matrix-arcade.vercel.app/](https://the-matrix-arcade.vercel.a
 ## Installation
 
 ```bash
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
 ## Games
@@ -61,14 +61,14 @@ React 18, TypeScript, Vite, Tailwind CSS, Framer Motion, Vitest, PWA (vite-plugi
 ## Development
 
 ```bash
-npm run dev           # Start dev server
-npm run build         # Production build
-npm run preview       # Preview build
-npm run lint          # Run ESLint
-npm test              # Run tests
-npm run test:ui       # Vitest UI
-npm run test:coverage # Coverage report
-npm run test:visual   # Playwright visual test
+bun run dev           # Start dev server
+bun run build         # Production build
+bun run preview       # Preview build
+bun run lint          # Run ESLint
+bun run test          # Run tests
+bun run test:ui       # Vitest UI
+bun run test:coverage # Coverage report
+bun run test:visual   # Playwright visual test
 ```
 
 ## Features

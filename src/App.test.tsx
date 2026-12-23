@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitForElementToBeRemoved } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, waitForElementToBeRemoved } from '@testing-library/react';
 import App from './App';
 
 // Create mock objects
@@ -147,7 +147,7 @@ describe('App Component', () => {
 
   it('displays correct version number', () => {
     render(<App />);
-    const versionText = screen.getByText(/SYSTEM v2.0/);
+    const versionText = screen.getByText(/SYSTEM v3.0/);
     expect(versionText).toBeInTheDocument();
   });
 
@@ -176,6 +176,15 @@ describe('App Component', () => {
     // AudioSettings modal should be rendered (it receives isOpen prop)
     // The button should be in the document and clickable
     expect(settingsButton).toBeInTheDocument();
+  });
+
+  it('marks no card on the grid until a game is opened, then the game last open', async () => {
+    render(<App />);
+    const current = () => screen.queryAllByRole('button', { name: /^Play / }).filter((c) => c.getAttribute('aria-current') === 'true');
+    expect(current()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Play Matrix Snake' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'View all games' }));
+    await waitFor(() => expect(current().map((c) => c.getAttribute('aria-label'))).toEqual(['Play Matrix Snake']));
   });
 
   it('handles keyboard navigation', () => {
@@ -242,14 +251,14 @@ describe('App Component', () => {
   it('shows correct keyboard hints', () => {
     render(<App />);
     
-    expect(screen.getByText('←→ NAVIGATE • ↑ MENU • ↓ SCORES • ENTER PLAY • ESC EXIT')).toBeInTheDocument();
-    expect(screen.getByText(/1-9 JUMP.*HOME\/END.*SWIPE WHEEL.*I\/H\/A Keys/)).toBeInTheDocument();
+    const keys = Array.from(document.querySelectorAll('.ipod-keys li')).map((li) => li.textContent);
+    expect(keys).toEqual(['←→GAMES', '↑MENU', '↓SCORES', 'ENTERPLAY', '1-9JUMP']);
   });
 
   it('renders footer with correct version', () => {
     render(<App />);
     
-    expect(screen.getByText('THE MATRIX ARCADE v2.0')).toBeInTheDocument();
+    expect(screen.getByText('THE MATRIX ARCADE v3.0')).toBeInTheDocument();
     expect(screen.getByText('TAKE THE RED PILL!')).toBeInTheDocument();
   });
 

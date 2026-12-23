@@ -1,8 +1,11 @@
 import Phaser from 'phaser';
 import { BaseScene } from '../../../../../lib/phaser/scenes/BaseScene';
 import { MATRIX_COLORS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
-import { CTRLS_SCENE_KEYS, GAME_CONFIG, CHARACTERS, PORTRAIT_CONFIG, PARALLAX_CONFIG, LAYOUT, CHARACTER_TICK_MAP, NARRATOR_TICK, STINGER_KEYS, SPEAKER_SPEED_MULTIPLIERS, type CharacterDef, type SpeakerRole } from '../config';
+import { CTRLS_SCENE_KEYS, CHARACTERS, PORTRAIT_CONFIG, PARALLAX_CONFIG, LAYOUT, CHARACTER_TICK_MAP, NARRATOR_TICK, STINGER_KEYS, SPEAKER_SPEED_MULTIPLIERS, type CharacterDef, type SpeakerRole } from '../config';
 import { CHARACTER_PORTRAITS, buildMonogramCard } from '../asciiArt';
+import { KEY_HINT_STYLE, keyHintCopy, slotImage, windowKeys } from '../kit';
+import { BLOCK_PAD, cutToTyped, placeReaderBlock, type ReaderBox } from '../readerLayout';
+import { MUTED, TOKENS, toNumber } from '../../../../../lib/phaser/ui/tokens';
 import { TypewriterEngine } from '../engine/TypewriterEngine';
 import { TerminalEntryState } from '../engine/TerminalEntryState';
 import {
@@ -24,8 +27,12 @@ export interface NarrativeSceneData {
 }
 
 const ASCII_FONT_SIZE = '7px';
-const CURSOR_GAP_Y = 6;
+// the cursor sits this far after the last typed character
+const CURSOR_GAP_X = 2;
+// the shared rain is primary green; this keeps it dimmer than the story
+const RAIN_ALPHA_SCALE = 0.35;
 const CHOICE_FADE_DURATION = 400;
+const ADVANCE_HINT = keyHintCopy([['space / enter', 'advance']]);
 // R83.CTRLS.14 — crisp text resolution. Phaser's default Text resolution is 1,
 // which renders strokes with the canvas's native DPI only. 2× multiplies the
 // off-screen canvas Phaser uses for text layout then samples down to display
@@ -39,7 +46,8 @@ const TEXT_RESOLUTION = 2;
 const CHOICE_PROMPT_GAP_Y = 18;
 const CHOICE_LINE_GAP_Y = 4;
 const CHOICE_LINE_FONT_SIZE = '12px';
-const CHOICE_HINT_FONT_SIZE = '9px';
+// wrapped choice and terminal lines touched with none
+const WRAPPED_LINE_SPACING = 6;
 // Terminal-entry climax (R83.CTRLS.4). Rendered as a block below the final
 // paragraph of a chapter: prompt, blinking `> _` input line, timer readout,
 // attempts indicator. Player types `CTRL-S` or hits the Ctrl+S chord to save
@@ -61,7 +69,7 @@ const TERMINAL_ENDING_HOLD_MS = 1400;
 // body green so the halo doesn't contradict the darker palette. The climax
 // (terminal-entry success lines) explicitly re-applies bloom with
 // PRIMARY_HEX for the hope-breaking moment.
-const PHOSPHOR_BLOOM_COLOR = MATRIX_COLORS.DIM_GREEN_HEX;
+const PHOSPHOR_BLOOM_COLOR = MUTED;
 const PHOSPHOR_BLOOM_BLUR = 6;        // soft halo on terminal/cursor lines
 const PHOSPHOR_BLOOM_BLUR_BODY = 4;   // subtler halo on long paragraph text
 // R83.CTRLS.22 — typewriter pacing snaps back to ~33 ms/char mean (range
@@ -189,7 +197,7 @@ const CLIMAX_ZOOM_DURATION_MS = 400;
 const GLITCH_CASCADE_BARS = 6;
 const GLITCH_CASCADE_DURATION_MS = 500;
 const GLITCH_CASCADE_BAR_ALPHA = 0.6;
-const GLITCH_CASCADE_BAR_COLOR = 0xff2040;
+const GLITCH_CASCADE_BAR_COLOR = toNumber(TOKENS.error);
 
 const MATRIX_FLICKER_GLYPHS = [
   'ﾊ', 'ﾐ', 'ﾋ', 'ｰ', 'ｳ', 'ｼ', 'ﾅ', 'ﾓ', 'ﾆ', 'ｻ', 'ﾜ', 'ﾂ', 'ｵ', 'ﾘ',
@@ -212,7 +220,7 @@ export class CtrlSNarrativeScene extends BaseScene {
   // mid-fade when the scene tears down.
   private fadingParagraphGhosts: Phaser.GameObjects.Text[] = [];
   private asciiPanels: Phaser.GameObjects.Text[] = [];
-  private cursorBlink?: Phaser.GameObjects.Text;
+  private cursorBlink?: Phaser.GameObjects.Rectangle;
   private promptText?: Phaser.GameObjects.Text;
   private rainGroup?: Phaser.GameObjects.Group;
   private engine: TypewriterEngine;
@@ -231,13 +239,12 @@ export class CtrlSNarrativeScene extends BaseScene {
   private terminalHintLabel?: Phaser.GameObjects.Text;
   private terminalEndingLines: Phaser.GameObjects.Text[] = [];
   private terminalCaretTween?: Phaser.Tweens.Tween;
-  private terminalKeyHandler?: (event: KeyboardEvent) => void;
+  private releaseTerminalKeys?: () => void;
   private terminalCaretTimer = 0;
   private terminalCaretVisible = true;
   private choiceContainer?: Phaser.GameObjects.Container;
   private choiceLines: Phaser.GameObjects.Text[] = [];
   private choicePromptLabel?: Phaser.GameObjects.Text;
-  private choiceHintLabel?: Phaser.GameObjects.Text;
   private activeChoices: ChoiceOption[] = [];
   private selectedChoiceIndex = 0;
   private upKey?: Phaser.Input.Keyboard.Key;
@@ -247,7 +254,6 @@ export class CtrlSNarrativeScene extends BaseScene {
   private portraitContainer?: Phaser.GameObjects.Container;
   private portraitImage?: Phaser.GameObjects.Image;
   private portraitMonogram?: Phaser.GameObjects.Text;
-  private portraitBorder?: Phaser.GameObjects.Graphics;
   private portraitName?: Phaser.GameObjects.Text;
   private currentSpeakerId?: string;
   private bgImage?: Phaser.GameObjects.Image;
@@ -260,12 +266,6 @@ export class CtrlSNarrativeScene extends BaseScene {
   // spacebar-mash stacks N concurrent scaleX tweens on the same target and
   // the cursor visibly twitches.
   private cursorScaleTween?: Phaser.Tweens.Tween;
-  // Portrait-indent tween ref. R83.CTRLS.18 removed the indent dance (body
-  // text always lives in the right pane), but the field stays declared so the
-  // shutdown path's null-safe `.stop()?` keeps compiling and the
-  // CtrlSWorld.test.ts smoke check ("indentTween field reserved") stays green
-  // without forcing a test rewrite. Always undefined at runtime.
-  private indentTween?: Phaser.Tweens.Tween;
   // Flag to ensure the chapter-ASCII banner fades out exactly once when the
   // narrative transitions from paragraph 0 → 1 (R83.CTRLS.13 dead-code fix).
   private chapterAsciiFadedOut = false;
@@ -290,19 +290,16 @@ export class CtrlSNarrativeScene extends BaseScene {
   private portraitBlueSplit?: Phaser.GameObjects.Image;
   private portraitGlitchGraphics?: Phaser.GameObjects.Graphics;
   private portraitGlitchTimer = 0;
-  // R83.CTRLS.25 — per-chapter seeded portrait landing inside the funky
-  // layout's safe zone (LAYOUT.PORTRAIT_ZONE_*). Picked in create() from
-  // `chapterIndex` via Phaser's RandomDataGenerator so replays of the same
-  // chapter keep the same anchor; different chapters read visually distinct.
-  // Defaults to the zone centre when create() hasn't run yet (e.g. during
-  // ctor-side test smoke-checks).
-  private portraitAnchorX: number = LAYOUT.PORTRAIT_DEFAULT_X;
-  private portraitAnchorY: number = LAYOUT.PORTRAIT_DEFAULT_Y;
-  // R83.CTRLS.25 — atmosphere glyph scatter + L-bracket zone borders. Glyphs
-  // drift slowly downward at 0.1-0.3 alpha so the frame reads as "Matrix
-  // terminal with live chatter"; L-brackets hug three zones (title band,
-  // body column bottom-left, portrait zone bottom-right) at 30 % alpha so
-  // the composition is framed without being caged.
+  // the current passage, wrapped once before it types, so no word jumps
+  private paragraphSource = '';
+  private paragraphLines: string[] = [];
+  // the passage's art, made and measured with it, shown when it is done
+  private pendingArt?: Phaser.GameObjects.Text;
+  // where the current passage and what hangs off it sit; glyphs keep out
+  private keepOut: ReaderBox = { x: 0, y: 0, w: 0, h: 0 };
+  // the words alone, and the lines under them; the brackets go round this
+  private frame: ReaderBox = { x: 0, y: 0, w: 0, h: 0 };
+  // glyphs drift down at 0.1-0.3 alpha, as background chatter
   private atmosphereGlyphs: Phaser.GameObjects.Text[] = [];
   private zoneBorders?: Phaser.GameObjects.Graphics;
 
@@ -353,7 +350,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.scanlineNudgeTimer = 0;
     this.engine.setCallbacks({
       onCharRevealed: () => this.onCharTick(),
-      onParagraphStart: () => this.onParagraphStart(),
+      onParagraphStart: (index: number, text: string) => this.onParagraphStart(index, text),
       onParagraphComplete: (idx: number) => this.onParagraphComplete(idx),
       onAllComplete: () => this.onAllComplete(),
     });
@@ -367,10 +364,16 @@ export class CtrlSNarrativeScene extends BaseScene {
   }
 
   create(): void {
+    // phaser never calls shutdown() itself, so a second visit kept dead refs
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
     this.createMatrixBackground();
     this.createParallaxBackground();
     this.createThemeParticles();
     this.rainGroup = this.addMatrixRain(15);
+    this.rainGroup.getChildren().forEach((drop) => {
+      const text = drop as Phaser.GameObjects.Text;
+      text.setAlpha(text.alpha * RAIN_ALPHA_SCALE);
+    });
 
     if (this.chapter?.musicTrack) {
       this.playBackgroundMusic(this.chapter.musicTrack);
@@ -380,67 +383,32 @@ export class CtrlSNarrativeScene extends BaseScene {
     }
 
     const width = Number(this.game.config.width);
-    const height = Number(this.game.config.height);
 
     const title = this.chapter?.title ?? `Chapter ${this.chapterIndex}`;
     // R83.CTRLS.17 — chapter title drops from bright #00ff00 to dim body green
     // so the whole frame reads as "a terminal left on in a derelict lab"
     // rather than a lit-up UI. Bloom colour also dims (via
     // PHOSPHOR_BLOOM_COLOR) so the halo matches the text.
-    // R83.CTRLS.25 — title right-aligns at the canvas right edge. Origin (1, 0)
-    // means the title's right edge sits at TITLE_RIGHT_X (= 740 px, 60 px
-    // inside the canvas right) regardless of its length, mirroring Tom's
-    // annotated Round 2 image 2 composition where the title anchors the
-    // top-right corner of the frame.
-    this.chapterTitle = this.add.text(LAYOUT.TITLE_RIGHT_X, LAYOUT.TITLE_Y, title, {
+    // centred above the passage, smaller and dimmer than it
+    this.chapterTitle = this.add.text(LAYOUT.TITLE_X, LAYOUT.TITLE_Y, title, {
       fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '14px',
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
+      fontSize: `${LAYOUT.TITLE_FONT_PX}px`,
+      color: MUTED,
     });
-    this.chapterTitle.setOrigin(1, 0);
+    this.chapterTitle.setOrigin(0.5, 0);
     this.chapterTitle.setResolution(TEXT_RESOLUTION);
     this.applyPhosphorBloom(this.chapterTitle, PHOSPHOR_BLOOM_BLUR);
 
-    // R83.CTRLS.25 — seed per-chapter composition jitter. A fixed seed tied
-    // to `chapterIndex` means replays of the same chapter land at the same
-    // position (stable muscle-memory for puzzle anchors) while different
-    // chapters read visually distinct. RandomDataGenerator keeps the same
-    // pattern the rest of the scene uses for Phaser.Math.* randoms.
-    const compositionRng = new Phaser.Math.RandomDataGenerator([
-      `ctrls-chapter-${this.chapterIndex}`,
-    ]);
-    this.portraitAnchorX = Math.round(
-      compositionRng.between(LAYOUT.PORTRAIT_ZONE_X_MIN, LAYOUT.PORTRAIT_ZONE_X_MAX),
-    );
-    this.portraitAnchorY = Math.round(
-      compositionRng.between(LAYOUT.PORTRAIT_ZONE_Y_MIN, LAYOUT.PORTRAIT_ZONE_Y_MAX),
-    );
-
-    // R83.CTRLS.25 — body text Y remains at the standard top margin so the
-    // title band stays clear. Text column lives top-right (BODY_TEXT_X) with a
-    // 440-px wrap so the right edge aligns with the title's right anchor —
-    // the stack reads as a single column from title through final paragraph.
-    const contentStartY = LAYOUT.BODY_TEXT_Y;
-
     if (this.chapter?.ascii && this.startFromParagraph === 0) {
       const asciiText = this.chapter.ascii.join('\n');
-      // R83.CTRLS.25 — chapter sigil anchors top-left. Origin (0.5, 0) keeps
-      // the block centred on CHAPTER_SIGIL_X while growing downward from
-      // CHAPTER_SIGIL_Y. Sits above the portrait zone so both can be visible
-      // simultaneously during the prologue reveal; fade-out fires as soon as
-      // a speaker's portrait claims the left column.
-      this.chapterAscii = this.add.text(
-        LAYOUT.CHAPTER_SIGIL_X,
-        LAYOUT.CHAPTER_SIGIL_Y,
-        asciiText,
-        {
-          fontFamily: MATRIX_FONTS.MONO,
-          fontSize: ASCII_FONT_SIZE,
-          color: MATRIX_COLORS.DIM_GREEN_HEX,
-          lineSpacing: 1,
-          align: 'center',
-        },
-      );
+      // centred over the first passage; placeBlock sets its y
+      this.chapterAscii = this.add.text(LAYOUT.TITLE_X, LAYOUT.BLOCK_TOP_MIN, asciiText, {
+        fontFamily: MATRIX_FONTS.MONO,
+        fontSize: ASCII_FONT_SIZE,
+        color: MUTED,
+        lineSpacing: 1,
+        align: 'center',
+      });
       this.chapterAscii.setOrigin(0.5, 0);
       this.chapterAscii.setResolution(TEXT_RESOLUTION);
       this.chapterAscii.setAlpha(0.7);
@@ -453,27 +421,16 @@ export class CtrlSNarrativeScene extends BaseScene {
       });
     }
 
-    this.bodyText = this.add.text(LAYOUT.BODY_TEXT_X, contentStartY, '', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '12px',
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
-      wordWrap: { width: LAYOUT.BODY_TEXT_WRAP_WIDTH },
-      lineSpacing: 8,
-    });
+    this.bodyText = this.add.text(LAYOUT.BODY_TEXT_X, LAYOUT.BLOCK_CENTRE_Y, '', this.bodyStyle());
     this.bodyText.setResolution(TEXT_RESOLUTION);
     this.applyPhosphorBloom(this.bodyText, PHOSPHOR_BLOOM_BLUR_BODY);
 
-    // R83.CTRLS.17 — cursor tracks the body text palette (dim). Keeping the
-    // cursor bright while the paragraph is dim made the cursor feel like a
-    // different system — pulling the eye off the text. Matching colours keeps
-    // the eye on the text and saves #00ff00 for hope-breaking moments.
-    this.cursorBlink = this.add.text(LAYOUT.BODY_TEXT_X, contentStartY, '█', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '12px',
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
-    });
-    this.cursorBlink.setResolution(TEXT_RESOLUTION);
-    this.applyPhosphorBloom(this.cursorBlink, PHOSPHOR_BLOOM_BLUR);
+    // R83.CTRLS.17 — cursor tracks the body text palette so it never pulls
+    // the eye off the text; it sits after the last typed character
+    // a block, not a text glyph, so it is not text set against the passage
+    const cursorSize = LAYOUT.BODY_FONT_PX;
+    this.cursorBlink = this.add.rectangle(LAYOUT.BODY_TEXT_X, LAYOUT.BLOCK_CENTRE_Y, cursorSize, cursorSize, toNumber(TOKENS.light));
+    this.cursorBlink.setOrigin(0, 0);
     this.cursorTween = this.tweens.add({
       targets: this.cursorBlink,
       alpha: { from: 1, to: 0 },
@@ -482,11 +439,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       repeat: -1,
     });
 
-    this.promptText = this.add.text(width / 2, height - 40, 'Press SPACE or ENTER to advance', {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '10px',
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
-    });
+    this.promptText = this.add.text(width / 2, LAYOUT.PROMPT_Y, ADVANCE_HINT, KEY_HINT_STYLE);
     this.promptText.setOrigin(0.5);
     this.promptText.setResolution(TEXT_RESOLUTION);
     this.tweens.add({
@@ -499,10 +452,7 @@ export class CtrlSNarrativeScene extends BaseScene {
 
     this.createScanlineOverlay();
     this.createDreadVignette();
-    // R83.CTRLS.25 — funky layout atmosphere + chrome. Zone borders land
-    // first so the glyph scatter reads over them (background chatter, not
-    // framed UI). Both sit below the scanline/vignette overlays so the CRT
-    // noise reads above them.
+    // the brackets go in first, so the glyph scatter reads over them
     this.createZoneBorders();
     this.createAtmosphereGlyphs();
     this.playAmbientDrone();
@@ -538,6 +488,10 @@ export class CtrlSNarrativeScene extends BaseScene {
 
     if (this.rainGroup) {
       this.updateMatrixRain(this.rainGroup, delta);
+      this.rainGroup.getChildren().forEach((drop) => {
+        const text = drop as Phaser.GameObjects.Text;
+        text.setVisible(!this.insideKeepOut(text.x, text.y));
+      });
     }
 
     if (
@@ -560,7 +514,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     // R83.CTRLS.16: the flicker transform only touches the rendered string —
     // engine state (revealedText, charIndex, state) is unchanged, so tests and
     // advance-logic behave exactly as before.
-    this.bodyText.setText(this.applyFlickerMap(revealed));
+    this.bodyText.setText(this.wrapForReveal(this.applyFlickerMap(revealed)));
 
     // R83.CTRLS.17 — during the paragraph-boundary beat the engine state is
     // still WAITING (the beat gates engine.advance()), so the default cursor
@@ -571,31 +525,78 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.cursorBlink.setVisible(showCursor);
     if (!showCursor) return;
 
-    // R83.CTRLS.18 — cursor sits directly below the paragraph in the right
-    // pane. Inline ASCII panels live in the left pane now, so the
-    // cursor-below-ascii branch from .13 is gone — the cursor never overlaps
-    // ASCII art any more because they're in different columns.
-    const cursorY = this.bodyText.y + this.bodyText.height + CURSOR_GAP_Y;
-    this.cursorBlink.setPosition(this.bodyText.x, cursorY);
+    const lines = this.bodyText.text.split('\n');
+    const last = lines[lines.length - 1] ?? '';
+    const step = this.bodyText.getTextMetrics().fontSize + LAYOUT.BODY_LINE_SPACING;
+    const lastWidth = last ? this.bodyText.context.measureText(last).width : 0;
+    this.cursorBlink.setPosition(
+      this.bodyText.x + lastWidth + (last ? CURSOR_GAP_X : 0),
+      this.bodyText.y + (lines.length - 1) * step,
+    );
   }
 
-  // R83.CTRLS.18 — body text Y is constant in the two-pane layout. The chapter
-  // ASCII no longer pushes text down (it lives in the left pane vertically
-  // centred), so `computeContentStartY` collapses to a single MARGIN_Y read.
-  // Kept as a method so the rest of the scene (e.g. onParagraphStart) can keep
-  // calling it without churn — and so we have a clear seam if we ever need
-  // chapter-specific Y overrides.
-  private computeContentStartY(): number {
-    return GAME_CONFIG.TEXT.MARGIN_Y;
+  // the passage's lines as placeBlock wrapped them, cut to what has typed
+  private wrapForReveal(shown: string): string {
+    if (this.paragraphLines.join('') !== this.paragraphSource) return shown;
+    return cutToTyped(this.paragraphLines, shown);
   }
 
-  // Single source of truth for word-wrap width. R83.CTRLS.25 retargets to the
-  // funky layout's BODY_TEXT_WRAP_WIDTH (440 px) — the top-right column that
-  // replaces .18's rigid right pane. Inline ASCII panels, choice prompts and
-  // the terminal entry block all read through this helper so they stay
-  // column-aligned with the body paragraph.
+  private bodyStyle(): Phaser.Types.GameObjects.Text.TextStyle {
+    return {
+      fontFamily: MATRIX_FONTS.PRIMARY,
+      fontSize: `${LAYOUT.BODY_FONT_PX}px`,
+      color: TOKENS.light,
+      wordWrap: { width: LAYOUT.BODY_TEXT_WIDTH },
+      lineSpacing: LAYOUT.BODY_LINE_SPACING,
+    };
+  }
+
+  // measures the whole passage, with its sigil and art, and places it once
+  private placeBlock(paragraphIndex: number, text: string): void {
+    if (!this.bodyText) return;
+    this.bodyText.setText(text);
+    const textHeight = this.bodyText.height;
+    this.paragraphSource = text;
+    this.paragraphLines = this.bodyText.getWrappedText(text);
+    this.bodyText.setText('');
+
+    const panel = this.chapter ? getAsciiPanelForParagraph(this.chapter, paragraphIndex) : undefined;
+    this.pendingArt = panel ? this.makeInlineAscii(panel.art) : undefined;
+
+    const place = placeReaderBlock({
+      sigilHeight: this.chapterAscii?.height,
+      textHeight,
+      artHeight: this.pendingArt?.height,
+    });
+    this.bodyText.setY(place.textY);
+    if (place.sigilY !== undefined) this.chapterAscii?.setY(place.sigilY);
+    if (place.artY !== undefined) this.pendingArt?.setY(place.artY);
+    this.keepOut = {
+      x: LAYOUT.BODY_TEXT_X - BLOCK_PAD,
+      y: place.top - BLOCK_PAD,
+      w: LAYOUT.BODY_TEXT_WIDTH + BLOCK_PAD * 2,
+      h: place.bottom - place.top + BLOCK_PAD * 2,
+    };
+    this.frame = place.frame;
+    this.drawBrackets();
+  }
+
+  // choices and the terminal are words too: the brackets take them in
+  private growBelow(bottom: number): void {
+    for (const box of [this.keepOut, this.frame]) {
+      box.h = Math.max(box.h, bottom + BLOCK_PAD - box.y);
+    }
+    this.drawBrackets();
+  }
+
+  private insideKeepOut(x: number, y: number): boolean {
+    const k = this.keepOut;
+    return x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h;
+  }
+
+  // single source of truth for the wrap width of the passage and all below it
   private computeTextWrapWidth(): number {
-    return LAYOUT.BODY_TEXT_WRAP_WIDTH;
+    return LAYOUT.BODY_TEXT_WIDTH;
   }
 
   private onCharTick(): void {
@@ -608,7 +609,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.playSound(tickKey);
   }
 
-  private onParagraphStart(): void {
+  private onParagraphStart(paragraphIndex: number, text: string): void {
     // First genuine story beat (paragraph 1) → fade the chapter banner so the
     // reader has a clean column. Previous code tried to gate this off the
     // first advance press via `engine.state === 'IDLE'`, but engine.start()
@@ -629,16 +630,15 @@ export class CtrlSNarrativeScene extends BaseScene {
     // speaker's speed.
     this.applySpeakerMultiplierForCurrentParagraph();
 
-    // Single-paragraph region: every new paragraph starts from a clean slate.
-    // Destroy any inline ASCII left over from the previous paragraph so the
-    // left pane re-centres on the portrait (or empties) for the next beat.
-    // R83.CTRLS.18 — body text Y no longer drifts (constant in two-pane), so
-    // the snap-back + portrait Y sync are gone. The portrait keeps its
-    // vertically-centred position in the left pane regardless of paragraph.
+    // Single-paragraph region: every new paragraph starts from a clean slate,
+    // then the new passage is measured and placed before its first character
     for (const ascii of this.asciiPanels) {
       ascii.destroy();
     }
     this.asciiPanels = [];
+    this.pendingArt?.destroy();
+    this.pendingArt = undefined;
+    this.placeBlock(paragraphIndex, text);
   }
 
   // R83.CTRLS.24 — derives the speaker multiplier from the current paragraph
@@ -659,9 +659,6 @@ export class CtrlSNarrativeScene extends BaseScene {
     const target = this.chapterAscii;
     this.chapterAscii = undefined;
     this.tweens.killTweensOf(target);
-    // R83.CTRLS.18 — no body Y recompute needed. Two-pane layout pins body
-    // text at MARGIN_Y permanently; the chapter ASCII fade only frees the
-    // left pane for the portrait/inline-ASCII to take over.
     this.tweens.add({
       targets: target,
       alpha: 0,
@@ -718,7 +715,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     const choiceTrigger = getChoiceTriggerForParagraph(this.chapter, paragraphIndex);
     if (choiceTrigger) {
       this.waitingForChoice = true;
-      this.promptText?.setText('Use ↑↓ and ENTER to choose');
+      this.promptText?.setText(keyHintCopy([[`1-${choiceTrigger.choices.length} / ↑↓`, 'choose'], ['enter', 'confirm']]));
       this.playSound(STINGER_KEYS.REVEAL);
       // R83.CTRLS.17 — 2 s beat before the `>` choice lines surface so the
       // player has to sit with the question before the answer options appear.
@@ -739,27 +736,24 @@ export class CtrlSNarrativeScene extends BaseScene {
     }
   }
 
-  private showInlineAscii(art: string[]): void {
-    // R83.CTRLS.25 — inline panels anchor in the left column, above the
-    // portrait zone when a speaker is visible (so the art and the character
-    // stack vertically without collision) or closer to the portrait's
-    // landing point when nothing is speaking yet. Origin (0, 0) is fine —
-    // art is left-aligned so multi-line pieces keep their column edge.
-    const portraitVisible = (this.portraitContainer?.alpha ?? 0) > 0;
-    const asciiY = portraitVisible
-      ? LAYOUT.INLINE_ASCII_Y
-      : this.portraitAnchorY - LAYOUT.BORDER_BRACKET_LENGTH;
-
-    const asciiText = this.add.text(LAYOUT.INLINE_ASCII_X, asciiY, art.join('\n'), {
+  // made hidden with the passage so placeBlock can measure and place it
+  private makeInlineAscii(art: string[]): Phaser.GameObjects.Text {
+    const asciiText = this.add.text(LAYOUT.TITLE_X, LAYOUT.BLOCK_CENTRE_Y, art.join('\n'), {
       fontFamily: MATRIX_FONTS.MONO,
       fontSize: ASCII_FONT_SIZE,
-      color: MATRIX_COLORS.MEDIUM_GREEN_HEX,
+      color: TOKENS.primary,
       lineSpacing: 1,
       align: 'left',
     });
-    asciiText.setOrigin(0, 0);
+    asciiText.setOrigin(0.5, 0);
     asciiText.setResolution(TEXT_RESOLUTION);
     asciiText.setAlpha(0);
+    return asciiText;
+  }
+
+  private showInlineAscii(art: string[]): void {
+    const asciiText = this.pendingArt ?? this.makeInlineAscii(art);
+    this.pendingArt = undefined;
     this.asciiPanels.push(asciiText);
 
     this.tweens.add({
@@ -772,7 +766,7 @@ export class CtrlSNarrativeScene extends BaseScene {
 
   resumeAfterPuzzle(): void {
     this.waitingForPuzzle = false;
-    this.promptText?.setText('Press SPACE or ENTER to advance');
+    this.promptText?.setText(ADVANCE_HINT);
     this.playSound(STINGER_KEYS.REVEAL);
 
     if (this.bodyText) {
@@ -836,7 +830,10 @@ export class CtrlSNarrativeScene extends BaseScene {
       });
 
       const iKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.I);
-      iKey.on('down', () => this.toggleInventory());
+      // closing it with a held I repeats, which reads here as a new press
+      iKey.on('down', (_key: unknown, event?: KeyboardEvent) => {
+        if (!event?.repeat) this.toggleInventory();
+      });
 
       this.upKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.UP);
       this.upKey.on('down', () => this.navigateChoice(-1));
@@ -973,13 +970,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     const frozenText = this.bodyText.text;
     if (!frozenText) return;
 
-    const ghost = this.add.text(this.bodyText.x, this.bodyText.y, frozenText, {
-      fontFamily: MATRIX_FONTS.PRIMARY,
-      fontSize: '12px',
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
-      wordWrap: { width: this.computeTextWrapWidth() },
-      lineSpacing: 8,
-    });
+    const ghost = this.add.text(this.bodyText.x, this.bodyText.y, frozenText, this.bodyStyle());
     ghost.setResolution(TEXT_RESOLUTION);
     this.applyPhosphorBloom(ghost, PHOSPHOR_BLOOM_BLUR_BODY);
     this.fadingParagraphGhosts.push(ghost);
@@ -1026,8 +1017,9 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.terminalPromptLabel = this.add.text(this.bodyText.x, cursorY, `> ${trigger.prompt}`, {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: TERMINAL_FONT_SIZE,
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
+      color: MUTED,
       wordWrap: { width: wrapWidth },
+      lineSpacing: WRAPPED_LINE_SPACING,
     });
     this.terminalPromptLabel.setResolution(TEXT_RESOLUTION);
     this.applyPhosphorBloom(this.terminalPromptLabel, PHOSPHOR_BLOOM_BLUR);
@@ -1037,7 +1029,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.terminalInputLine = this.add.text(this.bodyText.x, cursorY, this.renderTerminalInputLine(), {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: TERMINAL_FONT_SIZE,
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
+      color: MUTED,
     });
     this.terminalInputLine.setResolution(TEXT_RESOLUTION);
     this.applyPhosphorBloom(this.terminalInputLine, PHOSPHOR_BLOOM_BLUR);
@@ -1047,7 +1039,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.terminalStatusLine = this.add.text(this.bodyText.x, cursorY, this.renderTerminalStatusLine(), {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: TERMINAL_HINT_FONT_SIZE,
-      color: MATRIX_COLORS.MEDIUM_GREEN_HEX,
+      color: TOKENS.primary,
     });
     this.terminalStatusLine.setResolution(TEXT_RESOLUTION);
     this.applyPhosphorBloom(this.terminalStatusLine, PHOSPHOR_BLOOM_BLUR_BODY);
@@ -1057,13 +1049,15 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.terminalHintLabel = this.add.text(this.bodyText.x, cursorY, trigger.hint, {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: TERMINAL_HINT_FONT_SIZE,
-      color: MATRIX_COLORS.DIM_GREEN_HEX,
+      color: MUTED,
       wordWrap: { width: wrapWidth },
+      lineSpacing: WRAPPED_LINE_SPACING,
     });
     this.terminalHintLabel.setResolution(TEXT_RESOLUTION);
     this.applyPhosphorBloom(this.terminalHintLabel, PHOSPHOR_BLOOM_BLUR_BODY);
     this.terminalHintLabel.setAlpha(0.85);
     this.terminalContainer.add(this.terminalHintLabel);
+    this.growBelow(cursorY + this.terminalHintLabel.height);
 
     this.terminalCaretTimer = 0;
     this.terminalCaretVisible = true;
@@ -1071,16 +1065,12 @@ export class CtrlSNarrativeScene extends BaseScene {
   }
 
   private attachTerminalKeyListener(): void {
-    if (typeof window === 'undefined') return;
-    const handler = (event: KeyboardEvent) => this.onTerminalKeyDown(event);
-    this.terminalKeyHandler = handler;
-    window.addEventListener('keydown', handler, true);
+    this.releaseTerminalKeys = windowKeys(this, (event) => this.onTerminalKeyDown(event));
   }
 
   private detachTerminalKeyListener(): void {
-    if (typeof window === 'undefined' || !this.terminalKeyHandler) return;
-    window.removeEventListener('keydown', this.terminalKeyHandler, true);
-    this.terminalKeyHandler = undefined;
+    this.releaseTerminalKeys?.();
+    this.releaseTerminalKeys = undefined;
   }
 
   private onTerminalKeyDown(event: KeyboardEvent): void {
@@ -1104,7 +1094,10 @@ export class CtrlSNarrativeScene extends BaseScene {
     }
 
     if (event.key === 'Escape') {
+      // nothing typed: the portal takes it as exit
+      if (!this.terminalState.input) return;
       event.preventDefault();
+      event.stopPropagation();
       this.terminalState.clearInput();
       this.refreshTerminalInput();
       return;
@@ -1236,7 +1229,7 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.detachTerminalKeyListener();
     this.terminalInputLine?.setText('> ');
     this.terminalStatusLine?.setText(outcome === 'success' ? '[ committed ]' : '[ flushed ]');
-    this.terminalStatusLine?.setColor(outcome === 'success' ? MATRIX_COLORS.PRIMARY_HEX : MATRIX_COLORS.DARK_GREEN_HEX);
+    this.terminalStatusLine?.setColor(outcome === 'success' ? MATRIX_COLORS.PRIMARY_HEX : TOKENS.secondary);
     this.terminalHintLabel?.setVisible(false);
 
     const wrapWidth = this.computeTextWrapWidth();
@@ -1246,14 +1239,15 @@ export class CtrlSNarrativeScene extends BaseScene {
       const line = this.add.text(this.bodyText!.x, cursorY, text, {
         fontFamily: MATRIX_FONTS.PRIMARY,
         fontSize: TERMINAL_FONT_SIZE,
-        color: outcome === 'success' ? MATRIX_COLORS.PRIMARY_HEX : MATRIX_COLORS.DIM_GREEN_HEX,
+        color: outcome === 'success' ? MATRIX_COLORS.PRIMARY_HEX : MUTED,
         wordWrap: { width: wrapWidth },
+        lineSpacing: WRAPPED_LINE_SPACING,
       });
       line.setResolution(TEXT_RESOLUTION);
       this.applyPhosphorBloom(
         line,
         PHOSPHOR_BLOOM_BLUR,
-        outcome === 'success' ? MATRIX_COLORS.PRIMARY_HEX : MATRIX_COLORS.DIM_GREEN_HEX,
+        outcome === 'success' ? MATRIX_COLORS.PRIMARY_HEX : MUTED,
       );
       line.setAlpha(0);
       this.terminalEndingLines.push(line);
@@ -1269,6 +1263,7 @@ export class CtrlSNarrativeScene extends BaseScene {
 
       cursorY += line.height + TERMINAL_LINE_GAP_Y;
     });
+    this.growBelow(cursorY);
 
     // R83.CTRLS.12 — success-only bonus hold. The 400 ms zoom pulse +
     // 400 ms flash from resolveTerminalSuccess need the final ending line
@@ -1345,8 +1340,9 @@ export class CtrlSNarrativeScene extends BaseScene {
       this.choicePromptLabel = this.add.text(this.bodyText.x, cursorY, promptLine, {
         fontFamily: MATRIX_FONTS.PRIMARY,
         fontSize: CHOICE_LINE_FONT_SIZE,
-        color: MATRIX_COLORS.DIM_GREEN_HEX,
+        color: MUTED,
         wordWrap: { width: wrapWidth },
+        lineSpacing: WRAPPED_LINE_SPACING,
       });
       this.choicePromptLabel.setResolution(TEXT_RESOLUTION);
       this.applyPhosphorBloom(this.choicePromptLabel, PHOSPHOR_BLOOM_BLUR_BODY);
@@ -1383,27 +1379,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       cursorY += line.height + CHOICE_LINE_GAP_Y;
     });
 
-    // Trailing hint anchored below the last choice — small, always visible.
-    this.choiceHintLabel = this.add.text(
-      this.bodyText.x,
-      cursorY + 4,
-      '> _ press 1-' + choices.length + ', or use \u2191\u2193 + ENTER',
-      {
-        fontFamily: MATRIX_FONTS.PRIMARY,
-        fontSize: CHOICE_HINT_FONT_SIZE,
-        color: MATRIX_COLORS.DARK_GREEN_HEX,
-      },
-    );
-    this.choiceHintLabel.setResolution(TEXT_RESOLUTION);
-    this.choiceHintLabel.setAlpha(0);
-    this.choiceContainer.add(this.choiceHintLabel);
-    this.tweens.add({
-      targets: this.choiceHintLabel,
-      alpha: 0.85,
-      duration: CHOICE_FADE_DURATION,
-      delay: choices.length * STAGGER_MS,
-      ease: 'Power2',
-    });
+    this.growBelow(cursorY);
 
     this.highlightChoice(0);
   }
@@ -1422,8 +1398,9 @@ export class CtrlSNarrativeScene extends BaseScene {
     const text = this.add.text(x, y, this.formatChoiceLine(choice, index, false), {
       fontFamily: MATRIX_FONTS.PRIMARY,
       fontSize: CHOICE_LINE_FONT_SIZE,
-      color: MATRIX_COLORS.DREAD_GREEN_HEX,
+      color: MUTED,
       wordWrap: { width: wrapWidth },
+      lineSpacing: WRAPPED_LINE_SPACING,
     });
     text.setResolution(TEXT_RESOLUTION);
     this.applyPhosphorBloom(text, PHOSPHOR_BLOOM_BLUR_BODY);
@@ -1454,7 +1431,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       // R83.CTRLS.17 — selected → dim green (body palette), unselected →
       // dread green (#007700). Two-step dim-on-dim contrast is enough to
       // read at a glance and leaves #00ff00 reserved for the climax.
-      line.setColor(selected ? MATRIX_COLORS.DIM_GREEN_HEX : MATRIX_COLORS.DREAD_GREEN_HEX);
+      line.setColor(selected ? TOKENS.light : MUTED);
     });
 
     this.playSound('menu');
@@ -1515,7 +1492,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       onComplete: () => {
         this.destroyChoiceUI();
         this.waitingForChoice = false;
-        this.promptText?.setText('Press SPACE or ENTER to advance');
+        this.promptText?.setText(ADVANCE_HINT);
 
         if (choice.nextParagraphIndex !== undefined) {
           this.engine.startFromParagraph(choice.nextParagraphIndex);
@@ -1558,7 +1535,7 @@ export class CtrlSNarrativeScene extends BaseScene {
    * Tween drives `cam.zoom` from 1.0 to `peak` and yoyos back over
    * `durationMs` split evenly. Used as an optical inhale paired with the
    * 400 ms green flash — small amplitude (1.02) so the frame still reads
-   * at the edges and doesn't break the two-pane layout from .18.
+   * at the edges.
    */
   private pulseCameraZoom(peak: number, durationMs: number): void {
     const cam = this.cameras.main;
@@ -1647,7 +1624,6 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.choiceContainer = undefined;
     this.choiceLines = [];
     this.choicePromptLabel = undefined;
-    this.choiceHintLabel = undefined;
     this.activeChoices = [];
     this.selectedChoiceIndex = 0;
   }
@@ -1672,21 +1648,12 @@ export class CtrlSNarrativeScene extends BaseScene {
 
   private showPortrait(character: CharacterDef): void {
     const size = PORTRAIT_CONFIG.SIZE;
-    // R83.CTRLS.25 — portrait anchors at the chapter-seeded (x, y) landing
-    // inside the middle-left / lower-third safe zone (x ∈ [120, 200], y ∈
-    // [330, 390]). Container origin is (0, 0), so subtract half-size to
-    // centre the portrait midpoint on (portraitAnchorX, portraitAnchorY).
-    // Seed is set in create() from chapterIndex → same chapter → same
-    // landing on replay.
-    const panelX = this.portraitAnchorX - size / 2;
-    const panelY = this.portraitAnchorY - size / 2;
+    // in the left margin, level with the passage; the container's origin is
+    // its corner, so half the size comes off
+    const panelX = LAYOUT.PORTRAIT_X - size / 2;
+    const panelY = LAYOUT.PORTRAIT_Y - size / 2;
 
-    // Two-pane layout collision guard: chapter ASCII sigil and portraits both
-    // anchor at PANE_CENTER_Y, so a speaker fading in while the sigil is
-    // still visible would overlap them at the centre of the left pane. The
-    // intended read is "sigil dissolves into the character speaking" — fade
-    // the sigil out as soon as a portrait takes over, regardless of whether
-    // the paragraph 0→1 boundary has fired yet.
+    // the sigil dissolves into the character speaking
     if (this.chapterAscii && !this.chapterAsciiFadedOut) {
       this.fadeOutChapterAscii();
     }
@@ -1699,7 +1666,6 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.portraitContainer.removeAll(true);
     this.portraitImage = undefined;
     this.portraitMonogram = undefined;
-    this.portraitBorder = undefined;
     this.portraitName = undefined;
     // R83.CTRLS.17 — distortion layer refs must clear alongside the base
     // portrait so a swap doesn't leave glitch bands painting the old
@@ -1709,12 +1675,15 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.portraitGlitchGraphics = undefined;
     this.portraitGlitchTimer = 0;
 
-    this.portraitBorder = this.add.graphics();
-    this.portraitBorder.lineStyle(2, character.colour, 0.8);
-    this.portraitBorder.fillStyle(MATRIX_COLORS.BACKGROUND, 0.9);
-    this.portraitBorder.fillRect(0, 0, size, size);
-    this.portraitBorder.strokeRect(0, 0, size, size);
-    this.portraitContainer.add(this.portraitBorder);
+    // the kit's slot holds the portrait; monogram and name keep the colour
+    slotImage(this, {
+      state: 'normal',
+      x: size / 2,
+      y: size / 2,
+      size,
+      parent: this.portraitContainer,
+      name: `portrait ${character.name}`,
+    });
 
     if (character.portraitKey && this.textures.exists(character.portraitKey)) {
       // R83.CTRLS.14 — explicit origin(0.5) documents intent (Phaser's default
@@ -1743,7 +1712,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       );
       this.portraitRedSplit.setOrigin(0.5);
       this.portraitRedSplit.setDisplaySize(size - 4, size - 4);
-      this.portraitRedSplit.setTint(0xff4040);
+      this.portraitRedSplit.setTint(toNumber(TOKENS.error));
       this.portraitRedSplit.setBlendMode(Phaser.BlendModes.ADD);
       this.portraitRedSplit.setAlpha(0.45);
       this.portraitContainer.add(this.portraitRedSplit);
@@ -1755,7 +1724,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       );
       this.portraitBlueSplit.setOrigin(0.5);
       this.portraitBlueSplit.setDisplaySize(size - 4, size - 4);
-      this.portraitBlueSplit.setTint(0x4080ff);
+      this.portraitBlueSplit.setTint(toNumber(TOKENS.accent));
       this.portraitBlueSplit.setBlendMode(Phaser.BlendModes.ADD);
       this.portraitBlueSplit.setAlpha(0.45);
       this.portraitContainer.add(this.portraitBlueSplit);
@@ -1824,10 +1793,6 @@ export class CtrlSNarrativeScene extends BaseScene {
       duration: PORTRAIT_CONFIG.FADE_DURATION,
       ease: 'Power2',
     });
-    // R83.CTRLS.18 — no indent dance. Body text always lives in the right
-    // pane; portrait swaps are pure left-pane fades with no x-tween on
-    // bodyText. Whole indent tween machinery is gone — see git blame on the
-    // removed `indentTextForPortrait` for the pre-.18 implementation.
   }
 
   private hidePortrait(): void {
@@ -1934,6 +1899,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       } else if (p.x < -10) {
         p.x = width + 10;
       }
+      p.setVisible(!this.insideKeepOut(p.x, p.y));
     }
   }
 
@@ -1950,12 +1916,12 @@ export class CtrlSNarrativeScene extends BaseScene {
 
   private getParticleColour(theme: ParticleTheme): string {
     switch (theme) {
-      case 'binary': return MATRIX_COLORS.DIM_GREEN_HEX;
-      case 'scanlines': return MATRIX_COLORS.DARK_GREEN_HEX;
-      case 'datastreams': return MATRIX_COLORS.MEDIUM_GREEN_HEX;
-      case 'temporal': return MATRIX_COLORS.CYAN_HEX;
-      case 'organic': return MATRIX_COLORS.FOREST_GREEN_HEX;
-      case 'rising-light': return MATRIX_COLORS.YELLOW_HEX;
+      case 'binary': return MUTED;
+      case 'scanlines': return TOKENS.secondary;
+      case 'datastreams': return TOKENS.primary;
+      case 'temporal': return TOKENS.accent;
+      case 'organic': return MUTED;
+      case 'rising-light': return TOKENS.warning;
     }
   }
 
@@ -2105,14 +2071,11 @@ export class CtrlSNarrativeScene extends BaseScene {
     );
 
     for (let i = 0; i < count; i++) {
-      // Bias placement: roll X across the canvas but re-roll if it lands
-      // inside the body text column (x ∈ [BODY_TEXT_X - 10, 740]) during
-      // the first two tries, so glyphs mostly settle in the left third or
-      // the margins. Always accept on the 3rd roll to avoid an infinite
-      // loop on unlucky seeds.
+      // re-roll twice if x lands in the story column so glyphs settle in
+      // the margins; one still there hides while it is inside the passage
       let x = rng.between(20, width - 20);
       for (let attempt = 0; attempt < 2; attempt++) {
-        const insideText = x > LAYOUT.BODY_TEXT_X - 10 && x < LAYOUT.BODY_TEXT_RIGHT_X;
+        const insideText = x > LAYOUT.BODY_TEXT_X - 10 && x < LAYOUT.BODY_TEXT_X + LAYOUT.BODY_TEXT_WIDTH + 10;
         if (!insideText) break;
         x = rng.between(20, width - 20);
       }
@@ -2130,7 +2093,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       const text = this.add.text(x, y, glyph, {
         fontFamily: MATRIX_FONTS.MONO,
         fontSize: '10px',
-        color: MATRIX_COLORS.DIM_GREEN_HEX,
+        color: MUTED,
       });
       text.setOrigin(0.5);
       text.setResolution(TEXT_RESOLUTION);
@@ -2150,61 +2113,38 @@ export class CtrlSNarrativeScene extends BaseScene {
       if (glyph.y > height + 20) {
         glyph.y = -10;
       }
+      glyph.setVisible(!this.insideKeepOut(glyph.x, glyph.y));
     }
   }
 
-  /**
-   * R83.CTRLS.25 — L-bracket zone borders. Three corners are framed with
-   * thin L-shaped strokes (24 px arms, 30 % alpha, MATRIX_COLORS.PRIMARY)
-   * so the composition reads as deliberate terminal chrome without the
-   * caged feel of full rectangles. Zones: (a) title top-right — outside
-   * corner above the title, (b) body text top-left + bottom-left — left
-   * margin of the narrative column, (c) portrait bottom-right + top-left
-   * — framing the seeded portrait landing. All strokes live in a single
-   * Graphics object so we redraw once per scene and can torch the whole
-   * thing on shutdown.
-   */
   private createZoneBorders(): void {
-    const g = this.add.graphics();
-    const primary = MATRIX_COLORS.PRIMARY;
+    this.zoneBorders = this.add.graphics();
+    this.drawBrackets();
+  }
+
+  // two corners round the words alone; the sigil and the art sit outside
+  private drawBrackets(): void {
+    const g = this.zoneBorders;
+    if (!g) return;
+    g.clear();
+    if (!this.frame.w) return;
     const arm = LAYOUT.BORDER_BRACKET_LENGTH;
-    const stroke = LAYOUT.BORDER_STROKE_WIDTH;
-    const alpha = LAYOUT.BORDER_ALPHA;
-    g.lineStyle(stroke, primary, alpha);
+    g.lineStyle(LAYOUT.BORDER_STROKE_WIDTH, MATRIX_COLORS.PRIMARY, LAYOUT.BORDER_ALPHA);
 
-    // (a) Title top-right corner bracket — sits above + to the right of the
-    // title. Arms run down and left from the outside corner at
-    // (TITLE_RIGHT_X + 8, TITLE_Y - 10).
-    const titleCornerX = LAYOUT.TITLE_RIGHT_X + 8;
-    const titleCornerY = LAYOUT.TITLE_Y - 10;
+    const { x: left, y: top, w, h } = this.frame;
     g.beginPath();
-    g.moveTo(titleCornerX - arm, titleCornerY);
-    g.lineTo(titleCornerX, titleCornerY);
-    g.lineTo(titleCornerX, titleCornerY + arm);
+    g.moveTo(left, top + arm);
+    g.lineTo(left, top);
+    g.lineTo(left + arm, top);
     g.strokePath();
 
-    // (b) Body text top-left bracket — traces the inside corner at the
-    // column's top-left so the narrative column reads as anchored.
-    const bodyTopX = LAYOUT.BODY_TEXT_X - 10;
-    const bodyTopY = LAYOUT.BODY_TEXT_Y - 10;
+    const right = left + w;
+    const bottom = top + h;
     g.beginPath();
-    g.moveTo(bodyTopX, bodyTopY + arm);
-    g.lineTo(bodyTopX, bodyTopY);
-    g.lineTo(bodyTopX + arm, bodyTopY);
+    g.moveTo(right - arm, bottom);
+    g.lineTo(right, bottom);
+    g.lineTo(right, bottom - arm);
     g.strokePath();
-
-    // (c) Portrait bottom-right bracket — frames the seeded portrait
-    // landing from the south-east. Arms run up and left from the outside
-    // corner just beyond the portrait's bottom-right.
-    const portraitCornerX = this.portraitAnchorX + PORTRAIT_CONFIG.SIZE / 2 + 10;
-    const portraitCornerY = this.portraitAnchorY + PORTRAIT_CONFIG.SIZE / 2 + 16;
-    g.beginPath();
-    g.moveTo(portraitCornerX - arm, portraitCornerY);
-    g.lineTo(portraitCornerX, portraitCornerY);
-    g.lineTo(portraitCornerX, portraitCornerY - arm);
-    g.strokePath();
-
-    this.zoneBorders = g;
   }
 
   /**
@@ -2236,7 +2176,7 @@ export class CtrlSNarrativeScene extends BaseScene {
       // green bar, which reads as overlay art.
       this.portraitGlitchGraphics.fillStyle(MATRIX_COLORS.PRIMARY, alpha);
       this.portraitGlitchGraphics.fillRect(2, bandY, size - 4, bandHeight);
-      this.portraitGlitchGraphics.fillStyle(MATRIX_COLORS.MAGENTA, alpha * 0.5);
+      this.portraitGlitchGraphics.fillStyle(toNumber(TOKENS.error), alpha * 0.5);
       this.portraitGlitchGraphics.fillRect(2, bandY + 1, size - 4, 1);
     }
 
@@ -2376,8 +2316,6 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.cursorTween?.destroy();
     this.cursorScaleTween?.stop();
     this.cursorScaleTween = undefined;
-    this.indentTween?.stop();
-    this.indentTween = undefined;
     this.chapterAsciiFadedOut = false;
     this.promptText?.destroy();
     for (const ascii of this.asciiPanels) {
@@ -2390,7 +2328,6 @@ export class CtrlSNarrativeScene extends BaseScene {
     this.portraitContainer = undefined;
     this.portraitImage = undefined;
     this.portraitMonogram = undefined;
-    this.portraitBorder = undefined;
     this.portraitName = undefined;
     this.currentSpeakerId = undefined;
     this.waitingForPuzzle = false;

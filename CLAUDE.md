@@ -3,13 +3,13 @@
 React 18 + Phaser 3 browser arcade with Matrix-themed games, procedural audio, achievements, and PWA support.
 
 ## Commands
-- `npm run dev` — Vite dev server
-- `npm run build` — production build
-- `npm run lint` — ESLint
-- `npm test` — Vitest unit/integration tests
-- `npm run test:e2e` — Playwright E2E tests
-- `npm run test:visual` — visual regression tests
-- `npm run test:visual:update` — update visual snapshots
+- `bun run dev` — Vite dev server
+- `bun run build` — production build
+- `bun run lint` — ESLint
+- `bun run test` — Vitest unit/integration tests
+- `bun run test:e2e` — Playwright E2E tests
+- `bun run test:visual` — visual regression tests
+- `bun run test:visual:update` — update visual snapshots
 
 ## Architecture
 - **Phaser games** (`src/components/games/phaser/`) — Phaser 3 scene-based games
@@ -36,4 +36,3 @@ React 18 + Phaser 3 browser arcade with Matrix-themed games, procedural audio, a
 - App starts on landing page grid; `navigateToGame()` clicks cards via `[role="button"][aria-label*="Play"]`
 - Games list is in `src/App.tsx` (search `title: '`) — keep test specs in sync when adding/removing games
 - Rhythm game-over tests need `test.setTimeout(60000)` for health drain
-- Docker: `npm run test:e2e:docker` uses `Dockerfile.playwright` (Playwright version must match `package.json`)

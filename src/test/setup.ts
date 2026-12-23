@@ -11,6 +11,7 @@ vi.mock('phaser', () => {
       sprite: vi.fn().mockReturnThis(),
       text: vi.fn().mockReturnThis(),
       rectangle: vi.fn().mockReturnThis(),
+      nineslice: vi.fn().mockReturnThis(),
       graphics: vi.fn().mockReturnValue({
         fillStyle: vi.fn().mockReturnThis(),
         fillRect: vi.fn().mockReturnThis(),
@@ -115,6 +116,9 @@ vi.mock('phaser', () => {
       AUTO: 0,
       CANVAS: 1,
       WEBGL: 2,
+      Textures: {
+        FilterMode: { LINEAR: 0, NEAREST: 1 },
+      },
       BlendModes: {
         NORMAL: 0,
         ADD: 1,
@@ -174,6 +178,9 @@ vi.mock('phaser', () => {
     AUTO: 0,
     CANVAS: 1,
     WEBGL: 2,
+    Textures: {
+      FilterMode: { LINEAR: 0, NEAREST: 1 },
+    },
     BlendModes: {
       NORMAL: 0,
       ADD: 1,
@@ -309,6 +316,13 @@ HTMLCanvasElement.prototype.getContext = vi.fn(function(contextType: string) {
   }
   return null;
 }) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+// jsdom has no ResizeObserver, and the launcher watches its own size
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 
 // Mock AudioContext
 (global as Window & { AudioContext?: typeof AudioContext }).AudioContext = vi.fn(() => ({

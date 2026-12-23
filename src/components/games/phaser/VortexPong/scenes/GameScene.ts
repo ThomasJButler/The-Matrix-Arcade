@@ -8,12 +8,10 @@
 
 import Phaser from 'phaser';
 import { BaseScene } from '../../../../../lib/phaser/scenes/BaseScene';
-import { SCENE_KEYS, MATRIX_COLORS, MATRIX_FONTS, SOUND_KEYS, REGISTRY_KEYS } from '../../../../../lib/phaser/types';
+import { SCENE_KEYS, MATRIX_COLORS, SOUND_KEYS, REGISTRY_KEYS } from '../../../../../lib/phaser/types';
 import {
   GAME_CONFIG,
   ACHIEVEMENTS,
-  POWERUP_DEFS,
-  POWERUP_LEGEND,
   type PowerUpType,
   type DifficultyTier,
   type GoalFlashPreset,
@@ -22,18 +20,38 @@ import {
   readStoredDifficulty,
 } from '../config';
 import { DIFFICULTY_REGISTRY_KEY } from './MenuScene';
+import { createHud, HUD_DEPTH, type PongHud } from '../hud';
+import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
+
+// the site's tokens, which this game draws in since its reskin
+const LIGHT = toNumber(TOKENS.light);
+const ACCENT = toNumber(TOKENS.accent);
+const ERROR = toNumber(TOKENS.error);
+
+const VORTEX_TEXTURE = 'vortex_backdrop';
+const SPARKS = 'vortex_sparks';
+// over the scanlines so they burn bright, under the ball and the toasts
+const SPARKS_DEPTH = 100;
+// the burst is 20 px of its 48 px frame, so it's doubled and set inside
+const SPARKS_INSET = 16;
+
+// play draws over the HUD (95), the scanlines (90) and toasts (150, 151)
+const ACTION_DEPTH = 160;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+// the win plate and pulse show this long before the game-over screen
+const WIN_MOMENT_MS = 1100;
+
 interface PongBall {
   sprite: Phaser.GameObjects.Sprite;
   vx: number;
   vy: number;
-  // R84.P6 — multi-ball spawns tint CYAN so the 200-pt High Score weighting
-  // reads visually at a glance and rally replays can tell the primary ball
-  // (green) apart from multi-ball balls that award the achievement.
+  // R84.P6 — multi-balls are mint so the 200-pt High Score weighting
+  // reads visually at a glance and rally replays can tell the main ball
+  // (light) apart from multi-ball balls that award the achievement.
   isMultiBall: boolean;
 }
 
@@ -101,11 +119,8 @@ export class VortexPongGameScene extends BaseScene {
   // UI
   private playerScoreText!: Phaser.GameObjects.Text;
   private aiScoreText!: Phaser.GameObjects.Text;
-  private comboText!: Phaser.GameObjects.Text;
-  // R84.P8 — top-centre rally counter. Hidden (alpha 0) at rallyCount 0,
-  // fades in + pulses on every player paddle return, hides on any goal.
-  private rallyCounterText!: Phaser.GameObjects.Text;
-  private powerUpIndicators: Phaser.GameObjects.Text[] = [];
+  // the kit plates, power-up row and toasts (hud.ts)
+  private hud!: PongHud;
   private centerLineGraphics!: Phaser.GameObjects.Graphics;
 
   // Effects
@@ -128,21 +143,18 @@ export class VortexPongGameScene extends BaseScene {
   private effectCirclePool: Phaser.GameObjects.Arc[] = [];
 
   // R84.P4 — atmosphere layers (see ATMOSPHERE block in config.ts for why).
-  private vortexBackdrop?: Phaser.GameObjects.Graphics;
+  private vortexBackdrop?: Phaser.GameObjects.Image;
   private scanlineOverlay?: Phaser.GameObjects.Graphics;
   private playerPaddleGlow?: Phaser.GameObjects.Rectangle;
   private aiPaddleGlow?: Phaser.GameObjects.Rectangle;
-
-  // R84.P5 — 4-line power-up legend rendered on pickup. Tom: "didn't know
-  // what each did". `powerUpLegendHideTimer` owns the auto-hide deadline so
-  // repeat pickups re-arm the same window rather than stacking timers.
-  private powerUpLegend: Phaser.GameObjects.Text[] = [];
-  private powerUpLegendHideTimer?: Phaser.Time.TimerEvent;
 
   // R84.P9 — timestamp of last goal flash (ms since epoch via Date.now()).
   // Used to enforce `GOAL_FLASH.MIN_INTERVAL_MS` between consecutive regular
   // flashes so a multi-ball 3-goal storm cannot breach WCAG 2.3.1 ≤3Hz.
   private lastGoalFlashAt = 0;
+
+  // set when a side wins: no goals or pick-ups while the win plate shows
+  private matchOver = false;
 
   // R84.CI-5 — match-point SR announcement state. One flag per side so the
   // shared PhaserGame live region fires exactly one `Match point.` /
@@ -195,7 +207,7 @@ export class VortexPongGameScene extends BaseScene {
     this.startCountdown(5, () => {});
   }
 
-  update(_time: number, delta: number): void {
+  update(time: number, delta: number): void {
     if (this.isPaused) return;
     if (this.isCountingDown) return;
     if (this.rainGroup) this.updateMatrixRain(this.rainGroup, delta);
@@ -215,6 +227,10 @@ export class VortexPongGameScene extends BaseScene {
     // the paddle glow brighter as the nearest ball approaches each paddle.
     this.updateVortexRotation(dt);
     this.updatePaddleGlows();
+    this.hud.setPowerUps(
+      Array.from(this.activePowerUps, ([type, timer]) => ({ type, left: 1 - timer.getProgress() })),
+      time,
+    );
 
     this.exposeTestState({
       playerScore: this.playerScore,
@@ -248,8 +264,6 @@ export class VortexPongGameScene extends BaseScene {
     // R84.CI-9: drain the effect-circle pool so retired arcs from this run
     // don't leak into the next scene instance via scene.restart().
     this.drainEffectCirclePool();
-    this.powerUpIndicators.forEach((t) => t.destroy());
-    this.powerUpIndicators = [];
     // R84.P4 atmosphere cleanup — these are nullable because create() has an
     // early failure path in test environments where make.graphics is a stub.
     this.vortexBackdrop?.destroy();
@@ -260,12 +274,6 @@ export class VortexPongGameScene extends BaseScene {
     this.playerPaddleGlow = undefined;
     this.aiPaddleGlow?.destroy();
     this.aiPaddleGlow = undefined;
-    // R84.P5 — legend cleanup: the hide timer is cancelled first so the
-    // delayedCall callback can't run against destroyed text instances.
-    this.powerUpLegendHideTimer?.remove(false);
-    this.powerUpLegendHideTimer = undefined;
-    this.powerUpLegend.forEach((t) => t.destroy());
-    this.powerUpLegend = [];
     if (this.input.keyboard) this.input.keyboard.removeAllKeys(true);
     super.shutdown();
   }
@@ -303,6 +311,7 @@ export class VortexPongGameScene extends BaseScene {
     // the first 9 on each side. Same contract as Bird/Snake milestone
     // resets: a fresh run gets fresh cues.
     this.matchPointAnnounced = { player: false, opponent: false };
+    this.matchOver = false;
   }
 
   // ── Drawing ──────────────────���───────────────────────────────
@@ -326,6 +335,7 @@ export class VortexPongGameScene extends BaseScene {
       'paddle_player',
     );
     this.playerPaddle.setDisplaySize(GAME_CONFIG.PADDLE.WIDTH, GAME_CONFIG.PADDLE.HEIGHT);
+    this.playerPaddle.setDepth(ACTION_DEPTH);
 
     this.aiPaddle = this.add.image(
       GAME_CONFIG.WIDTH - GAME_CONFIG.PADDLE.OFFSET_X - GAME_CONFIG.PADDLE.WIDTH / 2,
@@ -333,6 +343,7 @@ export class VortexPongGameScene extends BaseScene {
       'paddle_ai',
     );
     this.aiPaddle.setDisplaySize(GAME_CONFIG.PADDLE.WIDTH, GAME_CONFIG.PADDLE.HEIGHT);
+    this.aiPaddle.setDepth(ACTION_DEPTH);
 
     this.previousPlayerY = GAME_CONFIG.HEIGHT / 2;
   }
@@ -536,14 +547,11 @@ export class VortexPongGameScene extends BaseScene {
     options: { isMultiBall?: boolean } = {},
   ): void {
     const isMultiBall = options.isMultiBall === true;
-    // R84.P6 — prefer the bespoke ball_multi texture when preloaded; fall back
-    // to tinting the procedural ball sprite so the CYAN read survives even if
-    // the PNG asset is missing (headless/offline test harnesses).
     const textureKey = isMultiBall && this.textures?.exists('ball_multi') ? 'ball_multi' : 'ball';
     const sprite = this.add.sprite(x, y, textureKey);
-    if (isMultiBall && typeof sprite.setTint === 'function') {
-      sprite.setTint(MATRIX_COLORS.CYAN);
-    }
+    sprite.setDepth(ACTION_DEPTH);
+    // the art is a flat dark disc, so a fill keeps its shape and lights it
+    sprite.setTintFill(isMultiBall ? ACCENT : LIGHT);
 
     if (vx === undefined || vy === undefined) {
       const angle = (Math.random() - 0.5) * 1.2;
@@ -635,10 +643,7 @@ export class VortexPongGameScene extends BaseScene {
     // Rally tracking
     this.rallyCount++;
     this.maxRally = Math.max(this.maxRally, this.rallyCount);
-    // R84.P8 — pulse the top-centre counter on every player return so the
-    // rally length reads at a glance and feeds the P2 High Score weighting
-    // visually.
-    this.updateRallyCounter();
+    this.hud.setRally(this.rallyCount);
 
     this.playSound(SOUND_KEYS.HIT);
     this.cameras.main.shake(GAME_CONFIG.SHAKE.PLAYER_HIT.duration, GAME_CONFIG.SHAKE.PLAYER_HIT.intensity);
@@ -667,7 +672,7 @@ export class VortexPongGameScene extends BaseScene {
     this.playSound(SOUND_KEYS.HIT);
     this.cameras.main.shake(GAME_CONFIG.SHAKE.AI_HIT.duration, GAME_CONFIG.SHAKE.AI_HIT.intensity);
     this.addImpactEffect(ball.sprite.x, ball.sprite.y, 8);
-    this.createPaddleHitTrail(ball.sprite.x, ball.sprite.y, MATRIX_COLORS.RED);
+    this.createPaddleHitTrail(ball.sprite.x, ball.sprite.y, ERROR);
   }
 
   // ── Scoring ───────────────���──────────────────────────────────
@@ -686,9 +691,12 @@ export class VortexPongGameScene extends BaseScene {
     if (score !== GAME_CONFIG.WIN_SCORE - 1) return;
     this.matchPointAnnounced[side] = true;
     this.emitGameEvent({ type: 'matchPoint', data: { side } });
+    // sighted players get the same beat the screen reader does
+    this.hud.say(side === 'player' ? 'matchPoint' : 'aiMatchPoint');
   }
 
   private checkGoals(): void {
+    if (this.matchOver) return;
     const toRemove: PongBall[] = [];
 
     for (const ball of this.balls) {
@@ -699,7 +707,7 @@ export class VortexPongGameScene extends BaseScene {
         // at game-over (see computeHighScore) rather than doubling goals.
         this.aiScore += 1;
         this.playSound('hit');
-        this.addImpactEffect(0, ball.sprite.y, 20);
+        if (!this.goalSparks(SPARKS_INSET, ball.sprite.y)) this.addImpactEffect(0, ball.sprite.y, 20);
         this.goalFlash(GAME_CONFIG.GOAL_FLASH.AI_GOAL);
         this.popScoreText(this.aiScoreText);
         this.checkMatchPointAnnouncement('opponent');
@@ -713,7 +721,7 @@ export class VortexPongGameScene extends BaseScene {
         // via longest_rally × 10.
         if (this.combo >= 3 && this.scoreMultiplier === 1) this.playSound('combo');
         this.playSound('score');
-        this.addImpactEffect(GAME_CONFIG.WIDTH, ball.sprite.y, 20);
+        if (!this.goalSparks(GAME_CONFIG.WIDTH - SPARKS_INSET, ball.sprite.y)) this.addImpactEffect(GAME_CONFIG.WIDTH, ball.sprite.y, 20);
         this.goalFlash(GAME_CONFIG.GOAL_FLASH.PLAYER_GOAL);
         this.popScoreText(this.playerScoreText);
 
@@ -738,9 +746,8 @@ export class VortexPongGameScene extends BaseScene {
       this.combo = 0;
       this.rallyCount = 0;
       this.timeSinceLastGoal = 0;
-      // R84.P8 — rally just broke; hide the counter so the next serve starts
-      // from a clean HUD. The scale pulse from the last hit is killed too.
-      this.hideRallyCounter();
+      // the rally just broke, so the next serve starts from a clean HUD
+      this.hud.setRally(0);
 
       if (!this.prefersReducedMotion()) {
         this.cameras.main.shake(GAME_CONFIG.SHAKE.GOAL.duration, GAME_CONFIG.SHAKE.GOAL.intensity);
@@ -805,6 +812,7 @@ export class VortexPongGameScene extends BaseScene {
 
   private checkWinCondition(ballCountBeforeRemoval: number): boolean {
     if (this.playerScore >= GAME_CONFIG.WIN_SCORE) {
+      this.matchOver = true;
       this.unlockAchievement(ACHIEVEMENTS.BEAT_AI);
       if (this.aiScore === 0) {
         this.unlockAchievement(ACHIEVEMENTS.PERFECT_GAME);
@@ -822,17 +830,22 @@ export class VortexPongGameScene extends BaseScene {
       // the match; the win flash only fires once per match so re-trigger
       // cannot happen.
       this.goalFlash(GAME_CONFIG.GOAL_FLASH.PLAYER_WIN, { overrideThrottle: true });
+      this.hud.say('win');
+      this.pulseScore(this.playerScoreText);
       const finalHighScore = this.computeHighScore();
       if (finalHighScore > this.highScore) this.highScore = finalHighScore;
       this.reportScore(finalHighScore, this.highScore);
-      this.time.delayedCall(600, () => {
-        this.gameOver(finalHighScore, 'YOU WIN!', this.highScore, this.buildGameOverStats(),
-          finalHighScore, this.getGameDuration());
+      // taken now: a spare ball can still rally in the win moment
+      const stats = this.buildGameOverStats();
+      const duration = this.getGameDuration();
+      this.time.delayedCall(WIN_MOMENT_MS, () => {
+        this.gameOver(finalHighScore, 'YOU WIN!', this.highScore, stats, finalHighScore, duration);
       });
       return true;
     }
 
     if (this.aiScore >= GAME_CONFIG.WIN_SCORE) {
+      this.matchOver = true;
       if (ballCountBeforeRemoval >= 3) {
         this.unlockAchievement(ACHIEVEMENTS.MULTI_BALL);
       }
@@ -841,12 +854,16 @@ export class VortexPongGameScene extends BaseScene {
         this.cameras.main.shake(GAME_CONFIG.SHAKE.GAME_OVER.duration, GAME_CONFIG.SHAKE.GAME_OVER.intensity);
       }
       this.goalFlash(GAME_CONFIG.GOAL_FLASH.AI_WIN, { overrideThrottle: true });
+      this.hud.say('loss');
+      this.pulseScore(this.aiScoreText);
       const finalHighScore = this.computeHighScore();
       if (finalHighScore > this.highScore) this.highScore = finalHighScore;
       this.reportScore(finalHighScore, this.highScore);
-      this.time.delayedCall(600, () => {
-        this.gameOver(finalHighScore, 'AI WINS', this.highScore, this.buildGameOverStats(),
-          finalHighScore, this.getGameDuration());
+      // taken now: a spare ball can still rally in the win moment
+      const stats = this.buildGameOverStats();
+      const duration = this.getGameDuration();
+      this.time.delayedCall(WIN_MOMENT_MS, () => {
+        this.gameOver(finalHighScore, 'AI WINS', this.highScore, stats, finalHighScore, duration);
       });
       return true;
     }
@@ -889,6 +906,7 @@ export class VortexPongGameScene extends BaseScene {
 
     const sprite = this.add.sprite(x, y, `powerup_${type}`);
     sprite.setAlpha(0);
+    sprite.setDepth(ACTION_DEPTH);
 
     // Fade in with bob animation
     this.tweens.add({ targets: sprite, alpha: 1, duration: 300 });
@@ -905,6 +923,7 @@ export class VortexPongGameScene extends BaseScene {
   }
 
   private checkPowerUpCollisions(): void {
+    if (this.matchOver) return;
     const toCollect: FieldPowerUp[] = [];
 
     for (const pu of this.fieldPowerUps) {
@@ -933,9 +952,8 @@ export class VortexPongGameScene extends BaseScene {
     this.playSound(SOUND_KEYS.SPECIAL_ABILITY);
     this.powerUpsCollected++;
     this.activatePowerUp(pu.type);
-    // R84.P5 — flash the 4-line legend so a novice player can learn each
-    // power-up's effect without opening the pause/help screen.
-    this.showPowerUpLegend(pu.type);
+    // one toast says what it does, so a new player learns all four
+    this.hud.say(pu.type);
 
     if (this.powerUpsCollected >= 5) {
       this.unlockAchievement(ACHIEVEMENTS.POWER_MASTER);
@@ -973,7 +991,6 @@ export class VortexPongGameScene extends BaseScene {
       this.activePowerUps.set(type, timer);
     }
 
-    this.updatePowerUpIndicators();
   }
 
   private deactivatePowerUp(type: PowerUpType): void {
@@ -992,7 +1009,6 @@ export class VortexPongGameScene extends BaseScene {
         break;
     }
 
-    this.updatePowerUpIndicators();
   }
 
   private spawnMultiBalls(): void {
@@ -1007,6 +1023,20 @@ export class VortexPongGameScene extends BaseScene {
       this.spawnBall(x, y, vx, vy, { isMultiBall: true });
       this.addImpactEffect(x, y, 15);
     }
+  }
+
+  // the pack's sparks on the goal line; true stops the ring's grey disc
+  private goalSparks(x: number, y: number): boolean {
+    if (!this.textures.exists(SPARKS)) return false;
+    if (!this.anims.exists(SPARKS)) {
+      this.anims.create({ key: SPARKS, frames: this.anims.generateFrameNumbers(SPARKS, { start: 0, end: 3 }), frameRate: 12 });
+    }
+    const sparks = this.add.sprite(x, y, SPARKS);
+    sparks.setDepth(SPARKS_DEPTH);
+    sparks.setScale(2);
+    sparks.play(SPARKS);
+    sparks.once('animationcomplete', () => sparks.destroy());
+    return true;
   }
 
   // ── Impact Effects ─────────────────────────────────���─────────
@@ -1089,7 +1119,7 @@ export class VortexPongGameScene extends BaseScene {
     const ring = this.acquireEffectCircle(x, y, intensity, MATRIX_COLORS.PRIMARY, 0);
     ring.setStrokeStyle(2, MATRIX_COLORS.PRIMARY, 1);
 
-    const glow = this.acquireEffectCircle(x, y, intensity * 0.5, MATRIX_COLORS.WHITE, 0.4);
+    const glow = this.acquireEffectCircle(x, y, intensity * 0.5, LIGHT, 0.4);
 
     this.impactEffects.push({ ring, glow, life: 1.0 });
   }
@@ -1124,32 +1154,18 @@ export class VortexPongGameScene extends BaseScene {
 
   private createUI(): void {
     this.playerScoreText = this.createMatrixText(GAME_CONFIG.WIDTH * 0.25, 30, '0', 32);
-    this.playerScoreText.setAlpha(0.8);
+    this.playerScoreText.setAlpha(0.8).setDepth(HUD_DEPTH);
 
     this.aiScoreText = this.createMatrixText(GAME_CONFIG.WIDTH * 0.75, 30, '0', 32);
-    this.aiScoreText.setAlpha(0.8);
+    this.aiScoreText.setAlpha(0.8).setDepth(HUD_DEPTH);
 
-    this.comboText = this.createMatrixText(GAME_CONFIG.WIDTH / 2, 60, '', 14, MATRIX_COLORS.YELLOW_HEX);
-    this.comboText.setAlpha(0);
-
-    // R84.P8 — rally counter sits above the score digits (y=14) so it reads
-    // as the "how long has this rally been going" metric without competing
-    // with the score. Hidden on fresh serve (no rally yet).
-    const rc = GAME_CONFIG.RALLY_COUNTER;
-    this.rallyCounterText = this.createMatrixText(GAME_CONFIG.WIDTH / 2, rc.Y, '', rc.FONT_SIZE, rc.COLOR);
-    this.rallyCounterText.setAlpha(0);
+    // combo counted the same returns as the rally, so RALLY shows both
+    this.hud = createHud(this);
   }
 
   private updateScoreDisplay(): void {
     this.playerScoreText.setText(this.playerScore.toString());
     this.aiScoreText.setText(this.aiScore.toString());
-
-    if (this.combo > 2) {
-      this.comboText.setText(`COMBO x${this.combo}`);
-      this.comboText.setAlpha(1);
-    } else {
-      this.comboText.setAlpha(0);
-    }
   }
 
   private popScoreText(text: Phaser.GameObjects.Text): void {
@@ -1161,145 +1177,18 @@ export class VortexPongGameScene extends BaseScene {
     });
   }
 
-  /**
-   * R84.P8 — Refresh the top-centre rally counter on every player paddle
-   * return. Sets text to `RALLY x{count}`, snaps alpha to 1, and fires a
-   * scale-pulse tween so the HUD reads like a satisfying drum-hit. The
-   * prior tween (if any) is killed first so back-to-back rapid returns
-   * don't stack conflicting scale tweens. Reduced-motion skips the tween
-   * but still updates text + alpha so the metric stays readable.
-   */
-  private updateRallyCounter(): void {
-    if (!this.rallyCounterText) return;
-    const rc = GAME_CONFIG.RALLY_COUNTER;
-    this.rallyCounterText.setText(`RALLY x${this.rallyCount}`);
-    this.rallyCounterText.setAlpha(1);
+  // the winner's score breathes until game over, after the goal's pop
+  private pulseScore(text: Phaser.GameObjects.Text): void {
     if (this.prefersReducedMotion()) return;
-    this.tweens.killTweensOf(this.rallyCounterText);
     this.tweens.add({
-      targets: this.rallyCounterText,
-      scale: { from: rc.PULSE_FROM, to: rc.PULSE_TO },
-      duration: rc.PULSE_DURATION_MS,
-      ease: rc.PULSE_EASE,
+      targets: text,
+      scale: { from: 1, to: 1.15 },
+      duration: 450,
+      delay: 260,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
     });
-  }
-
-  /**
-   * R84.P8 — Called on goal (either direction). Kills any in-flight pulse
-   * tween and hides the counter so the next serve starts clean. Text is
-   * cleared to '' rather than 'RALLY x0' so a flicker between alpha 1→0
-   * can never briefly expose the placeholder copy.
-   */
-  private hideRallyCounter(): void {
-    if (!this.rallyCounterText) return;
-    this.tweens.killTweensOf(this.rallyCounterText);
-    this.rallyCounterText.setAlpha(0);
-    this.rallyCounterText.setText('');
-  }
-
-  private updatePowerUpIndicators(): void {
-    this.powerUpIndicators.forEach((t) => t.destroy());
-    this.powerUpIndicators = [];
-
-    let idx = 0;
-    for (const [type] of this.activePowerUps) {
-      const def = POWERUP_DEFS[type];
-      const text = this.add.text(
-        10,
-        GAME_CONFIG.HEIGHT - 20 - idx * 18,
-        def.label,
-        {
-          fontFamily: MATRIX_FONTS.PRIMARY,
-          fontSize: '10px',
-          color: `#${def.color.toString(16).padStart(6, '0')}`,
-        },
-      );
-      this.powerUpIndicators.push(text);
-      idx++;
-    }
-  }
-
-  /**
-   * R84.P5 — Render the 4-line power-up legend on every pickup. The entry
-   * matching the picked-up type is painted in that power-up's chevron colour
-   * at full alpha; the other three dim to `INACTIVE_ALPHA` so the player sees
-   * all options but their eye tracks the highlighted row. Existing legend
-   * text is rebuilt from scratch each call so repeat pickups refresh in place
-   * (not stack). Reduced-motion skips the fade tweens but still hides the
-   * legend via the `DISPLAY_MS` timer so the HUD does not stay cluttered.
-   */
-  private showPowerUpLegend(activatedType: PowerUpType): void {
-    this.clearPowerUpLegend();
-    const cx = GAME_CONFIG.WIDTH / 2;
-    const baseY = GAME_CONFIG.HEIGHT * POWERUP_LEGEND.BASE_Y_RATIO;
-    const reducedMotion = this.prefersReducedMotion();
-
-    POWERUP_LEGEND.ENTRIES.forEach((entry, i) => {
-      const def = POWERUP_DEFS[entry.type];
-      const isActive = entry.type === activatedType;
-      const colour = `#${def.color.toString(16).padStart(6, '0')}`;
-      const text = this.add.text(
-        cx,
-        baseY + i * POWERUP_LEGEND.LINE_HEIGHT,
-        `${entry.name} · ${entry.effect} · ${entry.duration}`,
-        {
-          fontFamily: MATRIX_FONTS.PRIMARY,
-          fontSize: '10px',
-          color: colour,
-          align: 'center',
-        },
-      );
-      text.setOrigin(0.5, 0.5);
-      text.setDepth(100);
-      const targetAlpha = isActive ? POWERUP_LEGEND.ACTIVE_ALPHA : POWERUP_LEGEND.INACTIVE_ALPHA;
-      if (reducedMotion) {
-        text.setAlpha(targetAlpha);
-      } else {
-        text.setAlpha(0);
-        this.tweens.add({
-          targets: text,
-          alpha: targetAlpha,
-          duration: POWERUP_LEGEND.FADE_IN_MS,
-          ease: 'Quad.easeOut',
-        });
-      }
-      this.powerUpLegend.push(text);
-    });
-
-    this.powerUpLegendHideTimer = this.time.delayedCall(
-      POWERUP_LEGEND.DISPLAY_MS,
-      () => this.hidePowerUpLegend(),
-    );
-  }
-
-  private hidePowerUpLegend(): void {
-    if (this.powerUpLegend.length === 0) return;
-    const targets = this.powerUpLegend;
-    if (this.prefersReducedMotion()) {
-      this.clearPowerUpLegend();
-      return;
-    }
-    this.tweens.add({
-      targets,
-      alpha: 0,
-      duration: POWERUP_LEGEND.FADE_OUT_MS,
-      onComplete: () => {
-        // Guard: a second pickup landing mid-fade will have already rebuilt
-        // `this.powerUpLegend`; only destroy the original cohort.
-        targets.forEach((t) => t.destroy());
-        if (this.powerUpLegend === targets) this.powerUpLegend = [];
-      },
-    });
-  }
-
-  private clearPowerUpLegend(): void {
-    this.powerUpLegendHideTimer?.remove(false);
-    this.powerUpLegendHideTimer = undefined;
-    if (this.powerUpLegend.length > 0) {
-      this.tweens.killTweensOf(this.powerUpLegend);
-      this.powerUpLegend.forEach((t) => t.destroy());
-      this.powerUpLegend = [];
-    }
   }
 
   // ── R83.V1 helpers ───────────────────────────────────────────
@@ -1418,30 +1307,34 @@ export class VortexPongGameScene extends BaseScene {
     const w = GAME_CONFIG.WIDTH;
     const h = GAME_CONFIG.HEIGHT;
     const vx = GAME_CONFIG.ATMOSPHERE.VORTEX;
+    // a Graphics redraws all ten discs every frame; baked, it's one quad
+    const base = Math.ceil(vx.OUTER_RADIUS * 1.15);
 
-    const g = this.add.graphics();
-    g.setPosition(w / 2, h / 2);
-    g.setDepth(-20);
-    g.setAlpha(vx.BASE_ALPHA);
+    if (!this.textures.exists(VORTEX_TEXTURE)) {
+      const g = this.add.graphics();
+      // NEAR_BLACK base disc slightly larger than the rotation footprint so
+      // the corners never reveal the bare 0x000000 canvas background when the
+      // ellipse sweeps round.
+      // each ring used to blend on its own at BASE_ALPHA, so it's baked in
+      g.fillStyle(MATRIX_COLORS.NEAR_BLACK, 0.6 * vx.BASE_ALPHA);
+      g.fillCircle(base, base, base);
 
-    // NEAR_BLACK base disc slightly larger than the rotation footprint so
-    // the corners never reveal the bare 0x000000 canvas background when the
-    // ellipse sweeps round.
-    g.fillStyle(MATRIX_COLORS.NEAR_BLACK, 0.6);
-    g.fillCircle(0, 0, vx.OUTER_RADIUS * 1.15);
-
-    // Outer → inner: each smaller ring is brighter so the visible annulus
-    // between two successive radii steps up in intensity toward the centre.
-    for (let i = vx.RING_COUNT; i >= 0; i--) {
-      const t = i / vx.RING_COUNT; // 1 = outermost, 0 = innermost
-      const radius = vx.INNER_RADIUS + (vx.OUTER_RADIUS - vx.INNER_RADIUS) * t;
-      const alpha = vx.RING_OUTER_ALPHA + (vx.RING_INNER_ALPHA - vx.RING_OUTER_ALPHA) * (1 - t);
-      g.fillStyle(MATRIX_COLORS.DARK_GREEN, alpha);
-      g.fillCircle(0, 0, radius);
+      // outer to inner, each smaller ring brighter, so the bands step up
+      for (let i = vx.RING_COUNT; i >= 0; i--) {
+        const t = i / vx.RING_COUNT; // 1 = outermost, 0 = innermost
+        const radius = vx.INNER_RADIUS + (vx.OUTER_RADIUS - vx.INNER_RADIUS) * t;
+        const alpha = vx.RING_OUTER_ALPHA + (vx.RING_INNER_ALPHA - vx.RING_OUTER_ALPHA) * (1 - t);
+        g.fillStyle(MATRIX_COLORS.DARK_GREEN, alpha * vx.BASE_ALPHA);
+        g.fillCircle(base, base, radius);
+      }
+      g.generateTexture(VORTEX_TEXTURE, base * 2, base * 2);
+      g.destroy();
     }
 
-    g.setScale(vx.ASPECT_X, vx.ASPECT_Y);
-    this.vortexBackdrop = g;
+    const image = this.add.image(w / 2, h / 2, VORTEX_TEXTURE);
+    image.setDepth(-20);
+    image.setScale(vx.ASPECT_X, vx.ASPECT_Y);
+    this.vortexBackdrop = image;
   }
 
   private updateVortexRotation(dt: number): void {

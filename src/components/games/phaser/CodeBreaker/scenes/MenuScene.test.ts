@@ -40,6 +40,7 @@ import {
 } from './MenuScene';
 import { MenuScene as BaseMenuScene } from '@/lib/phaser/scenes/MenuScene';
 import { POWERUP_LEGEND, POWERUP_DEFS } from '../config';
+import { TOKENS } from '@/lib/phaser/ui/tokens';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -120,6 +121,13 @@ describe('CodeBreakerMenuScene — R87.K7 power-up legend + overlap invariant', 
         expect(r).toBeGreaterThanOrEqual(0.40);
         expect(r).toBeLessThan(0.70);
       }
+    });
+
+    it('HOW TO PLAY sits clear under the shared 12 px subtitle at 0.40h, a line apart at least', () => {
+      const height = 450;
+      const subtitleFoot = height * 0.40 + 6;
+      const headingTop = height * HOW_TO_PLAY_Y_RATIO - 6;
+      expect(headingTop - subtitleFoot).toBeGreaterThanOrEqual(12);
     });
 
     it('ratios are strictly increasing top-to-bottom', () => {
@@ -267,6 +275,13 @@ describe('CodeBreakerMenuScene — R87.K7 power-up legend + overlap invariant', 
       expect(xs[0] + xs[xs.length - 1]).toBeCloseTo(width, 6);
     });
 
+    it('keeps the icons together under their heading, 96 px apart, not spread edge to edge', () => {
+      const { scene, imageSpy } = createTestMenu(800, 450);
+      scene.create();
+      const xs = imageSpy.mock.calls.map((c: unknown[]) => c[0] as number);
+      expect(xs.slice(1).map((x: number, i: number) => x - xs[i])).toEqual(Array(xs.length - 1).fill(96));
+    });
+
     it('icon columns are monotonic left-to-right', () => {
       const { scene, imageSpy } = createTestMenu();
       scene.create();
@@ -287,6 +302,13 @@ describe('CodeBreakerMenuScene — R87.K7 power-up legend + overlap invariant', 
         'B: Activate (when READY) | P: Pause',
         'POWER-UPS',
       ]);
+    });
+
+    it('draws its headings in the accent token and its lines in primary, not the old cyan', () => {
+      const { scene, createMatrixText } = createTestMenu();
+      scene.create();
+      const colours = createMatrixText.mock.calls.slice(0, 5).map((c: unknown[]) => c[4]);
+      expect(colours).toEqual([TOKENS.accent, TOKENS.primary, TOKENS.primary, TOKENS.primary, TOKENS.accent]);
     });
 
     it('layout scales with canvas height — ratios honoured, not hard-coded', () => {

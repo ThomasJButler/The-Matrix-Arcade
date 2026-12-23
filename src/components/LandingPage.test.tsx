@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 // Mutable container hoisted so tests can flip reduced-motion mid-suite without
 // re-mocking the module (vi.mock itself is hoisted). Mirrors the AttractMode
@@ -210,5 +210,47 @@ describe('LandingPage reduced-motion (R84.CI-15)', () => {
         });
       }
     }
+  });
+});
+
+describe('LandingPage game cards on the kit', () => {
+  afterEach(cleanup);
+
+  const cards = () => screen.getAllByRole('button', { name: /^Play / });
+
+  it('puts every card on the kit modal panel, not a plain rounded box', () => {
+    render(<LandingPage onSelectGame={vi.fn()} onClose={vi.fn()} />);
+    expect(cards()).toHaveLength(12);
+    for (const card of cards()) {
+      expect(card, card.getAttribute('aria-label') ?? '').toHaveClass('skin-panel-modal');
+      expect(card).not.toHaveClass('rounded-lg');
+    }
+  });
+
+  it('sets each title in the display face', () => {
+    render(<LandingPage onSelectGame={vi.fn()} onClose={vi.fn()} />);
+    for (const card of cards()) expect(card.querySelector('h3')).toHaveClass('arcade-card__title');
+  });
+
+  it('marks the game last open as the current card, and only that one', () => {
+    render(<LandingPage onSelectGame={vi.fn()} onClose={vi.fn()} selectedIndex={3} />);
+    const current = cards().filter((c) => c.getAttribute('aria-current') === 'true');
+    expect(current).toHaveLength(1);
+    expect(cards().indexOf(current[0])).toBe(3);
+  });
+
+  it('marks no card as current when nothing was open', () => {
+    render(<LandingPage onSelectGame={vi.fn()} onClose={vi.fn()} />);
+    expect(cards().filter((c) => c.hasAttribute('aria-current'))).toEqual([]);
+  });
+
+  it('opens a game on a click, on Enter and on Space, with its place in the whole list, in the registry order', () => {
+    const open = vi.fn();
+    render(<LandingPage onSelectGame={open} onClose={vi.fn()} />);
+    fireEvent.click(cards()[2]);
+    fireEvent.keyDown(cards()[5], { key: 'Enter' });
+    fireEvent.keyDown(cards()[7], { key: ' ' });
+    expect(open.mock.calls).toEqual([[2], [5], [7]]);
+    for (const card of cards()) expect(card).toHaveAttribute('tabindex', '0');
   });
 });

@@ -105,9 +105,9 @@ describe('PWAUpdatePrompt', () => {
       expect(container.querySelector('.z-50')).toBeTruthy();
     });
 
-    it('has Matrix green border', () => {
-      const { container } = render(<PWAUpdatePrompt />);
-      expect(container.querySelector('.border-green-500')).toBeTruthy();
+    it('heads the prompt with the kit plate', () => {
+      render(<PWAUpdatePrompt />);
+      expect(screen.getByText('NEW VERSION AVAILABLE').closest('.skin-plate')).toBeTruthy();
     });
 
     it('has backdrop blur effect', () => {
@@ -117,22 +117,11 @@ describe('PWAUpdatePrompt', () => {
   });
 
   describe('Button Styling', () => {
-    it('reload button has green background', () => {
+    it('reload button is the kit primary button, which carries its dark label', () => {
       render(<PWAUpdatePrompt />);
       const reloadButton = screen.getByText('RELOAD');
-      expect(reloadButton).toHaveClass('bg-green-500');
-    });
-
-    it('reload button has black text', () => {
-      render(<PWAUpdatePrompt />);
-      const reloadButton = screen.getByText('RELOAD');
-      expect(reloadButton).toHaveClass('text-black');
-    });
-
-    it('reload button has bold font', () => {
-      render(<PWAUpdatePrompt />);
-      const reloadButton = screen.getByText('RELOAD');
-      expect(reloadButton).toHaveClass('font-bold');
+      expect(reloadButton).toHaveClass('skin-button-primary');
+      expect(reloadButton.className).not.toMatch(/\b(bg|text)-/);
     });
   });
 
@@ -153,10 +142,11 @@ describe('PWAUpdatePrompt', () => {
       expect(title).toBeTruthy();
     });
 
-    it('title text is green', () => {
+    it('title takes the plate\'s token green, not a colour of its own', () => {
       render(<PWAUpdatePrompt />);
       const title = screen.getByText('NEW VERSION AVAILABLE');
-      expect(title).toHaveClass('text-green-500');
+      expect(title.closest('.kit-toast__plate')).toBeTruthy();
+      expect(title.className).not.toMatch(/text-/);
     });
 
     it('description text is lighter green', () => {

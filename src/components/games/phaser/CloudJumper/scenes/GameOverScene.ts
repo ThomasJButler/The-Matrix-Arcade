@@ -3,7 +3,8 @@
  */
 
 import { GameOverScene } from '../../../../../lib/phaser/scenes/GameOverScene';
-import { SCENE_KEYS, MATRIX_COLORS } from '../../../../../lib/phaser/types';
+import { SCENE_KEYS } from '../../../../../lib/phaser/types';
+import { TOKENS, toNumber } from '../../../../../lib/phaser/ui/tokens';
 
 export class CloudJumperGameOverScene extends GameOverScene {
   constructor() {
@@ -15,7 +16,7 @@ export class CloudJumperGameOverScene extends GameOverScene {
   }
 
   create(): void {
-    this.cameras.main.setBackgroundColor(MATRIX_COLORS.NEAR_BLACK);
+    this.cameras.main.setBackgroundColor(toNumber(TOKENS.dark));
     super.create();
   }
 }

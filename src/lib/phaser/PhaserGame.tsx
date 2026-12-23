@@ -13,6 +13,7 @@ import Phaser from 'phaser';
 import { useSoundSystem, type SoundEffect } from '../../hooks/useSoundSystem';
 import { useSaveSystem } from '../../hooks/useSaveSystem';
 import { buildGameOverAnnouncement, buildScoreMilestoneAnnouncement, buildMatchPointAnnouncement } from './a11y';
+import { fitsFrame, sameBox } from './canvas-fit';
 import {
   GAME_TRANSITION_READY_EVENT,
   REGISTRY_KEYS,
@@ -215,11 +216,17 @@ export function PhaserGame({
       scale: {
         mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH,
+        // measure the frame every step, not every 500 ms, as it grows
+        resizeInterval: 0,
         width: config.width ?? 800,
         height: config.height ?? 600,
         ...config.scale,
       },
       backgroundColor: config.backgroundColor ?? '#000000',
+      // smoke's one Canvas run; DEV is false in a build, so this drops out
+      ...(import.meta.env.DEV && window.__TEST__ && new URLSearchParams(window.location.search).get('renderer') === 'canvas'
+        ? { type: Phaser.CANVAS }
+        : {}),
     };
 
     const game = new Phaser.Game(gameConfig);
@@ -264,17 +271,18 @@ export function PhaserGame({
       // Strategy 3: One more rAF after ready to ensure DOM is fully settled
       requestAnimationFrame(focusContainer);
 
-      // R83.G9: signal the portal transition mask that the game instance is
-      // live so it can lift the black cover. One rAF after `ready` means the
-      // first scene tick has had a chance to paint, so revealing now shows a
-      // populated canvas rather than an empty one. The portal layers a 500 ms
-      // safety timeout on top so a scene that stalls can't pin the mask
-      // open indefinitely.
-      requestAnimationFrame(() => {
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent(GAME_TRANSITION_READY_EVENT));
-        }
-      });
+      // tell the portal once the game is drawn to fit a still frame
+      let last = containerRef.current?.getBoundingClientRect() ?? null;
+      const reveal = () => {
+        const frame = containerRef.current?.getBoundingClientRect();
+        if (!frame) return;
+        const still = last !== null && sameBox(frame, last);
+        last = frame;
+        if (!still || !fitsFrame(game.canvas.getBoundingClientRect(), frame)) return;
+        game.events.off('postrender', reveal);
+        window.dispatchEvent(new CustomEvent(GAME_TRANSITION_READY_EVENT));
+      };
+      game.events.on('postrender', reveal);
     });
 
     // Cleanup on unmount
@@ -335,7 +343,7 @@ export function PhaserGame({
         role="application"
         aria-label={`${gameId} game`}
         className={`phaser-game-container w-full h-full ${className}`}
-        style={{ minHeight: '400px', position: 'relative' }}
+        style={{ position: 'relative' }}
         tabIndex={0}
         onClick={handleContainerClick}
         onMouseEnter={handleMouseEnter}

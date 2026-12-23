@@ -53,22 +53,23 @@ const About: React.FC<AboutProps> = ({ isOpen, onClose }) => {
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.95, opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto mx-4 rounded-xl border border-green-500/50 bg-black shadow-[0_0_30px_rgba(0,255,0,0.2)] p-6 lg:p-8"
+            className="kit-dialog skin-panel-dialog w-full max-w-3xl mx-4"
             tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label="About The Matrix Arcade"
             style={{ fontFamily: "'Press Start 2P', monospace" }}
           >
-            {/* Close button */}
             <button
               onClick={onClose}
-              className="absolute top-4 right-4 p-2 rounded-lg border border-green-500/30 bg-green-900/30 hover:bg-green-800 transition-colors"
+              className="kit-dialog__close"
               aria-label="Close about page"
             >
-              <X className="w-5 h-5 text-green-500" />
+              <X aria-hidden="true" />
             </button>
 
+            {/* the frame's top border holds the close box, so this scrolls */}
+            <div className="max-h-[80vh] overflow-y-auto p-3 lg:p-5">
             {/* Section 1: About the Arcade */}
             <section className="mb-10">
               <div className="flex items-center gap-3 mb-4">
@@ -131,6 +132,7 @@ const About: React.FC<AboutProps> = ({ isOpen, onClose }) => {
               <p className="text-green-500/40 text-[10px] font-mono">
                 ESC to close &bull; B to toggle
               </p>
+            </div>
             </div>
           </motion.div>
         </motion.div>

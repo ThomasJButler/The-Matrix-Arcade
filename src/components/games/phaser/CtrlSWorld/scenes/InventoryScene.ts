@@ -2,20 +2,31 @@ import Phaser from 'phaser';
 import { BaseScene } from '../../../../../lib/phaser/scenes/BaseScene';
 import { MATRIX_COLORS, MATRIX_FONTS } from '../../../../../lib/phaser/types';
 import { CTRLS_SCENE_KEYS, CTRLS_REGISTRY_KEYS } from '../config';
+import { UI_TEXTURE } from '../../../../../lib/phaser/ui/parts';
+import { panel } from '../../../../../lib/phaser/ui/panel';
+import { MUTED, TOKENS } from '../../../../../lib/phaser/ui/tokens';
+import { iconFor } from '../inventoryIcons';
+import { keyHint, slotImage, windowKeys } from '../kit';
 import type { CtrlSGameItem } from '../types';
 
 const PANEL_WIDTH = 560;
 const PANEL_HEIGHT = 440;
 const ROW_HEIGHT = 34;
+const SLOT_SIZE = 32;
+// the icon fills this much of its slot's width, inside the frame's rim
+const ICON_SHARE = 0.78;
+// where the title strip puts a line of text, from the panel's corner
+const TITLE_STRIP_X = 62;
+const TITLE_STRIP_Y = 19;
 const MAX_VISIBLE = 8;
 // R83.CTRLS.14 — crisp text resolution. See NarrativeScene for full rationale.
 const TEXT_RESOLUTION = 2;
 
 const TYPE_COLOURS: Record<CtrlSGameItem['type'], string> = {
-  quest: MATRIX_COLORS.YELLOW_HEX,
-  consumable: MATRIX_COLORS.PRIMARY_HEX,
-  collectible: MATRIX_COLORS.CYAN_HEX,
-  special: MATRIX_COLORS.MAGENTA_HEX,
+  quest: TOKENS.warning,
+  consumable: TOKENS.primary,
+  collectible: TOKENS.accent,
+  special: TOKENS.light,
 };
 
 const TYPE_GLYPH: Record<CtrlSGameItem['type'], string> = {
@@ -35,11 +46,13 @@ export class CtrlSInventoryScene extends BaseScene {
   private scrollOffset = 0;
   private items: CtrlSGameItem[] = [];
   private rowTexts: Phaser.GameObjects.Text[] = [];
+  private rowSlots: Phaser.GameObjects.Image[] = [];
+  private rowIcons: Phaser.GameObjects.Image[] = [];
+  private inner = { x: 0, y: 0, w: 0, h: 0 };
   private detailName?: Phaser.GameObjects.Text;
   private detailDescription?: Phaser.GameObjects.Text;
   private detailMeta?: Phaser.GameObjects.Text;
   private emptyText?: Phaser.GameObjects.Text;
-  private keyHandler?: (event: KeyboardEvent) => void;
   private panelX = 0;
   private panelY = 0;
 
@@ -52,6 +65,9 @@ export class CtrlSInventoryScene extends BaseScene {
     this.items = Array.isArray(stored) ? (stored as CtrlSGameItem[]) : [];
     this.selectedIndex = 0;
     this.scrollOffset = 0;
+    this.rowTexts = [];
+    this.rowSlots = [];
+    this.rowIcons = [];
   }
 
   create(): void {
@@ -64,29 +80,29 @@ export class CtrlSInventoryScene extends BaseScene {
     backdrop.fillStyle(MATRIX_COLORS.BACKGROUND, 0.85);
     backdrop.fillRect(0, 0, width, height);
 
-    const panel = this.add.graphics();
-    panel.lineStyle(2, MATRIX_COLORS.PRIMARY, 1);
-    panel.fillStyle(MATRIX_COLORS.BACKGROUND, 0.95);
-    panel.fillRoundedRect(this.panelX, this.panelY, PANEL_WIDTH, PANEL_HEIGHT, 8);
-    panel.strokeRoundedRect(this.panelX, this.panelY, PANEL_WIDTH, PANEL_HEIGHT, 8);
+    const dialog = panel(this, { name: 'panel.dialog', x: this.panelX, y: this.panelY, w: PANEL_WIDTH, h: PANEL_HEIGHT });
+    // the left inset is the wider one, so both sides use it
+    const margin = dialog.inner.x - this.panelX;
+    this.inner = { ...dialog.inner, w: PANEL_WIDTH - 2 * margin };
 
     this.add
-      .text(this.panelX + 24, this.panelY + 18, 'INVENTORY', {
+      .text(this.panelX + TITLE_STRIP_X, this.panelY + TITLE_STRIP_Y, 'INVENTORY', {
         fontFamily: MATRIX_FONTS.PRIMARY,
-        fontSize: '12px',
+        fontSize: '10px',
         color: MATRIX_COLORS.PRIMARY_HEX,
       })
+      .setOrigin(0, 0.5)
       .setResolution(TEXT_RESOLUTION);
 
     this.add
       .text(
-        this.panelX + PANEL_WIDTH - 24,
-        this.panelY + 18,
+        this.inner.x + this.inner.w,
+        this.inner.y,
         `${this.items.length} items`,
         {
           fontFamily: MATRIX_FONTS.PRIMARY,
           fontSize: '10px',
-          color: MATRIX_COLORS.DIM_GREEN_HEX,
+          color: MUTED,
         },
       )
       .setOrigin(1, 0)
@@ -99,32 +115,28 @@ export class CtrlSInventoryScene extends BaseScene {
       this.renderDetail();
     }
 
-    this.add
-      .text(
-        this.panelX + PANEL_WIDTH / 2,
-        this.panelY + PANEL_HEIGHT - 22,
-        '↑↓ browse   ESC / I close',
-        {
-          fontFamily: MATRIX_FONTS.PRIMARY,
-          fontSize: '8px',
-          color: MATRIX_COLORS.DIM_GREEN_HEX,
-        },
-      )
-      .setOrigin(0.5, 0.5)
-      .setResolution(TEXT_RESOLUTION);
+    keyHint(this, this.inner.x + this.inner.w / 2, this.inner.y + this.inner.h - 8, [
+      ['↑↓', 'browse'],
+      ['esc / i', 'close'],
+    ]);
 
+    // phaser never calls shutdown() itself, so a reopen kept dead rows
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
     this.bindKeyboard();
   }
 
   private renderEmptyState(): void {
+    const cx = this.inner.x + this.inner.w / 2;
+    const cy = this.inner.y + this.inner.h / 2;
+    slotImage(this, { state: 'normal', x: cx, y: cy - 52, size: 56, name: 'empty slot' });
     this.emptyText = this.add.text(
-      this.panelX + PANEL_WIDTH / 2,
-      this.panelY + PANEL_HEIGHT / 2,
+      cx,
+      cy + 10,
       'Inventory is empty.\nSolve puzzles to earn items.',
       {
         fontFamily: MATRIX_FONTS.MONO,
         fontSize: '12px',
-        color: MATRIX_COLORS.DIM_GREEN_HEX,
+        color: MUTED,
         align: 'center',
         lineSpacing: 6,
       },
@@ -133,28 +145,35 @@ export class CtrlSInventoryScene extends BaseScene {
     this.emptyText.setResolution(TEXT_RESOLUTION);
   }
 
+  // one slot, icon and line per row, made once and rewritten on scroll
   private renderRows(): void {
-    const startX = this.panelX + 24;
     const startY = this.panelY + 52;
     const visible = this.items.slice(this.scrollOffset, this.scrollOffset + MAX_VISIBLE);
-
-    this.rowTexts.forEach((t) => t.destroy());
-    this.rowTexts = [];
 
     visible.forEach((item, i) => {
       const absoluteIndex = i + this.scrollOffset;
       const selected = absoluteIndex === this.selectedIndex;
       const glyph = TYPE_GLYPH[item.type];
       const qty = item.quantity && item.quantity > 1 ? ` ×${item.quantity}` : '';
-      const label = `${selected ? '▶' : ' '} ${glyph} ${item.name}${qty}`;
+      const label = `${glyph} ${item.name}${qty}`;
+      const centreY = startY + SLOT_SIZE / 2 + i * ROW_HEIGHT;
 
-      const row = this.add.text(startX, startY + i * ROW_HEIGHT, label, {
-        fontFamily: MATRIX_FONTS.PRIMARY,
-        fontSize: '11px',
-        color: selected ? MATRIX_COLORS.PRIMARY_HEX : TYPE_COLOURS[item.type],
-      });
-      row.setResolution(TEXT_RESOLUTION);
-      this.rowTexts.push(row);
+      if (!this.rowTexts[i]) {
+        const centreX = this.inner.x + SLOT_SIZE / 2;
+        this.rowSlots[i] = slotImage(this, { state: 'normal', x: centreX, y: centreY, size: SLOT_SIZE, name: `row ${i}` });
+        this.rowIcons[i] = this.add.image(centreX, centreY, UI_TEXTURE, `icon.${iconFor(item.id)}`).setDisplaySize(SLOT_SIZE * ICON_SHARE, SLOT_SIZE * ICON_SHARE);
+        this.rowTexts[i] = this.add
+          .text(this.inner.x + SLOT_SIZE + 10, centreY, label, {
+            fontFamily: MATRIX_FONTS.PRIMARY,
+            fontSize: '11px',
+            color: TYPE_COLOURS[item.type],
+          })
+          .setOrigin(0, 0.5)
+          .setResolution(TEXT_RESOLUTION);
+      }
+      this.rowSlots[i].setFrame(`slot.${selected ? 'selected' : 'normal'}`);
+      this.rowIcons[i].setFrame(`icon.${iconFor(item.id)}`);
+      this.rowTexts[i].setText(label).setColor(selected ? MATRIX_COLORS.PRIMARY_HEX : TYPE_COLOURS[item.type]);
     });
   }
 
@@ -162,9 +181,9 @@ export class CtrlSInventoryScene extends BaseScene {
     const current = this.items[this.selectedIndex];
     if (!current) return;
 
-    const detailX = this.panelX + 24;
-    const detailY = this.panelY + PANEL_HEIGHT - 130;
-    const detailWidth = PANEL_WIDTH - 48;
+    const detailX = this.inner.x;
+    const detailY = this.panelY + PANEL_HEIGHT - 112;
+    const detailWidth = this.inner.w;
 
     this.detailName?.destroy();
     this.detailDescription?.destroy();
@@ -184,7 +203,7 @@ export class CtrlSInventoryScene extends BaseScene {
       {
         fontFamily: MATRIX_FONTS.PRIMARY,
         fontSize: '9px',
-        color: MATRIX_COLORS.DIM_GREEN_HEX,
+        color: MUTED,
       },
     );
     this.detailMeta.setResolution(TEXT_RESOLUTION);
@@ -192,7 +211,7 @@ export class CtrlSInventoryScene extends BaseScene {
     this.detailDescription = this.add.text(detailX, detailY + 34, current.description, {
       fontFamily: MATRIX_FONTS.MONO,
       fontSize: '11px',
-      color: MATRIX_COLORS.MEDIUM_GREEN_HEX,
+      color: TOKENS.light,
       wordWrap: { width: detailWidth },
       lineSpacing: 2,
     });
@@ -200,13 +219,15 @@ export class CtrlSInventoryScene extends BaseScene {
   }
 
   private bindKeyboard(): void {
-    this.keyHandler = (event: KeyboardEvent) => {
+    windowKeys(this, (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const key = event.key;
 
       if (key === 'Escape' || key === 'i' || key === 'I') {
         event.preventDefault();
-        this.closeAndResume();
+        event.stopPropagation();
+        // the press that opened it may still be held
+        if (!event.repeat) this.closeAndResume();
         return;
       }
 
@@ -221,9 +242,7 @@ export class CtrlSInventoryScene extends BaseScene {
         event.preventDefault();
         this.navigate(1);
       }
-    };
-
-    window.addEventListener('keydown', this.keyHandler);
+    });
   }
 
   private navigate(direction: number): void {
@@ -260,11 +279,9 @@ export class CtrlSInventoryScene extends BaseScene {
   }
 
   shutdown(): void {
-    if (this.keyHandler) {
-      window.removeEventListener('keydown', this.keyHandler);
-      this.keyHandler = undefined;
-    }
     this.rowTexts = [];
+    this.rowSlots = [];
+    this.rowIcons = [];
     super.shutdown();
   }
 }

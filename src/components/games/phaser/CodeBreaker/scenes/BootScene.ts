@@ -1,6 +1,12 @@
 import { BootScene } from '@/lib/phaser/scenes/BootScene';
 import { SCENE_KEYS, MATRIX_COLORS } from '@/lib/phaser/types';
-import { POWERUP_DEFS, GAME_CONFIG, type PowerUpType } from '../config';
+import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
+import { loadHeld } from '@/lib/phaser/held-art';
+import { POWERUP_DEFS, BRICK_DEFS, GAME_CONFIG, type PowerUpType } from '../config';
+
+const WARNING = toNumber(TOKENS.warning);
+const ACCENT = toNumber(TOKENS.accent);
+const ERROR = toNumber(TOKENS.error);
 
 const SPRITE_ASSETS: Array<{ key: string; path: string }> = [
   { key: 'brick_code', path: 'assets/code-breaker/brick_code.png' },
@@ -18,6 +24,9 @@ const SPRITE_ASSETS: Array<{ key: string; path: string }> = [
   { key: 'powerup_emp', path: 'assets/code-breaker/powerup_emp.png' },
 ];
 
+// free-pack art this checkout may not have; the game draws its own without
+const HELD_FILES = [{ key: 'codebreaker_sparks', path: 'code-breaker/sparks.png', frame: 48 }];
+
 export class CodeBreakerBootScene extends BootScene {
   constructor() {
     super(SCENE_KEYS.BOOT, SCENE_KEYS.MENU);
@@ -27,7 +36,8 @@ export class CodeBreakerBootScene extends BootScene {
     for (const { key, path } of SPRITE_ASSETS) {
       this.load.image(key, path);
     }
-    this.load.image('frame_bg', 'assets/code-breaker/frame_bg.png');
+    this.load.image('bg_server_room', 'assets/skin/backdrops/bg_underground_server_room.png');
+    loadHeld(this, HELD_FILES);
   }
 
   create(): void {
@@ -59,22 +69,22 @@ export class CodeBreakerBootScene extends BootScene {
 
     if (!this.textures.exists('paddle_wide')) {
       const gw = this.make.graphics({ x: 0, y: 0 });
-      gw.fillStyle(MATRIX_COLORS.YELLOW, 1);
+      gw.fillStyle(toNumber(TOKENS.light), 1);
       gw.fillRoundedRect(0, 0, C.PADDLE_WIDE_WIDTH, C.PADDLE_HEIGHT, 4);
-      gw.lineStyle(1, 0xccaa00, 0.8);
+      gw.lineStyle(1, MATRIX_COLORS.MEDIUM_GREEN, 0.8);
       gw.strokeRoundedRect(0, 0, C.PADDLE_WIDE_WIDTH, C.PADDLE_HEIGHT, 4);
-      gw.fillStyle(0xccaa00, 0.6);
+      gw.fillStyle(MATRIX_COLORS.MEDIUM_GREEN, 0.6);
       gw.fillRect(4, 3, C.PADDLE_WIDE_WIDTH - 8, 3);
       gw.generateTexture('paddle_wide', C.PADDLE_WIDE_WIDTH, C.PADDLE_HEIGHT);
       gw.destroy();
     }
 
     const gl = this.make.graphics({ x: 0, y: 0 });
-    gl.fillStyle(MATRIX_COLORS.MAGENTA, 1);
+    gl.fillStyle(WARNING, 1);
     gl.fillRoundedRect(0, 0, C.PADDLE_WIDTH, C.PADDLE_HEIGHT, 4);
-    gl.lineStyle(1, 0xcc00cc, 0.8);
+    gl.lineStyle(1, toNumber(TOKENS.light), 0.8);
     gl.strokeRoundedRect(0, 0, C.PADDLE_WIDTH, C.PADDLE_HEIGHT, 4);
-    gl.fillStyle(0xff44ff, 0.5);
+    gl.fillStyle(toNumber(TOKENS.light), 0.5);
     gl.fillRect(C.PADDLE_WIDTH / 2 - 3, 2, 6, C.PADDLE_HEIGHT - 4);
     gl.generateTexture('paddle_laser', C.PADDLE_WIDTH, C.PADDLE_HEIGHT);
     gl.destroy();
@@ -99,10 +109,10 @@ export class CodeBreakerBootScene extends BootScene {
 
   private createBrickTextures(C: typeof GAME_CONFIG): void {
     const brickTypes: Array<{ key: string; color: number }> = [
-      { key: 'brick_code', color: 0x00ff00 },
-      { key: 'brick_agent', color: 0xccaa00 },
-      { key: 'brick_sentinel', color: 0xff0000 },
-      { key: 'brick_unbreakable', color: 0x666666 },
+      { key: 'brick_code', color: BRICK_DEFS.code.color },
+      { key: 'brick_agent', color: BRICK_DEFS.agent.color },
+      { key: 'brick_sentinel', color: BRICK_DEFS.sentinel.color },
+      { key: 'brick_unbreakable', color: BRICK_DEFS.unbreakable.color },
     ];
 
     for (const { key, color } of brickTypes) {
@@ -140,7 +150,7 @@ export class CodeBreakerBootScene extends BootScene {
     g.fillRect(4, 0, w - 8, h * 0.7);
     g.fillStyle(MATRIX_COLORS.PRIMARY, 1);
     g.fillRect(2, h * 0.3, w - 4, h * 0.4);
-    g.fillStyle(MATRIX_COLORS.RED, 1);
+    g.fillStyle(ERROR, 1);
     g.fillCircle(w * 0.35, h * 0.2, 2);
     g.fillCircle(w * 0.65, h * 0.2, 2);
     g.fillStyle(0x003300, 1);
@@ -157,15 +167,16 @@ export class CodeBreakerBootScene extends BootScene {
     const h = C.BOSS_HEIGHT;
     const g = this.make.graphics({ x: 0, y: 0 });
 
-    g.fillStyle(0x880000, 1);
+    // the error token at half its light, as GameScene draws the boss
+    g.fillStyle(0x7a1831, 1);
     g.fillRoundedRect(0, 0, w, h, 4);
-    g.lineStyle(2, MATRIX_COLORS.RED, 1);
+    g.lineStyle(2, ERROR, 1);
     g.strokeRoundedRect(0, 0, w, h, 4);
-    g.fillStyle(MATRIX_COLORS.RED, 0.5);
+    g.fillStyle(ERROR, 0.5);
     g.fillRect(10, 4, w - 20, h - 8);
 
     for (let i = 0; i < 5; i++) {
-      g.fillStyle(MATRIX_COLORS.YELLOW, 0.6);
+      g.fillStyle(WARNING, 0.6);
       g.fillRect(15 + i * 20, 6, 8, 4);
     }
 
@@ -198,7 +209,7 @@ export class CodeBreakerBootScene extends BootScene {
     if (this.textures.exists('laser_beam')) return;
 
     const g = this.make.graphics({ x: 0, y: 0 });
-    g.fillStyle(MATRIX_COLORS.MAGENTA, 1);
+    g.fillStyle(WARNING, 1);
     g.fillRect(0, 0, C.LASER_WIDTH, C.LASER_HEIGHT);
     g.fillStyle(0xffffff, 0.5);
     g.fillRect(1, 0, 2, C.LASER_HEIGHT);
@@ -210,9 +221,9 @@ export class CodeBreakerBootScene extends BootScene {
     if (this.textures.exists('firewall')) return;
 
     const g = this.make.graphics({ x: 0, y: 0 });
-    g.fillStyle(MATRIX_COLORS.CYAN, 0.6);
+    g.fillStyle(ACCENT, 0.6);
     g.fillRect(0, 0, C.WIDTH, C.FIREWALL_HEIGHT);
-    g.lineStyle(1, MATRIX_COLORS.CYAN, 1);
+    g.lineStyle(1, ACCENT, 1);
     g.lineBetween(0, 0, C.WIDTH, 0);
     g.lineBetween(0, C.FIREWALL_HEIGHT, C.WIDTH, C.FIREWALL_HEIGHT);
     g.generateTexture('firewall', C.WIDTH, C.FIREWALL_HEIGHT);
@@ -224,9 +235,9 @@ export class CodeBreakerBootScene extends BootScene {
 
     const size = 48;
     const g = this.make.graphics({ x: 0, y: 0 });
-    g.fillStyle(MATRIX_COLORS.CYAN, 0.3);
+    g.fillStyle(ACCENT, 0.3);
     g.fillCircle(size / 2, size / 2, size / 2);
-    g.lineStyle(3, MATRIX_COLORS.CYAN, 0.8);
+    g.lineStyle(3, ACCENT, 0.8);
     g.strokeCircle(size / 2, size / 2, size / 2 - 2);
     g.lineStyle(2, MATRIX_COLORS.PRIMARY, 0.6);
     g.strokeCircle(size / 2, size / 2, size / 3);

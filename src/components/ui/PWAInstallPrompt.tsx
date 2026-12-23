@@ -79,82 +79,44 @@ export const PWAInstallPrompt: React.FC = () => {
   return (
     <AnimatePresence>
       <motion.div
-        className="fixed bottom-8 left-8 z-50"
+        className="pwa-install-prompt fixed bottom-8 left-8 z-50"
         initial={{ x: -400, opacity: 0 }}
         animate={{ x: 0, opacity: 1 }}
         exit={{ x: -400, opacity: 0 }}
         transition={{ type: 'spring', damping: 20, stiffness: 300 }}
       >
-        <div className="bg-black/90 border-2 border-green-500 rounded-lg p-6 
-                       shadow-[0_0_30px_rgba(0,255,0,0.5)] backdrop-blur-md
-                       max-w-[350px]">
-          {/* Matrix rain effect background */}
-          <div className="absolute inset-0 overflow-hidden rounded-lg opacity-10">
-            <div className="matrix-rain" />
+        <div className="kit-toast">
+          <div className="kit-toast__plate skin-plate">
+            <Download aria-hidden="true" />
+            <h3>INSTALL MATRIX ARCADE</h3>
+            <button
+              onClick={handleDismiss}
+              className="kit-toast__close"
+              aria-label="Dismiss install prompt"
+            >
+              <X className="w-3 h-3" />
+            </button>
           </div>
 
-          {/* Content */}
-          <div className="relative z-10">
-            <div className="flex items-start justify-between mb-4">
-              <div className="flex items-center gap-3">
-                <Download className="w-8 h-8 text-green-500" />
-                <h3 className="text-xl font-mono text-green-500">
-                  INSTALL MATRIX ARCADE
-                </h3>
-              </div>
-              <button
-                onClick={handleDismiss}
-                className="p-1 hover:bg-green-500/20 rounded transition-colors"
-                aria-label="Dismiss install prompt"
-              >
-                <X className="w-5 h-5 text-green-500" />
-              </button>
-            </div>
-            
-            <p className="text-green-300 font-mono text-sm mb-6 leading-relaxed">
+          <div className="kit-toast__body">
+            <p className="text-green-300 font-mono text-sm mb-4 leading-relaxed">
               Install The Matrix Arcade to your device for offline play and a better gaming experience.
             </p>
-            
+
             <div className="flex gap-3">
               <button
                 onClick={handleInstall}
-                className="flex-1 px-4 py-2 bg-green-500 text-black font-mono rounded
-                         hover:bg-green-400 transition-colors font-bold"
+                className="skin-button-primary flex-1"
               >
                 INSTALL NOW
               </button>
               <button
                 onClick={handleDismiss}
-                className="px-4 py-2 bg-transparent border border-green-500/50 text-green-500 
-                         font-mono rounded hover:bg-green-500/10 transition-colors"
+                className="skin-button-secondary"
               >
                 LATER
               </button>
             </div>
-          </div>
-
-          {/* Glitch effect */}
-          <div className="absolute inset-0 pointer-events-none">
-            <motion.div
-              className="w-full h-full"
-              animate={{
-                clipPath: [
-                  'inset(0 0 100% 0)',
-                  'inset(0 0 80% 0)',
-                  'inset(0 0 100% 0)',
-                ],
-                opacity: [0, 0.1, 0]
-              }}
-              transition={{
-                duration: 0.5,
-                repeat: Infinity,
-                repeatDelay: 3
-              }}
-              style={{
-                background: 'linear-gradient(180deg, transparent, rgba(0,255,0,0.1), transparent)',
-                filter: 'blur(1px)'
-              }}
-            />
           </div>
         </div>
       </motion.div>

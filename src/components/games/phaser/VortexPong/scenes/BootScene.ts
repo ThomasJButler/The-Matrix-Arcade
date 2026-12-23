@@ -1,19 +1,20 @@
 import { BootScene } from '../../../../../lib/phaser/scenes/BootScene';
 import { SCENE_KEYS, MATRIX_COLORS } from '../../../../../lib/phaser/types';
-import { GAME_CONFIG, POWERUP_DEFS } from '../config';
+import { GAME_CONFIG, POWERUP_DEFS, type PowerUpType } from '../config';
+import { TOKENS, toNumber } from '@/lib/phaser/ui/tokens';
+import { loadHeld } from '@/lib/phaser/held-art';
 
+// pickups are drawn on the tokens; the motion ball was never drawn
 const SPRITE_ASSETS: Array<{ key: string; path: string }> = [
   { key: 'paddle_player', path: 'assets/vortex-pong/paddle_player.png' },
   { key: 'paddle_ai', path: 'assets/vortex-pong/paddle_ai.png' },
   { key: 'ball', path: 'assets/vortex-pong/ball.png' },
   { key: 'ball_multi', path: 'assets/vortex-pong/ball_multi.png' },
-  { key: 'ball_motion', path: 'assets/vortex-pong/ball_motion.png' },
   { key: 'board', path: 'assets/vortex-pong/board.png' },
-  { key: 'powerup_bigger_paddle', path: 'assets/vortex-pong/powerup_bigger_paddle.png' },
-  { key: 'powerup_slower_ball', path: 'assets/vortex-pong/powerup_slower_ball.png' },
-  { key: 'powerup_score_multiplier', path: 'assets/vortex-pong/powerup_score_multiplier.png' },
-  { key: 'powerup_multi_ball', path: 'assets/vortex-pong/powerup_multi_ball.png' },
 ];
+
+// free-pack art this checkout may not have; the game draws its own without
+const HELD_FILES = [{ key: 'vortex_sparks', path: 'vortex-pong/sparks.png', frame: 48 }];
 
 export class VortexPongBootScene extends BootScene {
   constructor() {
@@ -27,6 +28,7 @@ export class VortexPongBootScene extends BootScene {
     for (const { key, path } of SPRITE_ASSETS) {
       this.load.image(key, path);
     }
+    loadHeld(this, HELD_FILES);
   }
 
   create(): void {
@@ -70,27 +72,34 @@ export class VortexPongBootScene extends BootScene {
     const g = this.make.graphics({ x: 0, y: 0 });
     g.fillStyle(0x00ff00, 1);
     g.fillCircle(center, center, r);
-    g.fillStyle(0xffffff, 0.6);
+    g.fillStyle(toNumber(TOKENS.light), 0.6);
     g.fillCircle(center - 1, center - 1, r * 0.4);
     g.generateTexture('ball', size, size);
     g.destroy();
   }
 
   private createPowerUpTextures(): void {
-    const radius = GAME_CONFIG.POWERUP.DISPLAY_RADIUS;
-    const size = radius * 2 + 6;
-    const center = size / 2;
+    // the ring is the catch radius, so what you see is what you can take
+    const radius = GAME_CONFIG.POWERUP.COLLISION_RADIUS;
+    const size = 32;
+    const c = size / 2;
+    const marks: Record<PowerUpType, (g: Phaser.GameObjects.Graphics) => void> = {
+      bigger_paddle: (g) => g.fillRect(c - 2, c - 7, 4, 14),
+      slower_ball: (g) => g.lineStyle(2, POWERUP_DEFS.slower_ball.color, 1).strokeCircle(c, c, 4),
+      score_multiplier: (g) => g.lineStyle(3, POWERUP_DEFS.score_multiplier.color, 1).lineBetween(c - 4, c - 4, c + 4, c + 4).lineBetween(c - 4, c + 4, c + 4, c - 4),
+      multi_ball: (g) => g.fillCircle(c, c - 4, 2.5).fillCircle(c - 4, c + 3, 2.5).fillCircle(c + 4, c + 3, 2.5),
+    };
 
-    for (const [type, def] of Object.entries(POWERUP_DEFS)) {
+    for (const [type, def] of Object.entries(POWERUP_DEFS) as Array<[PowerUpType, { color: number }]>) {
       if (this.textures.exists(`powerup_${type}`)) continue;
 
       const g = this.make.graphics({ x: 0, y: 0 });
-      g.fillStyle(def.color, 0.3);
-      g.fillCircle(center, center, radius);
+      g.fillStyle(def.color, 0.15);
+      g.fillCircle(c, c, radius);
       g.lineStyle(2, def.color, 1);
-      g.strokeCircle(center, center, radius);
-      g.fillStyle(def.color, 0.8);
-      g.fillCircle(center, center, radius * 0.4);
+      g.strokeCircle(c, c, radius);
+      g.fillStyle(def.color, 1);
+      marks[type](g);
       g.generateTexture(`powerup_${type}`, size, size);
       g.destroy();
     }

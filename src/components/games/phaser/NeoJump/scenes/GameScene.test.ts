@@ -54,16 +54,13 @@ function createTestScene() {
   scene.isGameOver = false;
 
   // UI elements the scene writes to during updates
-  scene.altitudeText = { setText: vi.fn() };
-  scene.scoreText = { setText: vi.fn() };
-  scene.fuelBar = { clear: vi.fn(), fillStyle: vi.fn(), fillRect: vi.fn() };
-  scene.fuelBarBg = { clear: vi.fn(), fillStyle: vi.fn(), fillRect: vi.fn() };
+  scene.hud = { update: vi.fn(), say: vi.fn() };
+  scene.feel = { landed: vi.fn(), picked: vi.fn(), thrust: vi.fn(), burst: vi.fn(), died: vi.fn() };
 
   // Shield state
   scene.shieldActive = false;
   scene.shieldTimer = 0;
   scene.shieldGlow = null;
-  scene.shieldText = null;
   scene.collectiblesCollected = 0;
   scene.collectibleSpriteMode = false;
 
@@ -635,7 +632,7 @@ describe('NeoJumpGameScene', () => {
     it('applies red tint to player', () => {
       scene.playerDeath();
 
-      expect(scene.player.setTint).toHaveBeenCalledWith(0xff0000);
+      expect(scene.player.setTint).toHaveBeenCalledWith(0xff3366);
     });
 
     it('starts a death tween', () => {
@@ -1323,162 +1320,29 @@ describe('NeoJumpGameScene', () => {
   });
 
   /* -------------------------------------------------------------- */
-  /*  R86.N3 — In-play controls overlay                             */
+  /*  In-play controls — two lines on the HUD's news plate          */
   /* -------------------------------------------------------------- */
-  /**
-   * Why these tests exist: Tom 2026-04-22 Neo Jump playtest asked to see
-   * the controls in-game. The overlay lives only during the 5 s countdown
-   * and fades cleanly, so there are three failure modes to prevent:
-   *   1. overlay never appears (createControlsOverlay not called, or it
-   *      returned early the wrong way)
-   *   2. overlay outlives the countdown and clutters gameplay
-   *   3. overlay leaks if the player hits ESC mid-fade — shutdown() must
-   *      destroy the container even while its tween is mid-flight.
-   */
-  describe('R86.N3 — In-play controls overlay', () => {
-    interface MockText {
-      setOrigin: ReturnType<typeof vi.fn>;
-    }
-    interface MockContainer {
-      setScrollFactor: ReturnType<typeof vi.fn>;
-      setDepth: ReturnType<typeof vi.fn>;
-      setAlpha: ReturnType<typeof vi.fn>;
-      destroy: ReturnType<typeof vi.fn>;
-    }
+  describe('Controls on the news plate', () => {
+    it('says the movement keys at once and the shoot and pause keys 2.4 s later', () => {
+      const later: Array<() => void> = [];
+      const delayedCall = vi.fn((_ms: number, fn: () => void) => { later.push(fn); });
+      const say = (scene.hud as { say: ReturnType<typeof vi.fn> }).say;
+      scene.time = { delayedCall };
 
-    function installAddMock(sceneInst: Record<string, unknown>) {
-      const text: MockText = { setOrigin: vi.fn() };
-      const container: MockContainer = {
-        setScrollFactor: vi.fn(),
-        setDepth: vi.fn(),
-        setAlpha: vi.fn(),
-        destroy: vi.fn(),
-      };
-      const addText = vi.fn(() => text);
-      const addContainer = vi.fn(() => container);
-      sceneInst.add = { text: addText, container: addContainer };
-      return { text, container, addText, addContainer };
-    }
+      (scene.showControls as () => void)();
 
-    function installTweensMock(sceneInst: Record<string, unknown>) {
-      const add = vi.fn();
-      sceneInst.tweens = { add };
-      return add;
-    }
-
-    it('creates an overlay container pinned to the camera at depth 150', () => {
-      const add = installAddMock(scene);
-      installTweensMock(scene);
-      (scene as Record<string, unknown>).controlsOverlay = null;
-
-      (scene.createControlsOverlay as () => void)();
-
-      // Two text lines + one container = 3 construct calls total.
-      expect(add.addText).toHaveBeenCalledTimes(2);
-      expect(add.addContainer).toHaveBeenCalledTimes(1);
-
-      expect(add.container.setScrollFactor).toHaveBeenCalledWith(0);
-      expect(add.container.setDepth).toHaveBeenCalledWith(150);
-      expect(add.container.setAlpha).toHaveBeenCalledWith(0);
+      expect(say).toHaveBeenCalledTimes(1);
+      expect(say.mock.calls[0][0]).toBe('\u2190\u2192 MOVE \u2191 JETPACK');
+      expect(delayedCall.mock.calls[0][0]).toBe(2400);
+      later[0]();
+      expect(say).toHaveBeenCalledTimes(2);
+      expect(say.mock.calls[1][0]).toBe('SPACE SHOOT P PAUSE');
     });
 
-    it('stores the container on `controlsOverlay` so shutdown can destroy it', () => {
-      installAddMock(scene);
-      installTweensMock(scene);
-      (scene as Record<string, unknown>).controlsOverlay = null;
-
-      (scene.createControlsOverlay as () => void)();
-
-      expect((scene as Record<string, unknown>).controlsOverlay).not.toBeNull();
-    });
-
-    it('arms the fade-in tween immediately with a non-zero duration', () => {
-      installAddMock(scene);
-      const tween = installTweensMock(scene);
-      (scene as Record<string, unknown>).controlsOverlay = null;
-
-      (scene.createControlsOverlay as () => void)();
-
-      expect(tween).toHaveBeenCalledTimes(1);
-      const fadeIn = tween.mock.calls[0][0] as { alpha: number; duration: number };
-      expect(fadeIn.alpha).toBe(1);
-      expect(fadeIn.duration).toBeGreaterThan(0);
-    });
-
-    it('chains a fade-out tween after a multi-second hold (≤ 5 s total lifetime)', () => {
-      installAddMock(scene);
-      const tween = installTweensMock(scene);
-      (scene as Record<string, unknown>).controlsOverlay = null;
-
-      (scene.createControlsOverlay as () => void)();
-      // Trigger the fade-in onComplete to schedule the fade-out.
-      const fadeIn = tween.mock.calls[0][0] as {
-        duration: number;
-        onComplete: () => void;
-      };
-      fadeIn.onComplete();
-
-      expect(tween).toHaveBeenCalledTimes(2);
-      const fadeOut = tween.mock.calls[1][0] as {
-        alpha: number;
-        duration: number;
-        delay: number;
-      };
-      expect(fadeOut.alpha).toBe(0);
-      expect(fadeOut.duration).toBeGreaterThan(0);
-      // Total lifetime must fit inside the 5 s countdown so the overlay
-      // is gone before gameplay starts. 5000 ms is the absolute ceiling.
-      const total = fadeIn.duration + fadeOut.delay + fadeOut.duration;
-      expect(total).toBeLessThanOrEqual(5000);
-    });
-
-    it('destroys the container and nulls the reference on fade-out complete', () => {
-      const mocks = installAddMock(scene);
-      const tween = installTweensMock(scene);
-      (scene as Record<string, unknown>).controlsOverlay = null;
-
-      (scene.createControlsOverlay as () => void)();
-      // Run the tween chain to completion.
-      (tween.mock.calls[0][0] as { onComplete: () => void }).onComplete();
-      (tween.mock.calls[1][0] as { onComplete: () => void }).onComplete();
-
-      expect(mocks.container.destroy).toHaveBeenCalled();
-      expect((scene as Record<string, unknown>).controlsOverlay).toBeNull();
-    });
-
-    it('guards re-entry: a second call while overlay is live is a no-op', () => {
-      installAddMock(scene);
-      const tween = installTweensMock(scene);
-      (scene as Record<string, unknown>).controlsOverlay = null;
-
-      (scene.createControlsOverlay as () => void)();
-      const tweensAfterFirst = tween.mock.calls.length;
-
-      // Second call during live overlay — should NOT arm another tween or
-      // create another container, so no new calls should land on the
-      // tween/add mocks.
-      (scene.createControlsOverlay as () => void)();
-      expect(tween.mock.calls.length).toBe(tweensAfterFirst);
-    });
-
-    it('fade-out onComplete is safe if shutdown nulls the reference mid-flight', () => {
-      installAddMock(scene);
-      const tween = installTweensMock(scene);
-      (scene as Record<string, unknown>).controlsOverlay = null;
-
-      (scene.createControlsOverlay as () => void)();
-      // Fade-in onComplete schedules fade-out — run it to register it.
-      (tween.mock.calls[0][0] as { onComplete: () => void }).onComplete();
-
-      // Simulate ESC mid-fade: shutdown() nulls the reference before the
-      // fade-out tween's onComplete fires.
-      (scene as Record<string, unknown>).controlsOverlay = null;
-
-      // Firing the fade-out onComplete now must NOT throw (it uses the
-      // optional-chain guard when touching the already-nulled container).
-      expect(() =>
-        (tween.mock.calls[1][0] as { onComplete: () => void }).onComplete(),
-      ).not.toThrow();
+    it('keeps each line inside the 250 px plate, which holds 19 characters', () => {
+      for (const line of ['\u2190\u2192 MOVE \u2191 JETPACK', 'SPACE SHOOT P PAUSE']) {
+        expect(line.length).toBeLessThanOrEqual(19);
+      }
     });
   });
 
@@ -2729,5 +2593,90 @@ describe('NeoJumpGameScene', () => {
         expect(scene.spawnProtectionUntil).toBeGreaterThan(0);
       });
     });
+  });
+});
+
+// feedback: what the player sees when something happens
+describe('NeoJumpGameScene — feedback', () => {
+  type Spy = ReturnType<typeof vi.fn>;
+  const spies = (scene: Record<string, unknown>) => ({
+    hud: scene.hud as { update: Spy; say: Spy },
+    feel: scene.feel as { landed: Spy; picked: Spy; thrust: Spy; burst: Spy; died: Spy },
+  });
+
+  it('rings the top of the platform it lands on, in that kind of platform\'s colour', () => {
+    const scene = createTestScene();
+    const { feel } = spies(scene);
+    (scene.player as { y: number }).y = 380;
+    (scene.handlePlatformCollision as (p: unknown) => void)({ ...createMockPlatform('spring'), x: 150, y: 400 });
+    expect(feel.landed).toHaveBeenCalledWith('spring', 150, 400 - GAME_CONFIG.PLATFORMS.HEIGHT / 2);
+  });
+
+  it('names each pickup on the news plate with the figure from the config and rings it where it was', () => {
+    const scene = createTestScene();
+    const { hud, feel } = spies(scene);
+    const pick = scene.handleCollectiblePickup as (c: unknown) => void;
+    pick({ collectibleType: 'fuel', destroy: vi.fn(), x: 90, y: 300 });
+    pick({ collectibleType: 'score', destroy: vi.fn(), x: 91, y: 301 });
+    pick({ collectibleType: 'shield', destroy: vi.fn(), x: 92, y: 302 });
+    expect(hud.say.mock.calls.map((c) => [c[0], c[3]])).toEqual([
+      [`FUEL +${GAME_CONFIG.COLLECTIBLES.FUEL_RESTORE}`, 'collectible_sprite_fuel'],
+      [`BONUS +${GAME_CONFIG.COLLECTIBLES.SCORE_BONUS}`, 'collectible_sprite_score'],
+      ['SHIELD UP', 'collectible_sprite_shield'],
+    ]);
+    expect(feel.picked.mock.calls.map((c) => [c[1], c[2]])).toEqual([[90, 300], [91, 301], [92, 302]]);
+  });
+
+  it('bursts and scores the kill on the news plate', () => {
+    const scene = createTestScene();
+    const { hud, feel } = spies(scene);
+    (scene.killEnemy as (e: unknown) => void)({ isDying: false, x: 120, y: 60 });
+    expect(feel.burst).toHaveBeenCalledWith(0xff3366, 120, 60, 10);
+    expect(hud.say.mock.calls[0][0]).toBe(`+${GAME_CONFIG.SCORING.ENEMY_KILL}`);
+  });
+
+  it('bursts where Neo dies', () => {
+    const scene = createTestScene();
+    const { feel } = spies(scene);
+    (scene.playerDeath as () => void)();
+    expect(feel.died).toHaveBeenCalledWith(200, 400);
+  });
+
+  it('hands the HUD the tank, the shield and the fall as shares of their own limits', () => {
+    const scene = createTestScene();
+    const { hud } = spies(scene);
+    scene.jetpackFuel = GAME_CONFIG.JETPACK.FUEL_MAX / 4;
+    scene.shieldActive = true;
+    scene.shieldTimer = GAME_CONFIG.COLLECTIBLES.SHIELD_DURATION / 2;
+    scene.lastMaxAltitude = 42;
+    scene.score = 40;
+    scene.fallShare = 0.6;
+    (scene.updateUI as (t: number) => void)(1234);
+    expect(hud.update).toHaveBeenCalledWith({ altitude: 42, score: 40, fuel: 0.25, shield: 0.5, fall: 0.6, time: 1234 });
+  });
+
+  it('works the fall share out from the drop since the last landing', () => {
+    const scene = createTestScene();
+    (scene.player as { y: number }).y = 500 + GAME_CONFIG.PLAYER.MAX_FALL_DISTANCE_METRES * GAME_CONFIG.SCORING.ALTITUDE_DIVISOR / 2;
+    scene.fallApexY = 500;
+    scene.cameras = { main: { scrollY: 500 } };
+    (scene.checkGameOver as () => void)();
+    expect(scene.fallShare).toBeCloseTo(0.5);
+  });
+
+  it('squashes a sprung spring to half its own height and gives the slab back as it was', () => {
+    const scene = createTestScene();
+    scene.platformSpriteMode = true;
+    const add = vi.fn();
+    scene.tweens = { add };
+    // the 16 px slab is a 100 px texture drawn at 0.16
+    const platform = { ...createMockPlatform('spring'), scaleY: 0.16, setTexture: vi.fn() };
+    (scene.animateSpringCompression as (p: unknown) => void)(platform);
+    const squash = add.mock.calls[0][0] as { scaleY: number; onComplete: () => void };
+    expect(squash.scaleY).toBeCloseTo(0.08);
+    squash.onComplete();
+    expect(platform.scaleY).toBe(0.16);
+    expect(platform.y).toBe(400);
+    expect(platform.setTexture).not.toHaveBeenCalled();
   });
 });

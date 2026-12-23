@@ -62,7 +62,7 @@ fi
 # PROJECT CONFIG - CHANGE THESE
 # ============================================
 DEV_SERVER_PORT=5173
-VISUAL_TEST_CMD="npm run test:visual"
+VISUAL_TEST_CMD="bun run test:visual"
 ScreenshotsDir="e2e/screenshot"
 
 # ============================================

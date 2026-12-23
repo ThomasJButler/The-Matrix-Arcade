@@ -58,40 +58,31 @@ export const PWAUpdatePrompt: React.FC = () => {
           exit={{ y: -100, opacity: 0 }}
           transition={{ type: 'spring', damping: 20, stiffness: 300 }}
         >
-          <div className="bg-black/90 border-2 border-green-500 rounded-lg p-4
-                         shadow-[0_0_30px_rgba(0,255,0,0.5)] backdrop-blur-md">
-            <div className="absolute inset-0 overflow-hidden rounded-lg opacity-10">
-              <div className="matrix-rain" />
+          <div className="kit-toast">
+            <div className="kit-toast__plate skin-plate">
+              <RefreshCw className="animate-spin" aria-hidden="true" />
+              <h4 id="pwa-update-title">
+                NEW VERSION AVAILABLE
+              </h4>
+              <button
+                onClick={close}
+                aria-label="Dismiss update notification"
+                className="kit-toast__close"
+              >
+                <X className="w-3 h-3" />
+              </button>
             </div>
 
-            <div className="relative z-10 flex items-center gap-4">
-              <RefreshCw className="w-6 h-6 text-green-500 animate-spin" aria-hidden="true" />
-
-              <div className="flex-1">
-                <h4 id="pwa-update-title" className="font-mono text-green-500 text-sm mb-1">
-                  NEW VERSION AVAILABLE
-                </h4>
-                <p id="pwa-update-desc" className="font-mono text-green-300 text-xs">
-                  Reload to get the latest features and improvements
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={updateSW}
-                  className="px-3 py-1 bg-green-500 text-black font-mono text-sm rounded
-                           hover:bg-green-400 transition-colors font-bold"
-                >
-                  RELOAD
-                </button>
-                <button
-                  onClick={close}
-                  aria-label="Dismiss update notification"
-                  className="p-1 hover:bg-green-500/20 rounded transition-colors"
-                >
-                  <X className="w-4 h-4 text-green-500" />
-                </button>
-              </div>
+            <div className="kit-toast__body backdrop-blur-md flex items-center gap-3">
+              <p id="pwa-update-desc" className="flex-1 font-mono text-green-300 text-xs">
+                Reload to get the latest features and improvements
+              </p>
+              <button
+                onClick={updateSW}
+                className="skin-button-primary"
+              >
+                RELOAD
+              </button>
             </div>
           </div>
         </motion.div>

@@ -4,16 +4,16 @@
 
 ```bash
 # Install dependencies
-npm install
+bun install
 
 # Development server (port 5173)
-npm run dev
+bun run dev
 
 # Production build
-npm run build
+bun run build
 
 # Preview production build
-npm run preview
+bun run preview
 ```
 
 ## Validation Commands
@@ -22,19 +22,19 @@ Run these after implementing to get immediate feedback:
 
 ```bash
 # Run tests
-npm test
+bun run test
 
 # Run tests with coverage
-npm run test:coverage
+bun run test:coverage
 
 # Type checking
-npx tsc --noEmit
+bunx tsc --noEmit
 
 # Linting
-npm run lint
+bun run lint
 
 # Build check
-npm run build
+bun run build
 ```
 
 ### Mandatory Project Skill Location
@@ -146,19 +146,16 @@ Capture screenshots for reference and visual regression testing:
 
 ```bash
 # Run visual tests (captures screenshots)
-npm run test:visual
+bun run test:visual
 
 # Update baseline screenshots
-npm run test:visual:update
+bun run test:visual:update
 
 # View HTML report
-npm run test:visual:report
+bun run test:visual:report
 
 # Run all e2e tests
-npm run test:e2e
-
-# Run in Docker (for CI/sandbox)
-npm run test:e2e:docker
+bun run test:e2e
 
 # Or use the shell script
 ./scripts/run-visual-tests.sh
@@ -242,16 +239,16 @@ All 12 games have full E2E coverage (gameplay + visual specs). The `e2e/` direct
 
 ```bash
 # E2E tests require Playwright browsers installed
-npx playwright install chromium
+bunx playwright install chromium
 
 # Run all E2E tests
-npm run test:e2e
+bun run test:e2e
 
 # Run only gameplay tests
-npx playwright test e2e/gameplay/
+bunx playwright test e2e/playthrough/
 
 # Run only visual tests
-npm run test:visual
+bun run test:visual
 ```
 
 Test fixtures are in `e2e/fixtures/`. When adding a new game, update `GAME_NAME_PATTERNS` in `arcade.fixture.ts`.
@@ -268,11 +265,11 @@ The full test suite (2,100+ tests) requires significant memory due to jsdom envi
 
 ```bash
 # Run with increased heap memory (recommended: 8GB)
-NODE_OPTIONS=--max-old-space-size=8192 npm test -- --run
+NODE_OPTIONS=--max-old-space-size=8192 bun run test --run
 
 # If tests crash due to OOM, run specific test files
-npm test -- --run src/hooks/useSoundSystem.test.ts
-npm test -- --run src/components/games/
+bun run test --run src/hooks/useSoundSystem.test.ts
+bun run test --run src/components/games/
 
 # All individual tests pass - OOM crashes are environmental, not test failures
 ```

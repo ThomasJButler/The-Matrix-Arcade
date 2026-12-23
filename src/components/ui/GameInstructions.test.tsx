@@ -65,3 +65,13 @@ describe('GameInstructions', () => {
     });
   });
 });
+
+describe('GameInstructions wears the kit', () => {
+  it('is the kit\'s dialog panel, title in its strip and close on its close box', () => {
+    render(<GameInstructions {...defaultProps} />);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveClass('skin-panel-dialog');
+    expect(screen.getByRole('heading', { name: 'Matrix Frogger' }).closest('.kit-dialog__title')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Close instructions' })).toHaveClass('kit-dialog__close');
+  });
+});

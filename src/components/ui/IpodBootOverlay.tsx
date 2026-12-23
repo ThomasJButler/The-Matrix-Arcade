@@ -14,8 +14,7 @@ const KATAKANA =
 const DIGITS = '0123456789';
 const GLYPHS = KATAKANA + DIGITS;
 
-// Phase timeline from R83.G10 — total 450 ms. Stays inside the 500 ms GamePortal
-// safety timeout; if `GAME_TRANSITION_READY_EVENT` lifts the mask early, the
+// Phase timeline from R83.G10 — total 450 ms. If the cover lifts early, the
 // rAF loop simply halts when the overlay unmounts.
 const PHASE_BLACK_MS = 100;
 const PHASE_WARMUP_MS = 100;
@@ -155,11 +154,13 @@ export function IpodBootOverlay({ title }: IpodBootOverlayProps) {
     };
 
     raf = requestAnimationFrame(draw);
-    window.addEventListener('resize', resize);
+    // the frame is still growing at mount, which no window resize reports
+    const watch = new ResizeObserver(resize);
+    watch.observe(canvas);
 
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener('resize', resize);
+      watch.disconnect();
     };
   }, []);
 

@@ -51,3 +51,12 @@ RALPH_LOOP_TEMPLATE.md
 
 # Future PR review plans (local working notes)
 futurepr*plan.md
+
+# bought and downloaded art: licences forbid passing the raw files on
+desiredassets/bought/
+
+# the built skin: kit atlas, slices, backdrops and free-pack cuts are committed
+!public/assets/skin/ui.png
+!public/assets/skin/css/*.png
+!public/assets/skin/backdrops/*.png
+!public/assets/skin/games/*/*.png

@@ -22,6 +22,7 @@ import {
   type PauseStateChangedDetail,
 } from '../types';
 import { MAX_BOARD_SIZE } from '../../../hooks/useSaveSystem';
+import { TOKENS } from '../ui/tokens';
 
 export abstract class BaseScene extends Phaser.Scene {
   /**
@@ -82,6 +83,8 @@ export abstract class BaseScene extends Phaser.Scene {
     // Phaser's keyboard plugin finishes initialising.
     if (typeof window !== 'undefined') {
       window.addEventListener(PAUSE_REQUEST_EVENT, this._handlePauseRequest);
+      // EXIT destroys the game with no shutdown, so the listener goes here too
+      this.events.once('destroy', () => window.removeEventListener(PAUSE_REQUEST_EVENT, this._handlePauseRequest));
     }
   }
 
@@ -232,7 +235,7 @@ export abstract class BaseScene extends Phaser.Scene {
     if (this.countdownValue <= 0) {
       if (this.countdownText) {
         this.countdownText.setText('GO!');
-        this.countdownText.setColor(MATRIX_COLORS.CYAN_HEX);
+        this.countdownText.setColor(TOKENS.accent);
       }
       this.playSound('levelUp');
 
@@ -464,7 +467,7 @@ export abstract class BaseScene extends Phaser.Scene {
     y: number,
     text: string,
     fontSize = 24,
-    color = MATRIX_COLORS.PRIMARY_HEX
+    color: string = MATRIX_COLORS.PRIMARY_HEX
   ): Phaser.GameObjects.Text {
     const textObj = this.add.text(x, y, text, {
       fontFamily: MATRIX_FONTS.PRIMARY,

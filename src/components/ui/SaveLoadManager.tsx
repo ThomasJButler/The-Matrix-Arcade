@@ -112,23 +112,23 @@ export const SaveLoadManager: React.FC<SaveLoadManagerProps> = ({ isOpen, onClos
           initial={{ scale: 0.8, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           exit={{ scale: 0.8, opacity: 0 }}
-          className="bg-gray-900 border-2 border-green-500 rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto font-mono"
+          className="kit-dialog skin-panel-dialog max-w-4xl w-full font-mono"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Header */}
-          <div className="flex items-center justify-between p-6 border-b border-green-500/30">
-            <div className="flex items-center gap-3">
-              <Save className="w-6 h-6 text-green-400" />
-              <h2 id="save-data-manager-title" className="text-xl font-bold text-green-400">SAVE DATA MANAGER</h2>
-            </div>
-            <button
-              onClick={onClose}
-              className="p-2 hover:bg-green-900 rounded transition-colors"
-              aria-label="Close save data manager"
-            >
-              <X className="w-5 h-5 text-green-400" />
-            </button>
+          <div className="kit-dialog__title">
+            <Save aria-hidden="true" />
+            <h2 id="save-data-manager-title">SAVE DATA MANAGER</h2>
           </div>
+          <button
+            onClick={onClose}
+            className="kit-dialog__close"
+            aria-label="Close save data manager"
+          >
+            <X aria-hidden="true" />
+          </button>
+
+          {/* the frame's top border holds the title, so this scrolls */}
+          <div className="max-h-[80vh] overflow-y-auto">
 
           {/* Error Display */}
           {error && (
@@ -150,23 +150,23 @@ export const SaveLoadManager: React.FC<SaveLoadManagerProps> = ({ isOpen, onClos
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <button
                   onClick={saveNow}
-                  className="flex items-center justify-center gap-2 p-3 bg-green-900/50 hover:bg-green-800 border border-green-500/30 rounded transition-colors"
+                  className="skin-button-primary w-full"
                 >
                   <Save className="w-4 h-4" />
-                  <span className="text-sm">Save Now</span>
+                  <span>Save Now</span>
                 </button>
-                
+              
                 <button
                   onClick={handleExport}
-                  className="flex items-center justify-center gap-2 p-3 bg-blue-900/50 hover:bg-blue-800 border border-blue-500/30 rounded transition-colors"
+                  className="skin-button-secondary w-full"
                 >
                   <Download className="w-4 h-4" />
-                  <span className="text-sm">Export</span>
+                  <span>Export</span>
                 </button>
-                
-                <label className="flex items-center justify-center gap-2 p-3 bg-purple-900/50 hover:bg-purple-800 border border-purple-500/30 rounded transition-colors cursor-pointer">
+              
+                <label className="skin-button-secondary w-full">
                   <Upload className="w-4 h-4" />
-                  <span className="text-sm">{importing ? 'Importing...' : 'Import'}</span>
+                  <span>{importing ? 'Importing...' : 'Import'}</span>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -176,17 +176,13 @@ export const SaveLoadManager: React.FC<SaveLoadManagerProps> = ({ isOpen, onClos
                     disabled={importing}
                   />
                 </label>
-                
+              
                 <button
                   onClick={handleClearData}
-                  className={`flex items-center justify-center gap-2 p-3 border rounded transition-colors ${
-                    confirmingClear 
-                      ? 'bg-red-900/70 border-red-500 text-red-400' 
-                      : 'bg-red-900/50 hover:bg-red-800 border-red-500/30'
-                  }`}
+                  className={`skin-button-secondary w-full ${confirmingClear ? 'text-[color:var(--matrix-error)]' : ''}`}
                 >
                   <Trash2 className="w-4 h-4" />
-                  <span className="text-sm">{confirmingClear ? 'Confirm?' : 'Clear All'}</span>
+                  <span>{confirmingClear ? 'Confirm?' : 'Clear All'}</span>
                 </button>
               </div>
 
@@ -230,7 +226,7 @@ export const SaveLoadManager: React.FC<SaveLoadManagerProps> = ({ isOpen, onClos
                   <FileText className="w-5 h-5" />
                   GAME PROGRESS
                 </h3>
-                
+              
                 <div className="grid gap-4">
                   {Object.entries(saveData.games).map(([gameId, gameData]) => (
                     <div key={gameId} className="bg-black/50 border border-green-500/30 rounded-lg p-4">
@@ -241,7 +237,7 @@ export const SaveLoadManager: React.FC<SaveLoadManagerProps> = ({ isOpen, onClos
                           Last played: {formatDate(gameData.lastPlayed)}
                         </div>
                       </div>
-                      
+                    
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                         <div>
                           <div className="text-gray-400">High Score</div>
@@ -298,17 +294,17 @@ export const SaveLoadManager: React.FC<SaveLoadManagerProps> = ({ isOpen, onClos
                 <div className="flex flex-wrap gap-4 text-sm">
                   <button
                     onClick={restoreFromBackup}
-                    className="flex items-center gap-2 px-3 py-2 bg-yellow-900/50 hover:bg-yellow-800 border border-yellow-500/30 rounded transition-colors"
+                    className="skin-button-secondary"
                   >
                     <RotateCcw className="w-4 h-4" />
                     Restore Backup
                   </button>
-                  
+                
                   <div className="flex items-center gap-2 text-gray-400">
                     <CheckCircle className="w-4 h-4" />
                     Auto-save: {saveData.settings.autoSave ? 'Enabled' : 'Disabled'}
                   </div>
-                  
+                
                   {saveData.settings.lastBackupDate && (
                     <div className="flex items-center gap-2 text-gray-400">
                       <Clock className="w-4 h-4" />
@@ -326,6 +322,7 @@ export const SaveLoadManager: React.FC<SaveLoadManagerProps> = ({ isOpen, onClos
               </div>
             </div>
           )}
+          </div>
         </motion.div>
       </motion.div>
     </AnimatePresence>
